@@ -68,14 +68,11 @@ O programa procura versões novas em github.com/PunisherNeo/TikTokLiveMonitor ao
 
 ### Publicar uma versão nova
 
-1. Mude o número em `version.py` (ex.: `1.6.1`) e escreva as novidades no topo do `CHANGELOG.md`.
-2. Envie para o GitHub e crie a tag com o mesmo número:
-   ```
-   git commit -am "Versão 1.6.1"
-   git tag v1.6.1
-   git push origin main v1.6.1
-   ```
-3. O GitHub testa, gera o `.exe` e publica a versão (aba **Actions**, leva uns 10 minutos). Depois disso os programas instalados oferecem a atualização.
+1. Mude o número em `version.py` (ex.: `1.6.1`) e escreva as novidades no topo do `CHANGELOG.md`, num título `## 1.6.1`.
+2. Envie para a branch `main` do GitHub.
+3. O GitHub testa, gera o `.exe` e publica a versão `v1.6.1` sozinho (aba **Actions**, uns 10 minutos). Depois disso, os programas instalados oferecem a atualização.
+
+Se algo falhar, a aba **Actions** mostra em que passo. Corrija e envie de novo; também dá para rodar o processo à mão em Actions > Publicar versão > Run workflow.
 
 ## Rodar pelo código-fonte
 
