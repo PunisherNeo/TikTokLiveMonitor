@@ -114,7 +114,7 @@ class MainWindow(QMainWindow):
         self._stats_dirty = False
         self._save_failed = False
 
-        self.setWindowTitle("TikTok LIVE Monitor")
+        self.setWindowTitle(f"TikTok LIVE Monitor {VERSION}")
         self.setMinimumSize(1020, 560)
         self.resize(self.config.window_width, self.config.window_height)
 

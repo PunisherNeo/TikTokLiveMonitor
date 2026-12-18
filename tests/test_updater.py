@@ -169,3 +169,8 @@ def test_no_update_and_source_mode(window, github, wait, monkeypatch):
     assert wait(lambda: window.update_banner.isVisible())
     window.update_banner.update_button.click()
     assert opened == [github.url + "/release"] and window.restart_path is None
+
+
+def test_version_in_title(window):
+    from version import VERSION
+    assert window.windowTitle() == f"TikTok LIVE Monitor {VERSION}"

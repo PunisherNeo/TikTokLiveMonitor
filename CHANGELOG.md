@@ -1,5 +1,9 @@
 # Novidades
 
+## 1.6.1
+- O número da versão aparece no título da janela.
+- Versão de teste da atualização automática.
+
 ## 1.6.0
 - O programa avisa quando sai uma versão nova e se atualiza sozinho: um clique em "Atualizar agora" baixa, confere o arquivo e reabre.
 - Configurações > "Verificar atualizações agora" procura na hora.
