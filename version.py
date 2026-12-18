@@ -1,3 +1,3 @@
-"""Versão do programa. O GitHub gera a release a partir da tag v<VERSION>."""
+"""Versão do programa. Mudar VERSION e enviar para a main publica a versão v<VERSION> no GitHub."""
 VERSION = "1.6.0"
 UPDATE_REPO = "PunisherNeo/TikTokLiveMonitor"     # de onde vêm as atualizações
