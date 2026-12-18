@@ -1,0 +1,219 @@
+"""TikTok de mentira: página da live, servidor de assinatura e WebSocket locais.
+
+Fala o mesmo protocolo (HTTP + Protobuf), então a biblioteca TikTokLive real é
+exercitada do começo ao fim, sem internet.
+"""
+from __future__ import annotations
+
+import asyncio
+import gzip
+import itertools
+import json
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+from TikTokLive.events import CommentEvent, ControlEvent, GiftEvent, LinkMicArmiesEvent, LinkMicBattleEvent
+from TikTokLive.proto import ProtoMessageFetchResult, ProtoMessageFetchResultBaseProtoMessage, WebcastPushFrame
+from TikTokLive.proto.custom_proto import ControlAction
+
+ROOM = 7300000000000000001
+ROOM2 = 7300000000000000002
+ROOMS = {"outra_live": ROOM2}
+_ids = itertools.count(7400000000000000000)
+
+
+def new_id() -> int:
+    return next(_ids)
+
+
+def user(username="", nickname="", user_id=0):
+    return {"id": user_id or abs(hash(username)) % 10**12 + 1, "nickname": nickname, "displayId": username}
+
+
+def common(method, msg_id=None):
+    return {"method": method, "msgId": str(msg_id or new_id()), "roomId": str(ROOM),
+            "createTime": str(int(time.time() * 1000))}
+
+
+def comment(username, nickname, text, msg_id=None):
+    return CommentEvent.from_dict({"common": common("WebcastChatMessage", msg_id),
+                                   "user": user(username, nickname), "content": text})
+
+
+def gift(username, nickname, gift_id=5655, name="Rose", count=1, end=1, price=1, gift_type=1,
+         group=0, msg_id=None):
+    data = {"common": common("WebcastGiftMessage", msg_id), "user": user(username, nickname),
+            "giftId": str(gift_id), "repeatCount": count, "repeatEnd": end, "groupId": str(group)}
+    if gift_type is not None:
+        data["gift"] = {"id": str(gift_id), "name": name, "type": gift_type, "diamondCount": price}
+    return GiftEvent.from_dict(data)
+
+
+def anchor(user_id, nickname, username, room):
+    return {"key": str(user_id), "value": {"user": {"userId": str(user_id), "nickName": nickname,
+                                                    "displayId": username, "roomId": str(room)}}}
+
+
+def battle(action, battle_id=900, scores=None, rival=("Rival", "outra_live", ROOM2)):
+    """action: 4 = começou, 5 = terminou, 3 = cancelada."""
+    data = {"common": common("WebcastLinkMicBattle"), "battleId": str(battle_id), "action": action,
+            "anchorsInfo": [anchor(11, "Eu", "live_exemplo", ROOM), anchor(22, *rival)]}
+    if scores:
+        data["battleResult"] = {"11": {"userId": "11", "score": str(scores[0])},
+                                "22": {"userId": "22", "score": str(scores[1])}}
+    return LinkMicBattleEvent.from_dict(data)
+
+
+def armies(mine, theirs, battle_id=900):
+    return LinkMicArmiesEvent.from_dict({"common": common("WebcastLinkMicArmies"), "battleId": str(battle_id),
+                                         "armies": {"11": {"hostscore": str(mine)}, "22": {"hostscore": str(theirs)}}})
+
+
+def live_end():
+    event = ControlEvent()
+    event.action = ControlAction.STREAM_ENDED
+    return event
+
+
+METHODS = {CommentEvent: "WebcastChatMessage", GiftEvent: "WebcastGiftMessage", ControlEvent: "WebcastControlMessage",
+           LinkMicBattleEvent: "WebcastLinkMicBattle", LinkMicArmiesEvent: "WebcastLinkMicArmies"}
+
+
+def result(events, first=False, url=""):
+    messages = []
+    for event in events:
+        method, payload = event if isinstance(event, tuple) else (METHODS[type(event)], bytes(event))
+        messages.append(ProtoMessageFetchResultBaseProtoMessage(method=method, payload=payload))
+    response = ProtoMessageFetchResult(messages=messages, cursor="c1", internal_ext="x")
+    if first:
+        response.is_first = True
+        response.push_server = url
+        response.route_params = {"wrss": "abc"}
+    return bytes(response)
+
+
+class FakeTikTok:
+    def __init__(self, port=0, ws_port=0):
+        self.users = {"live_exemplo": "live", "outra_live": "live", "offline": "offline"}
+        self.sign_status = 200
+        self.initial_events: list = []
+        self.hang = False
+        self.sign_calls = 0
+        self.api_keys: list = []
+        self._ports = (port, ws_port)
+        self._clients: dict = {}      # conexão -> sala
+
+    def __enter__(self):
+        fake = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def reply(self, status, body, headers=()):
+                body = body if isinstance(body, bytes) else body.encode()
+                self.send_response(status)
+                for key, value in headers:
+                    self.send_header(key, value)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                if fake.hang:
+                    time.sleep(3)
+                parts = urlparse(self.path)
+                query = parse_qs(parts.query)
+                if parts.path.startswith("/@"):
+                    status = fake.users.get(parts.path[2:].split("/")[0])
+                    if status == "blocked":
+                        return self.reply(200, "<html>captcha</html>")
+                    room = ROOMS.get(parts.path[2:].split("/")[0], ROOM)
+                    state = {} if status is None else {"LiveRoom": {"liveRoomUserInfo": {"user": {
+                        "roomId": str(room), "uniqueId": "x", "status": 2 if status == "live" else 4}}}}
+                    return self.reply(200, '<script id="SIGI_STATE" type="application/json">'
+                                      + json.dumps(state) + "</script>")
+                if parts.path == "/api-live/user/room/":
+                    if fake.users.get(query["uniqueId"][0]) == "blocked":
+                        return self.reply(200, "<html>captcha</html>")
+                    return self.reply(200, json.dumps({"message": "user_not_found"}))
+                if parts.path == "/webcast/room/check_alive/":
+                    return self.reply(200, json.dumps({"data": [{"alive": True}]}))
+                if "/webcast/fetch" in parts.path:
+                    fake.sign_calls += 1
+                    fake.api_keys.append(self.headers.get("X-Api-Key"))
+                    if fake.sign_status != 200:
+                        return self.reply(fake.sign_status, json.dumps({"message": "limite"}),
+                                          [("RateLimit-Remaining", "0")])
+                    body = result(fake.initial_events, first=True, url=f"ws://127.0.0.1:{fake.ws_port}/ws")
+                    return self.reply(200, body, [("X-Set-TT-Cookie", "ttwid=abc; path=/")])
+                self.reply(404, "{}")
+
+        self._http = ThreadingHTTPServer(("127.0.0.1", self._ports[0]), Handler)
+        self.url = f"http://127.0.0.1:{self._http.server_port}"
+        threading.Thread(target=self._http.serve_forever, daemon=True).start()
+        ready = threading.Event()
+        threading.Thread(target=self._run_ws, args=(ready,), daemon=True).start()
+        ready.wait(5)
+        return self
+
+    def __exit__(self, *exc):
+        self._http.shutdown()
+        self._http.server_close()
+        self._loop.call_soon_threadsafe(self._ws_stop.set)
+        self._ws_done.wait(5)
+
+    def _run_ws(self, ready):
+        self._ws_done = threading.Event()
+
+        async def main():
+            import websockets
+
+            self._loop = asyncio.get_running_loop()
+            self._ws_stop = asyncio.Event()
+
+            async def handle(socket):
+                query = parse_qs(urlparse(socket.request.path).query)
+                self._clients[socket] = int(query.get("room_id", [ROOM])[0])
+                try:
+                    async for _ in socket:
+                        pass
+                except websockets.ConnectionClosed:
+                    pass
+                finally:
+                    self._clients.pop(socket, None)
+
+            async with websockets.serve(handle, "127.0.0.1", self._ports[1], subprotocols=["echo-protocol"]) as ws:
+                self.ws_port = ws.sockets[0].getsockname()[1]
+                ready.set()
+                await self._ws_stop.wait()
+        asyncio.run(main())
+        self._ws_done.set()
+
+    @property
+    def connections(self):
+        return len(self._clients)
+
+    def send(self, *events, compress=True, room=ROOM):
+        payload = result(events)
+        frame = WebcastPushFrame(payload_type="msg", payload_encoding="pb", payload=payload)
+        if compress:
+            from TikTokLiveProto.v3.webcast.im import PushHeader
+            frame.headers = [PushHeader(key="compress_type", value="gzip")]
+            frame.payload = gzip.compress(payload)
+        data = bytes(frame)
+
+        async def broadcast():
+            for socket, socket_room in list(self._clients.items()):
+                if room is None or socket_room == room:
+                    await socket.send(data)
+        asyncio.run_coroutine_threadsafe(broadcast(), self._loop).result(5)
+
+    def drop(self):
+        """Derruba a conexão sem despedida, como numa queda de rede."""
+        async def cut():
+            for socket in list(self._clients):
+                socket.transport.abort()
+        asyncio.run_coroutine_threadsafe(cut(), self._loop).result(5)

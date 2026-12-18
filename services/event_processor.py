@@ -1,0 +1,299 @@
+"""Converte eventos da TikTokLive em modelos próprios, sem duplicar presentes.
+
+Semântica da TikTokLive 7.x para presentes:
+  * gift.type == 1  -> presente com sequência (streak). Cada atualização traz
+    repeat_count ACUMULADO e repeat_end == 0; a última traz repeat_end == 1.
+    Só a quantidade final é contabilizada.
+  * outros tipos    -> cada evento é um presente completo.
+"""
+from __future__ import annotations
+
+import time
+from collections import OrderedDict
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from datetime import datetime, timezone
+from typing import Any
+
+from models.events import BattleUpdate, ChatMessage, GiftReceived, Participant
+
+# Ações do evento de batalha (LinkMicBattleBattleAction da TikTokLive)
+BATTLE_STARTED = {4, 7}       # OPEN, ACCEPT
+BATTLE_ENDED = {5, 6}         # FINISH, CUT_SHORT
+BATTLE_CANCELLED = {2, 3}     # REJECT, CANCEL
+
+STREAK_TIMEOUT = 60.0    # segundos sem atualização até dar a sequência por encerrada
+
+
+def local_now() -> datetime:
+    return datetime.now().astimezone()
+
+
+class LimitedMemory(OrderedDict):
+    """Dicionário que esquece os itens mais antigos."""
+
+    def __init__(self, limit: int):
+        super().__init__()
+        self.limit = limit
+
+    def remember(self, key, value=True) -> None:
+        self[key] = value
+        self.move_to_end(key)
+        while len(self) > self.limit:
+            self.popitem(last=False)
+
+
+@dataclass
+class _Streak:
+    gift: GiftReceived
+    last_update: float
+
+
+class EventProcessor:
+    def __init__(self, session_id: str, live_username: str,
+                 on_chat: Callable[[ChatMessage], None],
+                 on_gift: Callable[[GiftReceived], None],
+                 seen_ids: LimitedMemory | None = None,
+                 on_battle: Callable[[BattleUpdate], None] | None = None,
+                 now: Callable[[], datetime] = local_now,
+                 monotonic: Callable[[], float] = time.monotonic):
+        self.session_id = session_id
+        self.live_username = live_username
+        self.room_id: str | None = None
+        self._on_chat = on_chat
+        self._on_gift = on_gift
+        self._seen = seen_ids if seen_ids is not None else LimitedMemory(50_000)
+        self._now = now
+        self._monotonic = monotonic
+        self._streaks: dict[tuple, _Streak] = {}
+        self._finished: LimitedMemory = LimitedMemory(5_000)   # sequência -> quantidade já contada
+        self._on_battle = on_battle or (lambda update: None)
+        self._battle: BattleUpdate | None = None
+        self._my_ids: set[int] = set()
+        self._ended_battles: LimitedMemory = LimitedMemory(200)
+
+    # ------------------------------------------------------------- batalhas
+    def handle_battle(self, event: Any) -> None:
+        battle_id = str(_positive(getattr(event, "battle_id", 0)) or "")
+        action = _enum_value(getattr(event, "action", 0))
+        if not battle_id or battle_id in self._ended_battles:
+            return
+        participants = [p for p in (_participant(w) for w in getattr(event, "anchors_info", None) or []) if p]
+        for person in participants:
+            if self._is_me(person):
+                self._my_ids.add(person.user_id or 0)
+        opponents = tuple(p for p in participants if not self._is_me(p))
+        current = self._battle if self._battle and self._battle.battle_id == battle_id else None
+
+        if action in BATTLE_CANCELLED and current is None:
+            return
+        if current is None and self._battle is not None:
+            self._finish_battle(self._battle)          # começou outra sem aviso de fim
+        if current is None:
+            if not opponents:
+                return                                  # sem saber contra quem, não há o que mostrar
+            current = BattleUpdate("start", battle_id, opponents, None, None, self._now())
+            self._battle = current
+            self._on_battle(current)
+        elif opponents and opponents != current.opponents:
+            current = replace(current, opponents=opponents)
+            self._battle = current
+
+        my_score, their_score = self._scores_from_result(event, current)
+        if my_score is not None:
+            current = replace(current, phase="score", my_score=my_score, opponent_score=their_score)
+            self._battle = current
+        if action in BATTLE_ENDED or action in BATTLE_CANCELLED:
+            self._finish_battle(current)
+        elif my_score is not None:
+            self._on_battle(current)
+
+    def handle_armies(self, event: Any) -> None:
+        """Placar ao vivo da batalha."""
+        battle = self._battle
+        battle_id = str(_positive(getattr(event, "battle_id", 0)) or "")
+        armies = getattr(event, "armies", None) or {}
+        if battle is None or battle_id != battle.battle_id or not armies:
+            return
+        mine, theirs = self._split_scores({key: getattr(value, "hostscore", 0) for key, value in armies.items()},
+                                          battle)
+        if mine is None or (mine, theirs) == (battle.my_score, battle.opponent_score):
+            return
+        self._battle = replace(battle, phase="score", my_score=mine, opponent_score=theirs)
+        self._on_battle(self._battle)
+
+    def _scores_from_result(self, event: Any, battle: BattleUpdate) -> tuple[int | None, int | None]:
+        results = getattr(event, "battle_result", None) or {}
+        return self._split_scores({key: getattr(value, "score", 0) for key, value in results.items()}, battle)
+
+    def _split_scores(self, scores: dict, battle: BattleUpdate) -> tuple[int | None, int | None]:
+        opponent_ids = {p.user_id for p in battle.opponents}
+        mine = [int(v or 0) for k, v in scores.items() if k in self._my_ids]
+        theirs = [int(v or 0) for k, v in scores.items() if k in opponent_ids]
+        others = [int(v or 0) for k, v in scores.items() if k not in opponent_ids]
+        if not mine and theirs and len(others) == 1:
+            mine = others                    # meu ID não veio no evento, mas só sobrou um lado
+        if not mine or not theirs:
+            return None, None
+        return sum(mine), sum(theirs)
+
+    def _finish_battle(self, battle: BattleUpdate) -> None:
+        self._battle = None
+        self._ended_battles.remember(battle.battle_id)
+        self._on_battle(replace(battle, phase="end"))
+
+    def _is_me(self, person: Participant) -> bool:
+        if self.room_id and person.room_id == self.room_id:
+            return True
+        return bool(person.username) and person.username.casefold() == self.live_username.casefold()
+
+    # ---------------------------------------------------------------- chat
+    def handle_comment(self, event: Any) -> None:
+        event_id = _event_id(event)
+        if self._is_duplicate("chat", event_id):
+            return
+        nickname, username, _ = _person(event)
+        text = _text(getattr(event, "content", ""))
+        if not text:
+            if not getattr(event, "emotes", None):
+                return                      # evento vazio: nada a mostrar
+            text = "[emote]"
+        self._on_chat(ChatMessage(
+            timestamp=self._now(), session_id=self.session_id, live_username=self.live_username,
+            nickname=nickname, username=username, message=text,
+            room_id=self.room_id, event_id=event_id, tiktok_timestamp=_source_time(event),
+        ))
+
+    # ------------------------------------------------------------ presentes
+    def handle_gift(self, event: Any) -> None:
+        event_id = _event_id(event)
+        if self._is_duplicate("gift", event_id):
+            return
+        nickname, username, user_key = _person(event)
+        info = getattr(event, "gift", None)
+        gift_id = _positive(getattr(event, "gift_id", 0)) or _positive(getattr(info, "id", 0))
+        gift = GiftReceived(
+            timestamp=self._now(), session_id=self.session_id, live_username=self.live_username,
+            nickname=nickname, username=username, gift_id=gift_id,
+            gift_name=_text(getattr(info, "name", "")),
+            quantity=_positive(getattr(event, "repeat_count", 0)) or 1,
+            # No Protobuf, "ausente" e "zero" são iguais: zero é tratado como não informado.
+            diamond_unit_price=_positive(getattr(info, "diamond_count", 0)),
+            room_id=self.room_id, event_id=event_id, tiktok_timestamp=_source_time(event),
+        )
+        ended = bool(getattr(event, "repeat_end", 0))
+        gift_type = _positive(getattr(info, "type", 0))
+        # Sem os dados do presente não há como saber o tipo; na dúvida, espera o
+        # fim da sequência em vez de arriscar contar duas vezes.
+        streakable = gift_type == 1 or gift_type is None
+        if not streakable:
+            self._on_gift(gift)
+            return
+
+        group_id = _positive(getattr(event, "group_id", 0))
+        key = (user_key, gift_id, group_id)
+        if ended:
+            pending = self._streaks.pop(key, None)
+            if pending:
+                gift = _merge(pending.gift, gift)
+            self._finish_streak(key, gift)
+            return
+        if gift.quantity <= self._finished.get(key, 0):
+            return                          # atualização atrasada de algo já contado
+        pending = self._streaks.get(key)
+        if pending:
+            gift = _merge(pending.gift, gift)
+        self._streaks[key] = _Streak(gift, self._monotonic())
+
+    def flush_stale_streaks(self) -> None:
+        """Encerra sequências cuja confirmação final nunca chegou."""
+        limit = self._monotonic() - STREAK_TIMEOUT
+        for key in [k for k, s in self._streaks.items() if s.last_update <= limit]:
+            self._finish_streak(key, self._streaks.pop(key).gift)
+
+    def flush_all(self) -> None:
+        """Fim da sessão: registra o que já havia sido recebido."""
+        if self._battle is not None:
+            self._finish_battle(self._battle)
+        for key in list(self._streaks):
+            self._finish_streak(key, self._streaks.pop(key).gift)
+
+    def _finish_streak(self, key: tuple, gift: GiftReceived) -> None:
+        if key[2] is not None:              # só há controle confiável com group_id
+            already = self._finished.get(key, 0)
+            if gift.quantity <= already:
+                return
+            self._finished.remember(key, gift.quantity)
+            if already:
+                gift = replace(gift, quantity=gift.quantity - already)
+        self._on_gift(replace(gift, timestamp=self._now()))
+
+    def _is_duplicate(self, kind: str, event_id: str | None) -> bool:
+        if event_id is None:
+            return False
+        key = (kind, event_id)
+        if key in self._seen:
+            return True
+        self._seen.remember(key)
+        return False
+
+
+def _enum_value(value: Any) -> int:
+    try:
+        return int(getattr(value, "value", value))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _participant(wrapper: Any) -> Participant | None:
+    info = getattr(getattr(wrapper, "value", None), "user", None)
+    user_id = _positive(getattr(info, "user_id", 0)) or _positive(getattr(wrapper, "key", 0))
+    if info is None and user_id is None:
+        return None
+    room = _positive(getattr(info, "room_id", 0))
+    return Participant(user_id, _text(getattr(info, "nick_name", "")),
+                       _text(getattr(info, "display_id", "")).lstrip("@"), str(room) if room else None)
+
+
+def _merge(old: GiftReceived, new: GiftReceived) -> GiftReceived:
+    return replace(
+        new, quantity=max(old.quantity, new.quantity),
+        gift_name=new.gift_name or old.gift_name,
+        diamond_unit_price=new.diamond_unit_price or old.diamond_unit_price,
+        nickname=new.nickname or old.nickname, username=new.username or old.username,
+    )
+
+
+def _positive(value: Any) -> int | None:
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number > 0 else None
+
+
+def _text(value: Any) -> str:
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _event_id(event: Any) -> str | None:
+    number = _positive(getattr(getattr(event, "common", None), "msg_id", 0))
+    return str(number) if number else None
+
+
+def _source_time(event: Any) -> datetime | None:
+    value = _positive(getattr(getattr(event, "common", None), "create_time", 0))
+    if value is None:
+        return None
+    seconds = value / 1000 if value > 10_000_000_000 else value
+    if not 1_400_000_000 < seconds < 4_000_000_000:
+        return None
+    return datetime.fromtimestamp(seconds, timezone.utc).astimezone()
+
+
+def _person(event: Any) -> tuple[str, str, Any]:
+    """(nickname, username, chave). No protocolo atual o @username vem em display_id."""
+    user = getattr(event, "user", None)
+    nickname = _text(getattr(user, "nickname", ""))
+    username = _text(getattr(user, "display_id", "")).lstrip("@")
+    return nickname, username, _positive(getattr(user, "id", 0)) or username or nickname

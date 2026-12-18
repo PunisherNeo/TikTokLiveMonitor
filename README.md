@@ -1,0 +1,114 @@
+# TikTok LIVE Monitor
+
+Monitora chat, presentes e estatísticas de lives públicas do TikTok e grava tudo em arquivos separados por dia.
+
+## Usar o executável (Windows 10 ou 11, 64 bits)
+
+1. Abra `TikTokLiveMonitor.exe`. Não precisa instalar nada.
+2. Se o Windows mostrar "O Windows protegeu o computador", clique em **Mais informações** e **Executar assim mesmo**. O aviso aparece porque o programa não tem assinatura digital.
+3. Digite o usuário da live (com ou sem `@`, ou o link) e clique em **Conectar**.
+
+Ao conectar, o programa pergunta o que guardar daquela live: chat, presentes, batalhas e se os presentes entram nas metas. Para só acompanhar a live de outra pessoa, desmarque tudo. Marcando "Não perguntar de novo", a escolha vale nas próximas vezes; para voltar a ver a pergunta, use Configurações > Perguntar o que gravar ao conectar.
+
+Clique com o botão direito no chat, nos presentes ou no log e escolha **Limpar** para esvaziar o painel. O que já foi gravado nos arquivos e os contadores continuam iguais.
+
+Os dados ficam em `%LOCALAPPDATA%\TikTokLiveMonitor`: `historico_live`, `config.json`, `blacklist.json`, `metas.json` e `logs`. O botão **Abrir pasta dos históricos** leva direto para lá.
+
+Cada dia tem sua pasta em `historico_live`:
+
+- `chat.txt` e `presentes.txt`: para ler, no mesmo formato da tela.
+- `chat.jsonl` e `presentes.jsonl`: os dados completos, para usar em outros programas.
+
+```
+[24/10/2026 20:15:22] Camila (@camila123): Oi, pessoal!
+[24/10/2026 20:15:28] Pedro (@pedro123): enviou Perfume × 2 — 40 moedas
+```
+
+## Buscar no chat
+
+Digite no campo **Buscar nome ou mensagem** (ou tecle Ctrl+F). O chat mostra só o que combina, inclusive mensagens novas, e volta ao normal quando você apaga o texto. Acentos e maiúsculas não importam. A busca alcança as últimas 30.000 mensagens desde que o programa foi aberto.
+
+## Modo batalha
+
+Quando uma batalha começa, o programa avisa no log, entra no modo batalha e conecta também à live do adversário (desligue "Abrir sozinho" na barra da batalha se preferir fazer isso manualmente; o ícone de espadas no topo liga e desliga o modo).
+
+- À esquerda ficam seu chat e seus presentes; à direita, os do adversário.
+- A barra mostra o placar ao vivo e, no fim, vitória, derrota ou empate.
+- No seu chat, o nome aparece em **vermelho** quando a pessoa também apareceu na live do adversário. No chat do adversário, aparece em **verde** quem também esteve na sua live.
+- O botão **Batalhas** mostra o histórico, com adversário, placar e resultado.
+- Os números do adversário não entram nos seus contadores nem nas metas.
+- Arquivos: `batalhas.txt` e `batalhas.jsonl` na pasta do dia; o chat e os presentes do adversário ficam em `adversarios/<usuario>` dentro da pasta do dia.
+
+Cada live monitorada é uma conexão a mais no servidor de assinatura, então o limite de conexões é atingido mais rápido no modo batalha.
+
+## Metas de moedas
+
+O ícone de troféu abre as metas. Cadastre faixas (por exemplo, 300 moedas = nome no mural) e o placar soma as moedas de cada pessoa na sua live.
+
+- **Faixa que se repete** ("Repetir a cada 300 moedas" marcado): vale de novo a cada 300 moedas. Quem soma 900 ganha o nome no mural 3 vezes.
+- **Faixa única**: vale uma vez só, por exemplo uma recompensa especial aos 1.000.
+
+Quando alguém atinge uma faixa, aparece um aviso nos presentes e no log ("3ª vez", quando repete), e o troféu mostra quantas recompensas faltam entregar. Selecione a pessoa e use **Entregar 1** (uma de cada vez) ou **Entregar tudo**.
+
+A contagem continua entre sessões e reaberturas do programa até você clicar em **Zerar placar**. Presentes sem preço informado não entram. Tudo fica em `metas.json`.
+
+## Blacklist
+
+Clique no nome de uma pessoa, no chat ou nos presentes, e escolha **Adicionar à blacklist**. O ícone no topo abre a lista, com nome, @, mensagem, live e situação: **Pendente**, **Banido** ou **Resolvido**.
+
+A lista é só um controle seu: o programa não bane ninguém no TikTok. Ela fica em `blacklist.json`, na pasta de dados.
+
+## Se a conexão falhar
+
+Veja o **Log do Sistema** na parte de baixo da janela. A entrada na live passa pelo servidor da Euler Stream, usado pela biblioteca TikTokLive, que limita o número de conexões. Se aparecer aviso de limite, crie uma chave gratuita em eulerstream.com e cole em Configurações (engrenagem) > Chave da Euler Stream. Os detalhes técnicos ficam em `logs\monitor.log`.
+
+## Atualizações
+
+O programa procura versões novas em github.com/PunisherNeo/TikTokLiveMonitor ao abrir e a cada 3 horas. Quando encontra, mostra uma faixa no topo com **Novidades** e **Atualizar agora**: ele baixa o `.exe`, confere o SHA-256, troca o arquivo e reabre. Histórico e configurações não são tocados. Para procurar na hora: Configurações > Verificar atualizações agora.
+
+### Publicar uma versão nova
+
+1. Mude o número em `version.py` (ex.: `1.6.1`) e escreva as novidades no topo do `CHANGELOG.md`.
+2. Envie para o GitHub e crie a tag com o mesmo número:
+   ```
+   git commit -am "Versão 1.6.1"
+   git tag v1.6.1
+   git push origin main v1.6.1
+   ```
+3. O GitHub testa, gera o `.exe` e publica a versão (aba **Actions**, leva uns 10 minutos). Depois disso os programas instalados oferecem a atualização.
+
+## Rodar pelo código-fonte
+
+Com Python 3.10 ou mais novo (testado com 3.12):
+
+```
+py -3 -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+python main.py
+```
+
+Nesse modo os dados ficam na própria pasta do projeto.
+
+## Testes e geração do .exe
+
+Execute `gerar_exe.bat`. Ele instala as dependências, roda os testes e cria `dist\TikTokLiveMonitor.exe`.
+Os testes usam um servidor local que imita o TikTok; não precisam de internet.
+
+## Como os presentes são contados
+
+- Presentes em sequência entram uma única vez, com a quantidade final.
+- Se a confirmação final não chegar em 60 segundos, ou a sessão terminar antes, vale a última quantidade recebida.
+- Presentes sem preço informado aparecem no histórico, com `null` no arquivo, e ficam fora da soma de diamantes.
+
+## Estrutura
+
+- `main.py`: entrada
+- `ui/`: janela, temas e componentes
+- `services/`: conexão, processamento de eventos, gravação e configurações
+- `models/`: mensagens, presentes e contadores
+- `tests/`: testes automáticos
+
+## Licenças
+
+A TikTokLive é uma biblioteca não oficial, sob licença AGPL-3.0 modificada. Para distribuir o programa a outras pessoas, confira as condições dela, que em geral exigem disponibilizar o código-fonte.

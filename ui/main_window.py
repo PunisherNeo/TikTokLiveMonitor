@@ -1,0 +1,1063 @@
+"""Janela principal: só apresenta dados e repassa comandos ao Monitor."""
+from __future__ import annotations
+
+from dataclasses import asdict
+from datetime import datetime
+from pathlib import Path
+
+import qtawesome as qta
+from PySide6.QtCore import QSize, QStandardPaths, Qt, QTimer, QUrl
+from PySide6.QtGui import QAction, QDesktopServices, QGuiApplication, QIcon, QKeySequence, QShortcut
+from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
+                               QMainWindow, QMenu, QMessageBox, QPushButton, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
+
+from models.events import BattleUpdate, ChatMessage, GiftReceived, format_int, format_moment, person_label
+from services.blacklist import STATUS_LABELS, Blacklist
+from services.config_store import ConfigStore
+from services.goals import GoalBoard, Reached
+from services.app_log import logger
+from services.updater import CheckWorker, DownloadWorker, current_executable, is_newer
+from services.usernames import clean_username
+from version import VERSION
+from services.monitor import STOPPING, Monitor
+from services.secret_store import SecretStore
+from services.tiktok_client import CONNECTED, CONNECTING, DISCONNECTED
+from ui import theme
+from ui.battle import BattleBar, BattleHistoryDialog, load_battles
+from ui.blacklist_page import BlacklistPage
+from ui.goals_page import GoalsPage
+from ui.record_dialog import RecordChoice, RecordDialog
+from ui.update_banner import UpdateBanner
+from ui.widgets import (GripSplitter, HistoryPanel, HistoryView, Line, StatCard, StatusDot, StayOpenMenu,
+                        one_line)
+
+REFRESH_MS = 100
+UPDATE_EVERY_MS = 3 * 60 * 60 * 1000      # procura versão nova a cada 3 horas
+UPDATE_FIRST_MS = 5_000                   # e alguns segundos depois de abrir     # a tela é atualizada em lotes; os eventos nunca travam a interface
+
+
+Mark = tuple[str, str] | None     # (papel da cor do nome, explicação) para quem esteve na outra live
+
+
+def chat_line(message: ChatMessage, mark: Mark = None) -> Line:
+    return Line((
+        (f"[{format_moment(message.timestamp)}] ", "time"),
+        (one_line(person_label(message.nickname, message.username)), mark[0] if mark else "name"),
+        (f": {one_line(message.message)}", "text"),
+    ), tooltip=mark[1] if mark else "", nickname=message.nickname, username=message.username,
+        message=message.message, live_username=message.live_username)
+
+
+def gift_line(gift: GiftReceived, mark: Mark = None) -> Line:
+    details = [mark[1]] if mark else []
+    if gift.gift_id:
+        details.append(f"ID do presente: {gift.gift_id}")
+    if gift.diamond_unit_price is not None:
+        details.append(f"Valor unitário: {format_int(gift.diamond_unit_price)}")
+    return Line((
+        (f"[{format_moment(gift.timestamp)}] ", "time"),
+        (one_line(person_label(gift.nickname, gift.username)), mark[0] if mark else "name"),
+        (": enviou ", "text"),
+        (f"{one_line(gift.gift_label())} × {format_int(gift.quantity)}", "strong"),
+        (" — ", "text"),
+        (gift.coins_text(), "muted" if gift.diamond_total is None else "diamond"),
+    ), tooltip="\n".join(details), nickname=gift.nickname, username=gift.username,
+        message=f"enviou {gift.gift_label()} × {format_int(gift.quantity)}", live_username=gift.live_username)
+
+
+def goal_text(reached: Reached) -> str:
+    """Ex.: "somou 900 moedas — Nome no mural (3ª vez)"."""
+    text = f"somou {format_int(reached.supporter.coins)} moedas — {reached.tier.reward}"
+    if reached.new > 1:
+        return f"{text} ×{reached.new} (total {reached.times})"
+    return f"{text} ({reached.times}ª vez)" if reached.times > 1 else text
+
+
+def goal_line(reached: Reached, when: datetime) -> Line:
+    person = reached.supporter
+    return Line((
+        (f"[{format_moment(when)}] ", "time"),
+        ("Meta atingida: ", "success"),
+        (one_line(person_label(person.nickname, person.username)), "name"),
+        (f" {one_line(goal_text(reached))}", "success"),
+    ), nickname=person.nickname, username=person.username, message=f"meta {reached.tier.reward}")
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, monitor: Monitor, store: ConfigStore, secrets: SecretStore, history_root: Path,
+                 blacklist: Blacklist, goals: GoalBoard | None = None):
+        super().__init__()
+        self.monitor = monitor
+        self.store = store
+        self.config = store.config
+        self.secrets = secrets
+        self.history_root = history_root
+        self.blacklist = blacklist
+        self.goals = goals or GoalBoard(store.path.parent / "metas.json")
+        self.rival = Monitor(history_root, self, opponent=True)    # live do adversário no modo batalha
+        self._rival_chat_buffer: list[Line] = []
+        self._rival_gift_buffer: list[Line] = []
+        self._rival_seen: dict[str, str] = {}    # quem apareceu na live do adversário -> @ do adversário
+        self._my_seen: set[str] = set()          # quem apareceu na sua live
+        self._battle: BattleUpdate | None = None
+        self._pending_rival: tuple[str, str | None] | None = None
+        self._rival_title = ""
+        self._recording = RecordChoice()
+        self.restart_path: str | None = None      # main.py abre esta versão nova ao fechar
+        self._release = None
+        self._update_worker = None
+        self._manual_check = False
+        self._p = theme.palette(self.config.theme)
+        self._chat_buffer: list[Line] = []
+        self._gift_buffer: list[Line] = []
+        self._log_buffer: list[Line] = []
+        self._stats_dirty = False
+        self._save_failed = False
+
+        self.setWindowTitle("TikTok LIVE Monitor")
+        self.setMinimumSize(1020, 560)
+        self.resize(self.config.window_width, self.config.window_height)
+
+        self._save_timer = QTimer(self, singleShot=True, interval=500)
+        self._save_timer.timeout.connect(self._save_config)
+        self._refresh_timer = QTimer(self, interval=REFRESH_MS)
+        self._refresh_timer.timeout.connect(self.refresh)
+        self._countdown_timer = QTimer(self, interval=1000)
+        self._countdown_timer.timeout.connect(self._tick_countdown)
+        self._countdown = 0
+        self._state = (DISCONNECTED, "", "")
+
+        self._build()
+        self._apply_theme(rerender=False)
+        self._connect_signals()
+
+        monitor.auto_reconnect = self.config.auto_reconnect
+        monitor.sign_api_key = secrets.get()
+        self.rival.auto_reconnect = self.config.auto_reconnect
+        self.rival.sign_api_key = secrets.get()
+        self._show_state(DISCONNECTED, "", "")
+        self._refresh_timer.start()
+        for warning in (store.warning, blacklist.warning, self.goals.warning):
+            if warning:
+                monitor.log.emit("warning", warning)
+        monitor.log.emit("info", "Aplicativo pronto. Informe um usuário e clique em Conectar.")
+        self._fit_to_screen()
+
+    # ----------------------------------------------------------- construção
+    def _build(self) -> None:
+        root = QWidget()
+        root.setObjectName("root")
+        self.setCentralWidget(root)
+        layout = QVBoxLayout(root)
+        layout.setContentsMargins(14, 14, 14, 14)
+        layout.setSpacing(12)
+        layout.addWidget(self._build_header())
+        layout.addLayout(self._build_stats())
+
+        self.chat_panel = HistoryPanel("Histórico do Chat", "mdi6.message-text-outline",
+                                       "As mensagens da live aparecerão aqui.", self._p, searchable=True)
+        self.gift_panel = HistoryPanel("Histórico de Presentes", "mdi6.gift-outline",
+                                       "Os presentes recebidos aparecerão aqui.", self._p)
+        self.chat_panel.view.auto_scroll = self.config.auto_scroll_chat
+        self.gift_panel.view.auto_scroll = self.config.auto_scroll_gifts
+
+        self.rival_chat = HistoryPanel("Chat do adversário", "mdi6.message-text-outline",
+                                       "O chat do adversário aparecerá aqui durante a batalha.", self._p,
+                                       searchable=True)
+        self.rival_gifts = HistoryPanel("Presentes do adversário", "mdi6.gift-outline",
+                                        "Os presentes do adversário aparecerão aqui.", self._p)
+        for panel in (self.chat_panel, self.gift_panel, self.rival_chat, self.rival_gifts):
+            panel.view.person_actions = lambda menu, line, panel=panel: self._person_actions(menu, line, panel)
+        for panel, label in ((self.chat_panel, "Limpar chat"), (self.gift_panel, "Limpar presentes"),
+                             (self.rival_chat, "Limpar chat do adversário"),
+                             (self.rival_gifts, "Limpar presentes do adversário")):
+            panel.view.clear_label = label
+        self.rival_chat.view.auto_scroll = self.config.auto_scroll_chat
+        self.rival_gifts.view.auto_scroll = self.config.auto_scroll_gifts
+        self.mine_column = GripSplitter(Qt.Vertical, self._p)
+        self.rival_column = GripSplitter(Qt.Vertical, self._p)
+        self.rival_column.addWidget(self.rival_chat)
+        self.rival_column.addWidget(self.rival_gifts)
+
+        self.panels = GripSplitter(Qt.Horizontal, self._p)
+        self.panels.addWidget(self.chat_panel)
+        self.panels.addWidget(self.gift_panel)
+        self.panels.addWidget(self.mine_column)
+        self.panels.addWidget(self.rival_column)
+        self.mine_column.hide()
+        self.rival_column.hide()
+        self.panels.setStretchFactor(0, 1)
+        self.panels.setStretchFactor(1, 1)
+        self.panels.setSizes([*(self.config.splitter_panels or [700, 700]), 0, 0])
+        self.panels.handle(1).setToolTip("Arraste para redimensionar")
+
+        self.body = GripSplitter(Qt.Vertical, self._p)
+        self.body.addWidget(self.panels)
+        self.body.addWidget(self._build_log())
+        self.body.setStretchFactor(0, 1)
+        self.body.setStretchFactor(1, 0)
+        self._log_sizes = self.config.splitter_log or [460, 170]
+        self.blacklist_page = BlacklistPage(self.blacklist, self._p, self.monitor.log.emit)
+        self.pages = QStackedWidget()
+        self.pages.addWidget(self.body)
+        self.pages.addWidget(self.blacklist_page)
+        self.goals_page = GoalsPage(self.goals, self._p, self.monitor.log.emit)
+        self.pages.addWidget(self.goals_page)
+        self.update_banner = UpdateBanner(self._p)
+        layout.insertWidget(1, self.update_banner)
+        self.battle_bar = BattleBar(self._p)
+        self.battle_bar.auto.setChecked(self.config.battle_auto)
+        self.battle_bar.hide()
+        layout.addWidget(self.battle_bar)
+        layout.addWidget(self.pages, 1)
+        self._set_log_expanded(self.config.log_expanded, save=False)
+
+    def _build_header(self) -> QFrame:
+        header = QFrame()
+        header.setObjectName("card")
+        self.logo = QLabel()
+        self.title = QLabel("TikTok LIVE Monitor")
+        self.title.setObjectName("appTitle")
+
+        self.user_input = QLineEdit(self.config.last_live_username)
+        self.user_input.setPlaceholderText("Usuário da live, ex.: @nome")
+        self.user_input.setAccessibleName("Usuário da live")
+        self.user_input.setToolTip("Nome de usuário, com ou sem @, ou o link da live")
+        self.user_input.setMinimumWidth(215)
+        self.user_input.setMaximumWidth(300)
+        self.connect_button = QPushButton()
+        self.connect_button.setMinimumWidth(138)
+
+        self.status_dot = StatusDot()
+        self.status_text = QLabel()
+        self.status_text.setObjectName("statusText")
+        self.status_detail = QLabel()
+        self.status_detail.setObjectName("muted")
+        self.status_detail.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        status = QVBoxLayout()
+        status.setSpacing(0)
+        status.addWidget(self.status_text)
+        status.addWidget(self.status_detail)
+
+        self.folder_button = QPushButton("Abrir pasta dos históricos")
+        self.folder_button.setToolTip("Abrir pasta dos históricos")
+        self.battle_button = QPushButton()      # marcado = modo batalha ligado (mesmo vendo outra aba)
+        self.battle_button.setObjectName("toggle")
+        self.battle_button.setCheckable(True)
+        self.battle_button.setToolTip("Modo batalha: sua live e a do adversário lado a lado")
+        self.battle_button.setAccessibleName("Modo batalha")
+        self.goals_button = QPushButton()
+        self.goals_button.setObjectName("toggle")
+        self.goals_button.setCheckable(True)
+        self.blacklist_button = QPushButton()
+        self.blacklist_button.setObjectName("toggle")
+        self.blacklist_button.setCheckable(True)
+        self.theme_button = QToolButton()
+        self.settings_button = QToolButton()
+        self.settings_button.setToolTip("Configurações")
+        self.settings_button.setAccessibleName("Configurações")
+        self.settings_button.setPopupMode(QToolButton.InstantPopup)
+        self.settings_button.setMenu(self._build_settings_menu())
+
+        row = QHBoxLayout(header)
+        row.setContentsMargins(16, 12, 16, 12)
+        row.setSpacing(10)
+        row.addWidget(self.logo)
+        row.addWidget(self.title)
+        row.addSpacing(10)
+        row.addWidget(self.user_input, 1)
+        row.addWidget(self.connect_button)
+        row.addSpacing(6)
+        row.addWidget(self.status_dot)
+        row.addLayout(status)
+        row.addStretch(1)
+        for button in (self.battle_button, self.goals_button, self.blacklist_button):
+            # Clicar não deixa o foco do teclado no botão: o contorno azul fica só para a aba aberta.
+            button.setFocusPolicy(Qt.TabFocus)
+        row.addWidget(self.battle_button)
+        row.addWidget(self.goals_button)
+        row.addWidget(self.blacklist_button)
+        row.addWidget(self.folder_button)
+        row.addWidget(self.theme_button)
+        row.addWidget(self.settings_button)
+        return header
+
+    def _build_settings_menu(self) -> QMenu:
+        menu = StayOpenMenu(self)
+
+        def option(text: str, key: str, apply) -> QAction:
+            action = menu.addAction(text)
+            action.setCheckable(True)
+            action.setChecked(getattr(self.config, key))
+
+            def changed(value: bool) -> None:
+                setattr(self.config, key, value)
+                apply(value)
+                self._save_timer.start()
+            action.toggled.connect(changed)
+            return action
+
+        self.reconnect_action = option("Reconectar automaticamente", "auto_reconnect", lambda value: (
+            self.monitor.set_auto_reconnect(value), self.rival.set_auto_reconnect(value)))
+        option("Rolagem automática no chat", "auto_scroll_chat", lambda value: [
+            setattr(p.view, "auto_scroll", value) for p in (self.chat_panel, self.rival_chat)])
+        option("Rolagem automática nos presentes", "auto_scroll_gifts", lambda value: [
+            setattr(p.view, "auto_scroll", value) for p in (self.gift_panel, self.rival_gifts)])
+        self.ask_action = option("Perguntar o que gravar ao conectar", "ask_history", self._set_ask_history)
+        option("Procurar atualizações automaticamente", "check_updates", self._set_check_updates)
+        menu.addSeparator()
+        menu.addAction("Chave da Euler Stream (opcional)…").triggered.connect(self._edit_key)
+        menu.addAction("Verificar atualizações agora").triggered.connect(lambda: self.check_updates(manual=True))
+        version = menu.addAction(f"Versão {VERSION}")
+        version.setEnabled(False)
+        return menu
+
+    def _build_stats(self) -> QHBoxLayout:
+        self.stat_diamonds = StatCard("mdi6.diamond-stone", "Diamantes recebidos",
+                                      "Diamantes informados pelos eventos do TikTok nesta sessão.\n"
+                                      "Não é receita líquida nem valor sacado. Presentes sem preço\n"
+                                      "conhecido não entram na soma.", self._p)
+        self.stat_events = StatCard("mdi6.gift-outline", "Eventos de presentes",
+                                    "Quantas vezes alguém enviou presentes.\n"
+                                    "Uma sequência inteira conta como um evento.", self._p)
+        self.stat_units = StatCard("mdi6.package-variant-closed", "Presentes recebidos",
+                                   "Total de unidades de presentes, somando as quantidades.", self._p)
+        self.stat_messages = StatCard("mdi6.message-text-outline", "Mensagens no chat",
+                                      "Mensagens recebidas nesta sessão.", self._p)
+        self.stat_cards = (self.stat_diamonds, self.stat_events, self.stat_units, self.stat_messages)
+        row = QHBoxLayout()
+        row.setSpacing(12)
+        for card in self.stat_cards:
+            row.addWidget(card, 1)
+        return row
+
+    def _build_log(self) -> QFrame:
+        self.log_card = QFrame()
+        self.log_card.setObjectName("card")
+        self.log_toggle = QPushButton("Log do Sistema")
+        self.log_toggle.setObjectName("flat")
+        self.log_toggle.setCursor(Qt.PointingHandCursor)
+        self.log_last = QLabel()
+        self.log_last.setObjectName("muted")
+        self.log_last.setMinimumWidth(10)
+        self.log_view = HistoryView(self._p)
+        self.log_view.setObjectName("log")
+        self.log_view.clear_label = "Limpar log"
+        self.log_view.setAccessibleName("Log do Sistema")
+        self.log_view.setMinimumHeight(60)
+        header = QHBoxLayout()
+        header.addWidget(self.log_toggle)
+        header.addWidget(self.log_last, 1)
+        layout = QVBoxLayout(self.log_card)
+        layout.setContentsMargins(10, 6, 14, 6)
+        layout.setSpacing(6)
+        layout.addLayout(header)
+        layout.addWidget(self.log_view, 1)
+        return self.log_card
+
+    def _connect_signals(self) -> None:
+        self.connect_button.clicked.connect(self._toggle_connection)
+        self.user_input.returnPressed.connect(self._connect_if_idle)
+        self.user_input.textEdited.connect(self._username_edited)
+        self.folder_button.clicked.connect(self.open_history_folder)
+        self.theme_button.clicked.connect(self._toggle_theme)
+        self._page_buttons = {self.blacklist_button: self.blacklist_page, self.goals_button: self.goals_page}
+        for button in self._page_buttons:
+            button.toggled.connect(lambda checked, b=button: self._show_page(b, checked))
+        self.blacklist_page.back_requested.connect(lambda: self.blacklist_button.setChecked(False))
+        self.goals_page.back_requested.connect(lambda: self.goals_button.setChecked(False))
+        self.goals_page.changed.connect(self._update_goals_button)
+        self.battle_button.toggled.connect(self._set_battle_mode)
+        self.battle_bar.rival_button.clicked.connect(self._toggle_rival)
+        self.battle_bar.rival_input.returnPressed.connect(self._toggle_rival)
+        self.battle_bar.history.clicked.connect(self._show_battle_history)
+        self.battle_bar.auto.toggled.connect(self._set_battle_auto)
+        self.update_banner.update_requested.connect(self._start_update)
+        self.update_banner.notes_requested.connect(self._show_release_notes)
+        self.update_banner.dismissed.connect(self._skip_update)
+        self._update_timer = QTimer(self, interval=UPDATE_EVERY_MS)
+        self._update_timer.timeout.connect(self.check_updates)
+        if self.config.check_updates:
+            self._update_timer.start()
+            QTimer.singleShot(UPDATE_FIRST_MS, self.check_updates)
+        self.blacklist_page.changed.connect(self._update_blacklist_button)
+        QShortcut(QKeySequence.Find, self, activated=self._focus_search)
+        QShortcut(QKeySequence(Qt.Key_Escape), self.chat_panel.search, activated=self.chat_panel.search.clear,
+                  context=Qt.WidgetShortcut)
+        self.log_toggle.clicked.connect(lambda: self._set_log_expanded(not self.config.log_expanded))
+        self.panels.splitterMoved.connect(self._remember_layout)
+        self.body.splitterMoved.connect(self._remember_layout)
+
+        self.monitor.session_started.connect(self._session_started)
+        self.monitor.state_changed.connect(self._show_state)
+        self.monitor.retry_scheduled.connect(self._start_countdown)
+        self.monitor.chat_received.connect(self._my_chat)
+        self.monitor.gift_received.connect(self._my_gift)
+        self.monitor.battle_changed.connect(self._on_battle)
+        self.rival.chat_received.connect(self._rival_message)
+        self.rival.gift_received.connect(self._rival_gift)
+        self.rival.state_changed.connect(self._rival_state)
+        self.rival.session_started.connect(self._rival_session)
+        self.rival.log.connect(lambda level, text: self._add_log(level, f"Adversário: {text}"))
+        self.monitor.stats_changed.connect(lambda: setattr(self, "_stats_dirty", True))
+        self.monitor.log.connect(self._add_log)
+
+    # -------------------------------------------------------------- conexão
+    def _toggle_connection(self) -> None:
+        if self.monitor.active:
+            self.monitor.stop()
+        else:
+            self._connect_if_idle()
+
+    def _connect_if_idle(self) -> None:
+        if self.monitor.active:
+            return
+        username = clean_username(self.user_input.text())
+        if username:
+            choice = self._record_choice(username)
+            if choice is None:
+                return                                   # cancelou na pergunta
+            self._recording = choice
+            self.monitor.set_saving(choice.chat, choice.gifts, choice.battles)
+            # Adversário: chat e presentes dele só são gravados junto com as batalhas.
+            self.rival.set_saving(choice.battles and choice.chat, choice.battles and choice.gifts, False)
+        if self.monitor.start(self.user_input.text()):
+            self.user_input.setText(self.monitor.username)
+            self.config.last_live_username = self.monitor.username
+            self._save_timer.start()
+        elif not self.monitor.active:
+            self.user_input.setFocus()
+
+    def _record_choice(self, username: str) -> RecordChoice | None:
+        """Pergunta (ou lembra) o que gravar desta live. None = cancelou."""
+        key = username.casefold()
+        saved = self.config.history_choices.get(key)
+        if saved is None:
+            choice = RecordChoice() if self.config.save_history else RecordChoice(False, False, False)
+        else:
+            choice = RecordChoice.from_dict(saved)
+        if self.config.ask_history and choice.ask:
+            dialog = RecordDialog(username, choice, self)
+            if dialog.exec() != QDialog.Accepted:
+                return None
+            choice = dialog.choice()
+            self.config.history_choices[key] = asdict(choice)
+            self._save_timer.start()
+        return choice
+
+    def _username_edited(self, text: str) -> None:
+        self.config.last_live_username = text.strip()
+        self._save_timer.start()
+
+    def _session_started(self, username: str) -> None:
+        self.refresh()
+        divider = Line(((f"── Nova sessão: @{username}, {datetime.now():%d/%m/%Y %H:%M} ──", "muted"),))
+        self.monitor.log.emit("info" if self._recording.chat or self._recording.gifts else "warning",
+                              f"@{username}: {self._recording.summary()}"
+                              + ("" if self._recording.goals else "; presentes fora das metas") + ".")
+        for view in (self.chat_panel.view, self.gift_panel.view):
+            view.append_lines([divider])
+            view.scroll_to_end()
+
+    def _show_state(self, state: str, username: str, room_id: str) -> None:
+        self._countdown_timer.stop()
+        color, text, button, style, icon = {
+            CONNECTED: (self._p.ok, "Conectado", "Desconectar", "stop", "mdi6.power"),
+            CONNECTING: (self._p.warn, "Conectando…", "Cancelar", "stop", "mdi6.close"),
+            STOPPING: (self._p.warn, "Desconectando…", "Desconectando…", "stop", "mdi6.power"),
+            DISCONNECTED: (self._p.error, "Desconectado", "Conectar", "primary", "mdi6.power"),
+        }[state]
+        self._state = (state, username, room_id)
+        self.status_dot.set_color(color)
+        self.status_text.setText(text)
+        if state == CONNECTED:
+            wide = room_id and self.width() >= 1380
+            self.status_detail.setText(f"@{username} · {self._recording_short()}"
+                                       + (f"  Sala {room_id}" if wide else ""))
+        elif state in (CONNECTING, STOPPING):
+            self.status_detail.setText(f"@{username} · {self._recording_short()}")
+        else:
+            self.status_detail.setText("Nenhuma live monitorada")
+        tip = [f"ID da sala: {room_id}"] if room_id else []
+        if state != DISCONNECTED:
+            tip.append(self._recording.summary().capitalize()
+                       + ("" if self._recording.goals else "; presentes fora das metas"))
+        self.status_detail.setToolTip("\n".join(tip))
+        self.connect_button.setText(button)
+        self.connect_button.setObjectName(style)
+        self.connect_button.setEnabled(state != STOPPING)
+        icon_color = self._p.on_accent if style == "primary" else self._p.muted if state == STOPPING else self._p.error
+        self.connect_button.setIcon(qta.icon(icon, color=icon_color))
+        self.connect_button.style().unpolish(self.connect_button)
+        self.connect_button.style().polish(self.connect_button)
+        self.user_input.setReadOnly(state != DISCONNECTED)
+
+    def _start_countdown(self, seconds: int) -> None:
+        self._countdown = seconds + 1
+        self._tick_countdown()
+        self._countdown_timer.start()
+
+    def _tick_countdown(self) -> None:
+        self._countdown -= 1
+        if self._countdown <= 0 or self.monitor.state != CONNECTING:
+            self._countdown_timer.stop()
+            return
+        self.status_text.setText(f"Reconectando em {self._countdown} s")
+
+    # ---------------------------------------------------------- atualização
+    def refresh(self) -> None:
+        """Leva para a tela tudo que chegou desde a última atualização."""
+        for buffer, view in ((self._chat_buffer, self.chat_panel.view),
+                             (self._gift_buffer, self.gift_panel.view),
+                             (self._rival_chat_buffer, self.rival_chat.view),
+                             (self._rival_gift_buffer, self.rival_gifts.view),
+                             (self._log_buffer, self.log_view)):
+            if buffer:
+                lines = buffer[-HistoryView.MAX_LINES:]
+                buffer.clear()
+                view.append_lines(lines)
+        if self._stats_dirty:
+            self._stats_dirty = False
+            stats = self.monitor.stats
+            self.stat_diamonds.value.setText(format_int(stats.diamonds))
+            self.stat_events.value.setText(format_int(stats.gift_events))
+            self.stat_units.value.setText(format_int(stats.gift_units))
+            self.stat_messages.value.setText(format_int(stats.messages))
+        self.goals_page.refresh_if_needed()
+        if self.rival.active or self.rival.username:
+            stats = self.rival.stats
+            title = (f"Presentes de @{self.rival.username} · {format_int(stats.diamonds)} moedas"
+                     if self.rival.username else "Presentes do adversário")
+            if title != self._rival_title:
+                self._rival_title = title
+                self.rival_gifts.title_label.setText(title)
+
+    def _add_log(self, level: str, text: str) -> None:
+        text = one_line(text)
+        role = level if level in ("success", "warning", "error") else "text"
+        self._log_buffer.append(Line(((f"[{datetime.now():%H:%M:%S}] ", "time"), (text, role))))
+        self._last_log = text
+        self._elide_last_log()
+
+    def _elide_last_log(self) -> None:
+        text = "" if self.config.log_expanded else getattr(self, "_last_log", "")
+        self.log_last.setText(self.log_last.fontMetrics().elidedText(
+            text, Qt.ElideRight, max(0, self.log_last.width() - 4)))
+
+    # ---------------------------------------------------- busca e blacklist
+    def _focus_search(self) -> None:
+        for button in self._page_buttons:
+            button.setChecked(False)
+        self.chat_panel.search.setFocus()
+        self.chat_panel.search.selectAll()
+
+    def _person_actions(self, menu: QMenu, line: Line, panel: HistoryPanel | None = None) -> None:
+        who = one_line(person_label(line.nickname, line.username)).replace("&", "&&")
+        menu.addAction(who).setEnabled(False)
+        entry = self.blacklist.get(line.username) if line.username else None
+        if entry:
+            action = menu.addAction(qta.icon("mdi6.account-cancel-outline", color=self._p.error),
+                                    f"Ver na blacklist ({STATUS_LABELS[entry.status].lower()})")
+            action.triggered.connect(lambda: self._open_blacklist_at(line.username))
+        else:
+            action = menu.addAction(qta.icon("mdi6.account-cancel-outline", color=self._p.error),
+                                    "Adicionar à blacklist")
+            action.setEnabled(bool(line.username))     # sem @ não há como achar a pessoa depois
+            action.triggered.connect(lambda: self._add_to_blacklist(line))
+        search = menu.addAction(qta.icon("mdi6.magnify", color=self._p.accent), "Ver só mensagens desta pessoa")
+        search.triggered.connect(lambda: self._search_person(line, panel))
+        if line.username:
+            menu.addAction("Copiar @").triggered.connect(
+                lambda: QGuiApplication.clipboard().setText(f"@{line.username}"))
+
+    def _search_person(self, line: Line, panel: HistoryPanel | None = None) -> None:
+        target = self.rival_chat if panel in (self.rival_chat, self.rival_gifts) else self.chat_panel
+        target.search.setText(f"(@{line.username})" if line.username else line.nickname)
+        target.search.setFocus()
+
+    def _add_to_blacklist(self, line: Line) -> None:
+        try:
+            added = self.blacklist.add(line.username, line.nickname, line.message, line.live_username)
+        except OSError as ex:
+            added = False
+            self.monitor.log.emit("error", f"Não foi possível salvar a blacklist em disco ({ex.strerror or ex}).")
+        if added:
+            self.monitor.log.emit("info", f"{person_label(line.nickname, line.username)} adicionado à blacklist.")
+        self.blacklist_page.reload()
+        self._update_blacklist_button()
+
+    def _open_blacklist_at(self, username: str) -> None:
+        self.blacklist_button.setChecked(True)
+        self.blacklist_page.select(username)
+
+    def _show_page(self, button: QPushButton, visible: bool) -> None:
+        if visible:
+            for other in self._page_buttons:
+                if other is not button and other.isChecked():
+                    other.blockSignals(True)
+                    other.setChecked(False)
+                    other.blockSignals(False)
+            page = self._page_buttons[button]
+            if page is self.goals_page:
+                self.goals_page.reload()
+            self.pages.setCurrentWidget(page)
+        elif self.pages.currentWidget() is self._page_buttons[button]:
+            self.pages.setCurrentWidget(self.body)
+        self.battle_bar.setVisible(self.battle_button.isChecked() and self.pages.currentWidget() is self.body)
+        self._update_tab_buttons()
+
+    def _update_blacklist_button(self) -> None:
+        pending = self.blacklist.pending_count()
+        self.blacklist_button.setText(str(pending) if pending else "")
+        tip = "Blacklist" + (f": {pending} {'pendente' if pending == 1 else 'pendentes'}" if pending else "")
+        self.blacklist_button.setToolTip(tip)
+        self.blacklist_button.setAccessibleName(tip)
+        color = self._p.accent if self.pages.currentWidget() is self.blacklist_page else \
+            self._p.error if pending else self._p.text
+        self.blacklist_button.setIcon(qta.icon("mdi6.account-cancel-outline", color=color))
+
+    def _update_goals_button(self) -> None:
+        pending = self.goals.pending_count()
+        self.goals_button.setText(str(pending) if pending else "")
+        tip = "Metas de moedas" + (f": {pending} {'recompensa' if pending == 1 else 'recompensas'} a entregar"
+                                   if pending else "")
+        self.goals_button.setToolTip(tip)
+        self.goals_button.setAccessibleName(tip)
+        color = self._p.accent if self.pages.currentWidget() is self.goals_page else \
+            self._p.warn if pending else self._p.text
+        self.goals_button.setIcon(qta.icon("mdi6.trophy-outline", color=color))
+
+    # ----------------------------------------------------- eventos da live
+    def _my_chat(self, message: ChatMessage) -> None:
+        self._remember(self._my_seen, message.username)
+        self._chat_buffer.append(chat_line(message, self._mark_mine(message.username)))
+
+    def _my_gift(self, gift: GiftReceived) -> None:
+        self._remember(self._my_seen, gift.username)
+        self._gift_buffer.append(gift_line(gift, self._mark_mine(gift.username)))
+        reached = self.goals.add_gift(gift) if self._recording.goals else []
+        if gift.diamond_total and self._recording.goals:
+            self.goals_page.mark_dirty()
+        for item in reached:
+            self._gift_buffer.append(goal_line(item, gift.timestamp))
+            who = person_label(item.supporter.nickname, item.supporter.username)
+            self.monitor.log.emit("success", f"Meta atingida: {who} {goal_text(item)}.")
+        if reached:
+            self._update_goals_button()
+
+    def _rival_message(self, message: ChatMessage) -> None:
+        self._rival_seen[message.username.casefold()] = self.rival.username
+        self._rival_chat_buffer.append(chat_line(message, self._mark_rival(message.username)))
+
+    def _rival_gift(self, gift: GiftReceived) -> None:
+        if gift.username:
+            self._rival_seen[gift.username.casefold()] = self.rival.username
+        self._rival_gift_buffer.append(gift_line(gift, self._mark_rival(gift.username)))
+
+    @staticmethod
+    def _remember(seen: set[str], username: str) -> None:
+        if username:
+            seen.add(username.casefold())
+
+    def _mark_mine(self, username: str) -> Mark:
+        rival = self._rival_seen.get(username.casefold()) if username else None
+        return ("rival", f"Também apareceu na live de @{rival}") if rival else None
+
+    def _mark_rival(self, username: str) -> Mark:
+        return ("ally", "Também apareceu na sua live") if username and username.casefold() in self._my_seen else None
+
+    # --------------------------------------------------------- modo batalha
+    def _on_battle(self, update: BattleUpdate) -> None:
+        self._battle = update
+        self.battle_bar.show_battle(update, self.monitor.username)
+        rival = update.opponent
+        if update.phase == "start":
+            names = ", ".join(p.label() for p in update.opponents)
+            self.monitor.log.emit("warning", f"Batalha iniciada contra {names}.")
+            if rival and self.config.battle_auto:
+                self.battle_button.setChecked(True)
+                self._connect_rival(rival.username, rival.room_id)
+            elif rival and not self.rival.active:
+                self.battle_bar.rival_input.setText(rival.username)
+
+    def _connect_rival(self, username: str, room_id: str | None) -> None:
+        self.battle_bar.rival_input.setText(username)
+        if self.rival.active:
+            if username and username.casefold() == self.rival.username.casefold():
+                return
+            self._pending_rival = (username, room_id)       # conecta quando a conexão atual fechar
+            self.rival.stop()
+            return
+        self._pending_rival = None
+        self.rival.start(username, room_id)
+
+    def _toggle_rival(self) -> None:
+        if self.rival.active:
+            self._pending_rival = None
+            self.rival.stop()
+            return
+        rival = self._battle.opponent if self._battle else None
+        typed = clean_username(self.battle_bar.rival_input.text())
+        room = rival.room_id if rival and typed and typed.casefold() == rival.username.casefold() else None
+        if not self.rival.start(typed, room):
+            self.battle_bar.rival_input.setFocus()
+
+    def _rival_state(self, state: str, username: str, _room_id: str) -> None:
+        self.battle_bar.show_rival_state(state, username)
+        if state == DISCONNECTED and self._pending_rival:
+            username, room = self._pending_rival
+            self._pending_rival = None
+            self.rival.start(username, room)
+
+    def _rival_session(self, username: str) -> None:
+        self.refresh()
+        self.rival_chat.title_label.setText(f"Chat de @{username}")
+        divider = Line(((f"── Nova sessão: @{username}, {datetime.now():%d/%m/%Y %H:%M} ──", "muted"),))
+        for view in (self.rival_chat.view, self.rival_gifts.view):
+            view.append_lines([divider])
+            view.scroll_to_end()
+
+    def _set_battle_mode(self, enabled: bool) -> None:
+        if not enabled and self.pages.currentWidget() is not self.body:
+            # Ligado e com outra aba aberta: o clique volta para a batalha em vez de desligá-la.
+            self.battle_button.blockSignals(True)
+            self.battle_button.setChecked(True)
+            self.battle_button.blockSignals(False)
+            for button in self._page_buttons:
+                button.setChecked(False)
+            return
+        if enabled:
+            for button in self._page_buttons:
+                button.setChecked(False)
+            self._normal_sizes = self.panels.sizes()[:2]
+            self.mine_column.insertWidget(0, self.chat_panel)
+            self.mine_column.insertWidget(1, self.gift_panel)
+            self.mine_column.show()
+            self.rival_column.show()
+            half = max(1, self.panels.width() // 2)
+            self.panels.setSizes([half, half])
+            self.mine_column.setSizes([1, 1])
+            self.rival_column.setSizes([1, 1])
+            self.chat_panel.title_label.setText("Seu chat")
+            self.gift_panel.title_label.setText("Seus presentes")
+        else:
+            self._pending_rival = None
+            if self.rival.active:
+                self.rival.stop()
+            self.panels.insertWidget(0, self.chat_panel)
+            self.panels.insertWidget(1, self.gift_panel)
+            self.mine_column.hide()
+            self.rival_column.hide()
+            self.panels.setSizes([*getattr(self, "_normal_sizes", [700, 700]), 0, 0])
+            self.chat_panel.title_label.setText("Histórico do Chat")
+            self.gift_panel.title_label.setText("Histórico de Presentes")
+        self.battle_bar.setVisible(enabled and self.pages.currentWidget() is self.body)
+        self._update_tab_buttons()
+
+    def _set_battle_auto(self, enabled: bool) -> None:
+        self.config.battle_auto = enabled
+        self._save_timer.start()
+
+    def _update_tab_buttons(self) -> None:
+        """Destaca só o botão da tela que está aberta."""
+        on_monitor = self.pages.currentWidget() is self.body
+        current = {self.battle_button: self.battle_button.isChecked() and on_monitor,
+                   **{button: self.pages.currentWidget() is page for button, page in self._page_buttons.items()}}
+        for button, active in current.items():
+            if button.property("current") != active:
+                button.setProperty("current", active)
+                button.style().unpolish(button)
+                button.style().polish(button)
+        self._update_blacklist_button()
+        self._update_goals_button()
+        self._update_battle_button()
+
+    def _update_battle_button(self) -> None:
+        mode = self.battle_button.isChecked()
+        on_monitor = self.pages.currentWidget() is self.body
+        # Ligado mas em outra aba: espadas vermelhas avisam que a batalha continua.
+        color = self._p.accent if mode and on_monitor else self._p.error if mode else self._p.text
+        self.battle_button.setIcon(qta.icon("mdi6.sword-cross", color=color))
+        self.battle_button.setToolTip("Voltar ao modo batalha (continua ligado)" if mode and not on_monitor else
+                                      "Sair do modo batalha" if mode else
+                                      "Modo batalha: sua live e a do adversário lado a lado")
+
+    def _show_battle_history(self) -> None:
+        BattleHistoryDialog(load_battles(self.history_root), self._p, self).exec()
+
+    # ---------------------------------------------------------- atualização
+    def check_updates(self, manual: bool = False) -> None:
+        if self._update_worker is not None:
+            return
+        self._manual_check = manual
+        worker = CheckWorker(self)
+        worker.found.connect(self._update_checked)
+        worker.failed.connect(self._update_check_failed)
+        worker.finished.connect(self._update_worker_done)
+        self._update_worker = worker
+        worker.start()
+
+    def _update_worker_done(self) -> None:
+        worker, self._update_worker = self._update_worker, None
+        if worker is not None:
+            worker.deleteLater()
+
+    def _update_checked(self, release) -> None:
+        if release is None or not is_newer(release.version):
+            if self._manual_check:
+                self._info("Atualizações", f"Você já está na versão mais recente ({VERSION}).")
+            return
+        if not self._manual_check and release.version == self.config.skipped_update:
+            return
+        self._release = release
+        source = current_executable() is None
+        self.update_banner.offer(release.version, "Abra a página da versão para baixar." if source else
+                                 "O programa baixa, troca o arquivo e reabre sozinho.")
+        self.monitor.log.emit("info", f"Versão {release.version.lstrip('vV')} disponível (você usa a {VERSION}).")
+
+    def _update_check_failed(self, message: str) -> None:
+        if self._manual_check:
+            self._info("Atualizações", f"Não foi possível procurar atualizações: {message}.")
+        else:
+            logger.info("Procura automática de atualização falhou: %s", message)
+
+    def _show_release_notes(self) -> None:
+        if self._release:
+            notes = self._release.notes or "Nenhuma descrição foi publicada para esta versão."
+            self._info(f"Novidades da versão {self._release.version.lstrip('vV')}", notes)
+
+    def _skip_update(self) -> None:
+        if self._release:
+            self.config.skipped_update = self._release.version
+            self._save_timer.start()
+        self.update_banner.hide()
+
+    def _start_update(self) -> None:
+        release, executable = self._release, current_executable()
+        if release is None:
+            return
+        if executable is None:            # rodando pelo código-fonte: só abre a página
+            QDesktopServices.openUrl(QUrl(release.page_url))
+            return
+        if self.monitor.active or self.rival.active:
+            box = QMessageBox(QMessageBox.Question, "Atualizar agora",
+                              "O programa vai fechar e reabrir na versão nova, e a live será desconectada.\n"
+                              "O que já foi gravado fica salvo. Continuar?", parent=self)
+            confirm = box.addButton("Atualizar", QMessageBox.AcceptRole)
+            box.addButton("Cancelar", QMessageBox.RejectRole)
+            box.exec()
+            if box.clickedButton() is not confirm:
+                return
+        worker = DownloadWorker(release, executable, self)
+        worker.progress.connect(self.update_banner.downloading)
+        worker.failed.connect(self._update_failed)
+        worker.ready.connect(self._restart_into)
+        worker.finished.connect(worker.deleteLater)
+        self.update_banner.downloading(0)
+        self.monitor.log.emit("info", f"Baixando a versão {release.version.lstrip('vV')}…")
+        worker.start()
+
+    def _update_failed(self, message: str) -> None:
+        self.update_banner.failed(message)
+        self.monitor.log.emit("error", f"A atualização não foi instalada: {message}.")
+
+    def _restart_into(self, path: str) -> None:
+        self.restart_path = path
+        self.monitor.log.emit("success", "Versão nova instalada. Reabrindo…")
+        self.close()
+
+    def _set_check_updates(self, enabled: bool) -> None:
+        if enabled:
+            self._update_timer.start()
+            self.check_updates()
+        else:
+            self._update_timer.stop()
+
+    def _info(self, title: str, text: str) -> None:
+        box = QMessageBox(QMessageBox.Information, title, text, parent=self)
+        box.addButton("OK", QMessageBox.AcceptRole)
+        box.exec()
+
+    # -------------------------------------------------------- configurações
+    def _recording_short(self) -> str:
+        r = self._recording
+        return "gravando" if (r.chat or r.gifts or r.battles) else "sem gravar"
+
+    def _set_ask_history(self, enabled: bool) -> None:
+        if enabled:                       # volta a perguntar também nas lives marcadas "não perguntar"
+            for choice in self.config.history_choices.values():
+                choice["ask"] = True
+
+    def _edit_key(self) -> None:
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Chave da Euler Stream")
+        text = QLabel("Para entrar em uma live, o programa usa o servidor de assinatura da Euler Stream, "
+                      "que limita o número de conexões por dia. Se aparecer aviso de limite, crie uma chave "
+                      "gratuita em <a href='https://www.eulerstream.com/'>eulerstream.com</a> e cole aqui. "
+                      "A chave fica cifrada pelo Windows, fora do config.json.")
+        text.setWordWrap(True)
+        text.setOpenExternalLinks(True)
+        field = QLineEdit(self.secrets.get())
+        field.setEchoMode(QLineEdit.Password)
+        field.setPlaceholderText("Deixe vazio para usar sem chave")
+        field.setAccessibleName("Chave da Euler Stream")
+        buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        buttons.button(QDialogButtonBox.Save).setText("Salvar")
+        buttons.button(QDialogButtonBox.Cancel).setText("Cancelar")
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout = QVBoxLayout(dialog)
+        layout.setContentsMargins(20, 18, 20, 18)
+        layout.setSpacing(14)
+        for widget in (text, field, buttons):
+            layout.addWidget(widget)
+        dialog.setMinimumWidth(460)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        try:
+            self.secrets.set(field.text())
+            self.monitor.log.emit("info", "Chave atualizada; vale a partir da próxima conexão.")
+        except OSError as ex:
+            self.monitor.log.emit("error", f"A chave vale só até fechar o programa; não foi possível gravá-la ({ex}).")
+        self.monitor.sign_api_key = self.rival.sign_api_key = self.secrets.get()
+
+    def open_history_folder(self) -> None:
+        try:
+            self.history_root.mkdir(parents=True, exist_ok=True)
+        except OSError as ex:
+            self.monitor.log.emit("error", f"Não foi possível criar a pasta dos históricos ({ex.strerror}).")
+            return
+        if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.history_root))):
+            self.monitor.log.emit("error", f"Não foi possível abrir a pasta. Ela está em: {self.history_root}")
+
+    def _toggle_theme(self) -> None:
+        self.config.theme = "light" if self.config.theme == "dark" else "dark"
+        self._p = theme.palette(self.config.theme)
+        self._apply_theme()
+        self._save_timer.start()
+
+    @staticmethod
+    def _check_image(p) -> str:
+        """Desenha o "✓" das caixas de seleção num arquivo temporário (a folha de estilo pede uma imagem)."""
+        path = Path(QStandardPaths.writableLocation(QStandardPaths.TempLocation)) / f"ttlm_check_{p.on_accent[1:]}.png"
+        if not path.exists():
+            qta.icon("mdi6.check-bold", color=p.on_accent).pixmap(QSize(28, 28)).save(str(path))
+        return path.as_posix()
+
+    def _apply_theme(self, rerender: bool = True) -> None:
+        p = self._p
+        QApplication.instance().setStyleSheet(theme.stylesheet(p, self._check_image(p)))
+        dark = self.config.theme == "dark"
+        self.logo.setPixmap(qta.icon("mdi6.access-point", color=p.accent).pixmap(QSize(28, 28)))
+        self.folder_button.setIcon(qta.icon("mdi6.folder-open-outline", color=p.accent))
+        self.theme_button.setIcon(qta.icon("mdi6.white-balance-sunny" if dark else "mdi6.weather-night", color=p.text))
+        self.theme_button.setToolTip("Usar tema claro" if dark else "Usar tema escuro")
+        self.theme_button.setAccessibleName(self.theme_button.toolTip())
+        self.settings_button.setIcon(qta.icon("mdi6.cog-outline", color=p.text))
+        self._update_log_icon()
+        self._update_blacklist_button()
+        self._update_goals_button()
+        self._update_battle_button()
+        self.blacklist_page.set_palette(p)
+        self.goals_page.set_palette(p)
+        self.battle_bar.set_palette(p)
+        self.update_banner.set_palette(p)
+        self.battle_bar.show_battle(self._battle, self.monitor.username)
+        self.battle_bar.show_rival_state(self.rival.state, self.rival.username)
+        self.mine_column.set_palette(p)
+        self.rival_column.set_palette(p)
+        for card in self.stat_cards:
+            card.set_palette(p)
+        self.panels.set_palette(p)
+        self.body.set_palette(p)
+        if rerender:
+            self.chat_panel.set_palette(p)
+            self.gift_panel.set_palette(p)
+            self.rival_chat.set_palette(p)
+            self.rival_gifts.set_palette(p)
+            self.log_view.set_palette(p)
+            self._show_state(*self._state)
+
+    # --------------------------------------------------------------- layout
+    def _update_log_icon(self) -> None:
+        self.log_toggle.setIcon(qta.icon(
+            "mdi6.chevron-down" if self.config.log_expanded else "mdi6.chevron-right", color=self._p.accent))
+        self.log_toggle.setToolTip("Recolher" if self.config.log_expanded else "Expandir")
+
+    def _set_log_expanded(self, expanded: bool, save: bool = True) -> None:
+        if self.config.log_expanded and not expanded and self.isVisible():
+            self._log_sizes = self.body.sizes()
+        self.config.log_expanded = expanded
+        self.log_view.setVisible(expanded)
+        if expanded:
+            self.log_card.setMaximumHeight(16777215)
+            self.body.setSizes(self._log_sizes)
+        else:
+            margins = self.log_card.layout().contentsMargins()
+            height = self.log_toggle.sizeHint().height() + margins.top() + margins.bottom() + 2
+            self.log_card.setMaximumHeight(height)
+            self.body.setSizes([max(1, self.body.height() - height), height])
+        self.body.handle(1).setEnabled(expanded)
+        self._update_log_icon()
+        self._elide_last_log()
+        if save:
+            self._save_timer.start()
+
+    def _remember_layout(self, *_args) -> None:
+        if not self.battle_button.isChecked():
+            self.config.splitter_panels = self.panels.sizes()[:2]
+        if self.config.log_expanded:
+            self._log_sizes = self.config.splitter_log = self.body.sizes()
+        self._save_timer.start()
+
+    def _fit_to_screen(self) -> None:
+        screen = QApplication.primaryScreen()
+        if screen:
+            area = screen.availableGeometry()
+            self.resize(min(self.width(), area.width()), min(self.height(), area.height() - 32))
+            self.move(area.x() + (area.width() - self.width()) // 2,
+                      area.y() + max(0, (area.height() - self.height()) // 2 - 12))
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if hasattr(self, "log_last"):
+            self._elide_last_log()
+            self.title.setVisible(self.width() >= 1360)
+            self.folder_button.setText("Abrir pasta dos históricos" if self.width() >= 1500 else "")
+            if self._state[0] == CONNECTED:
+                self._show_state(*self._state)
+        if self.isVisible() and not self.isMaximized():
+            self.config.window_width, self.config.window_height = self.width(), self.height()
+            self._save_timer.start()
+
+    def _save_config(self) -> None:
+        try:
+            self.store.save()
+            self._save_failed = False
+        except OSError as ex:
+            if not self._save_failed:
+                self._save_failed = True
+                self.monitor.log.emit("error", f"Não foi possível salvar as configurações ({ex.strerror}).")
+
+    def closeEvent(self, event) -> None:
+        self.config.window_maximized = self.isMaximized()
+        self._remember_layout()
+        self._save_timer.stop()
+        self._save_config()
+        self.hide()
+        self._refresh_timer.stop()
+        self.goals_page.flush()
+        self.rival.shutdown()
+        self.monitor.shutdown()
+        super().closeEvent(event)
+
+
+def show(window: MainWindow) -> None:
+    if window.config.window_maximized:
+        window.showMaximized()
+    else:
+        window.show()
+
+
+def app_icon(path: Path) -> QIcon:
+    return QIcon(str(path))

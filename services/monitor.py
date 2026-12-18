@@ -1,0 +1,163 @@
+"""Coordena sessão, conexão, contadores e gravação. Não conhece a interface."""
+from __future__ import annotations
+
+from datetime import datetime
+from pathlib import Path
+
+from PySide6.QtCore import QObject, Signal
+
+import re
+
+from models.events import BattleRecord, BattleUpdate, ChatMessage, GiftReceived, SessionStats
+from services.app_log import logger
+from services.event_processor import EventProcessor, LimitedMemory
+from services.history_storage import HistoryStorage
+from services.tiktok_client import CONNECTING, DISCONNECTED, LiveWorker
+from services.usernames import clean_username
+
+STOPPING = "stopping"
+
+
+class Monitor(QObject):
+    session_started = Signal(str)          # username
+    state_changed = Signal(str, str, str)  # estado, username, sala
+    retry_scheduled = Signal(int)
+    chat_received = Signal(object)
+    gift_received = Signal(object)
+    battle_changed = Signal(object)        # BattleUpdate
+    battle_saved = Signal(object)          # BattleRecord
+    stats_changed = Signal()
+    log = Signal(str, str)
+    # Emitidos na thread de conexão e entregues na thread da interface.
+    _chat = Signal(object)
+    _gift = Signal(object)
+    _battle = Signal(object)
+
+    def __init__(self, history_root: Path, parent=None, opponent: bool = False):
+        super().__init__(parent)
+        self.save_chat = self.save_gifts = self.save_battles = True
+        self.auto_reconnect = False
+        self.sign_api_key = ""
+        self.stats = SessionStats()
+        self.username = ""
+        self.state = DISCONNECTED
+        self.room_id = ""
+        self.session_id = ""
+        self.opponent = opponent           # monitora a live do adversário (histórico em pasta própria)
+        self._history_root = history_root
+        self._worker: LiveWorker | None = None
+        self._seen_ids = LimitedMemory(50_000)
+        self.storage = HistoryStorage(history_root, on_message=self.log.emit)
+        self.log.connect(lambda level, text: logger.log(
+            {"error": 40, "warning": 30}.get(level, 20), "%s", text))
+        self._chat.connect(self._handle_chat)
+        self._gift.connect(self._handle_gift)
+        self._battle.connect(self._handle_battle)
+
+    def set_saving(self, chat: bool, gifts: bool, battles: bool) -> None:
+        self.save_chat, self.save_gifts, self.save_battles = chat, gifts, battles
+
+    @property
+    def active(self) -> bool:
+        return self._worker is not None
+
+    def start(self, raw_username: str, room_id: str | None = None) -> bool:
+        if self.active:
+            return False
+        username = clean_username(raw_username) or (f"sala_{room_id}" if room_id else "")
+        if not username:
+            self.log.emit("warning", "Informe o usuário da live antes de conectar.")
+            return False
+        self.username = username
+        self.stats = SessionStats()
+        self.session_id = session_id = f"{datetime.now():%Y%m%d-%H%M%S}-{username}"
+        if self.opponent:
+            self.storage.subfolder = "adversarios/" + re.sub(r"[^\w.-]", "_", username)
+        processor = EventProcessor(session_id, username, self._sink_chat, self._sink_gift, self._seen_ids,
+                                   on_battle=None if self.opponent else self._battle.emit)
+        worker = LiveWorker(username, processor, self.auto_reconnect, self.sign_api_key, room_id)
+        worker.state_changed.connect(self._handle_state)
+        worker.retry_scheduled.connect(self.retry_scheduled)
+        worker.log.connect(self.log)
+        worker.finished.connect(self._handle_finished)
+        self._worker = worker
+        self.session_started.emit(username)
+        self.stats_changed.emit()
+        self._set_state(CONNECTING, "")
+        worker.start()
+        return True
+
+    def stop(self) -> None:
+        if self._worker is not None:
+            self._set_state(STOPPING, "")
+            self._worker.request_stop()
+
+    def set_auto_reconnect(self, enabled: bool) -> None:
+        self.auto_reconnect = enabled
+        if self._worker is not None:
+            self._worker.auto_reconnect = enabled
+
+    def shutdown(self) -> None:
+        worker = self._worker
+        if worker is not None:
+            worker.request_stop()
+            if not worker.wait(10_000):
+                logger.error("A thread de conexão não encerrou a tempo")
+        self.storage.close()
+
+    # --- thread de conexão: gravar não depende da interface estar livre ---
+    def _sink_chat(self, message: ChatMessage) -> None:
+        if self.save_chat:
+            self.storage.save(message)
+        self._chat.emit(message)
+
+    def _sink_gift(self, gift: GiftReceived) -> None:
+        if self.save_gifts:
+            self.storage.save(gift)
+        self._gift.emit(gift)
+
+    # --- thread da interface ---
+    def _handle_chat(self, message: ChatMessage) -> None:
+        self.stats.add_message()
+        self.chat_received.emit(message)
+        self.stats_changed.emit()
+
+    def _handle_gift(self, gift: GiftReceived) -> None:
+        self.stats.add_gift(gift)
+        self.gift_received.emit(gift)
+        self.stats_changed.emit()
+
+    def _handle_battle(self, update: BattleUpdate) -> None:
+        self.battle_changed.emit(update)
+        if update.phase != "end":
+            return
+        rival = update.opponent
+        record = BattleRecord(
+            timestamp=datetime.now().astimezone(), started_at=update.started_at, session_id=self.session_id,
+            live_username=self.username, battle_id=update.battle_id,
+            opponent_nickname=rival.nickname if rival else "", opponent_username=rival.username if rival else "",
+            opponent_user_id=rival.user_id if rival else None, opponent_room_id=rival.room_id if rival else None,
+            my_score=update.my_score, opponent_score=update.opponent_score, result=update.result,
+            other_opponents=tuple(p.username or p.nickname for p in update.opponents[1:]))
+        if self.save_battles:
+            self.storage.save(record)
+        self.battle_saved.emit(record)
+        self.log.emit("info", record.display_text().split("] ", 1)[1] + ".")
+
+    def _handle_state(self, state: str, room_id: str) -> None:
+        # "Desconectado" só vale quando a thread termina de fato (_handle_finished).
+        if state != DISCONNECTED and self.state != STOPPING:
+            self._set_state(state, room_id)
+
+    def _handle_finished(self) -> None:
+        worker, self._worker = self._worker, None
+        if worker is not None:
+            worker.wait()
+            worker.deleteLater()
+        self._set_state(DISCONNECTED, "")
+        self.log.emit("info", "Desconectado.")
+
+    def _set_state(self, state: str, room_id: str) -> None:
+        self.state = state
+        self.room_id = room_id
+        self.state_changed.emit(state, self.username, room_id)

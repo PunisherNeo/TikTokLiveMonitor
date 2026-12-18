@@ -1,0 +1,30 @@
+# Novidades
+
+## 1.6.0
+- O programa avisa quando sai uma versão nova e se atualiza sozinho: um clique em "Atualizar agora" baixa, confere o arquivo e reabre.
+- Configurações > "Verificar atualizações agora" procura na hora.
+
+## 1.5.0
+- Botão direito no chat, nos presentes ou no log: Limpar.
+- Ao conectar, o programa pergunta o que gravar da live (chat, presentes, batalhas e metas).
+
+## 1.4.1
+- Campo de moedas das metas só com o número; editar uma faixa muda a própria faixa.
+- Batalha já em andamento ao conectar também é detectada.
+
+## 1.4.0
+- Metas que se repetem (ex.: nome no mural a cada 300 moedas), com "Entregar 1" e "Entregar tudo".
+- Só a aba aberta fica destacada no topo.
+
+## 1.3.0
+- Modo batalha: sua live e a do adversário lado a lado, placar e histórico de batalhas.
+- Metas de moedas por pessoa.
+
+## 1.2.0
+- Menu de configurações fica aberto ao marcar opções, busca no chat e blacklist.
+
+## 1.1.0
+- Data e hora no formato brasileiro e arquivos .txt para leitura.
+
+## 1.0.0
+- Primeira versão.
