@@ -3,8 +3,10 @@
 Guarda em <dados>/interacoes:
   interacoes.json            regras (presente -> som) e preferências
   presentes_catalogo.json    presentes conhecidos (catálogo do TikTok + os que já chegaram)
-  audios/                    cópias dos áudios que você enviou
-  biblioteca/                áudios padrão: o que estiver aqui aparece para escolher
+  biblioteca/                tudo que aparece em "Da biblioteca":
+    Meus áudios/             cópias dos áudios que você enviou
+    Padrão/                  sons padrão baixados do repositório do GitHub
+    (qualquer outro arquivo que você colocar aqui também vale)
 """
 from __future__ import annotations
 
@@ -20,6 +22,8 @@ from typing import Any
 from models.events import GiftReceived
 
 AUDIO_TYPES = (".mp3", ".wav", ".ogg", ".flac", ".opus")
+MY_AUDIOS = "Meus áudios"
+DEFAULT_AUDIOS = "Padrão"
 MAX_AUDIO_BYTES = 20_000_000
 
 
@@ -64,12 +68,13 @@ def _write_json(path: Path, data: Any) -> None:
 class InteractionStore:
     def __init__(self, folder: Path):
         self.folder = folder
-        self.audio_folder = folder / "audios"
         self.library_folder = folder / "biblioteca"
+        self.audio_folder = self.library_folder / MY_AUDIOS
         self.warning: str | None = None
         self.settings = InteractionSettings()
         self.catalog: dict[int, KnownGift] = {}
         self._load()
+        self._move_old_uploads()
 
     # ------------------------------------------------------------ arquivos
     def _load(self) -> None:
@@ -90,6 +95,45 @@ class InteractionStore:
                 self.catalog[gift.gift_id] = gift
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as ex:
             self.warning = f"Configuração das interações ilegível ({ex}); começando do zero."
+
+    def _move_old_uploads(self) -> None:
+        """Versão 1.7: os enviados ficavam em interacoes/audios. Leva para a biblioteca."""
+        old = self.folder / "audios"
+        if not old.is_dir():
+            return
+        moved = False
+        for source in old.iterdir():
+            if not source.is_file():
+                continue
+            try:
+                self.audio_folder.mkdir(parents=True, exist_ok=True)
+                target = self._free_name(self.audio_folder, source.stem, source.suffix)
+                os.replace(source, target)
+            except OSError:
+                continue
+            old_name, new_name = f"audios/{source.name}", target.relative_to(self.folder).as_posix()
+            for rule in self.settings.rules.values():
+                if rule.file == old_name:
+                    rule.file = new_name
+                    moved = True
+        try:
+            old.rmdir()
+        except OSError:
+            pass
+        if moved:
+            try:
+                self.save()
+            except OSError:
+                pass
+
+    @staticmethod
+    def _free_name(folder: Path, stem: str, suffix: str) -> Path:
+        target = folder / f"{stem}{suffix}"
+        number = 2
+        while target.exists():
+            target = folder / f"{stem}_{number}{suffix}"
+            number += 1
+        return target
 
     def save(self) -> None:
         data = asdict(self.settings)
@@ -167,11 +211,7 @@ class InteractionStore:
             pass
         self.audio_folder.mkdir(parents=True, exist_ok=True)
         stem = re.sub(r"[^\w.-]+", "_", source.stem)[:60] or "audio"
-        target = self.audio_folder / f"{stem}{source.suffix.lower()}"
-        number = 2
-        while target.exists():
-            target = self.audio_folder / f"{stem}_{number}{source.suffix.lower()}"
-            number += 1
+        target = self._free_name(self.audio_folder, stem, source.suffix.lower())
         shutil.copyfile(source, target)
         return target.relative_to(self.folder).as_posix()
 

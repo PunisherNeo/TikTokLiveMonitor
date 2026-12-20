@@ -16,6 +16,7 @@ from services.blacklist import STATUS_LABELS, Blacklist
 from services.config_store import ConfigStore
 from services.goals import GoalBoard, Reached
 from services.interactions import InteractionStore
+from services.library_sync import LibrarySyncWorker
 from services.likes import LikeBoard
 from services.sound_player import SoundPlayer
 from services.app_log import logger
@@ -121,6 +122,7 @@ class MainWindow(QMainWindow):
         self.restart_path: str | None = None      # main.py abre esta versão nova ao fechar
         self._release = None
         self._update_worker = None
+        self._library_worker = None
         self._manual_check = False
         self._p = theme.palette(self.config.theme)
         self._chat_buffer: list[Line] = []
@@ -412,6 +414,7 @@ class MainWindow(QMainWindow):
         self.monitor.gift_sent.connect(self._gift_sent)
         self.monitor.gift_catalog.connect(self._gift_catalog)
         self.sound_player.failed.connect(self._sound_failed)
+        self.interactions_page.sync_requested.connect(lambda: self.sync_library(manual=True))
         self.monitor.like_received.connect(self._my_like)
         self.goals_page.changed.connect(self._update_goals_button)
         self.battle_button.toggled.connect(self._set_battle_mode)
@@ -878,7 +881,42 @@ class MainWindow(QMainWindow):
             panel.view.update_image(key, image)
 
     # ---------------------------------------------------------- atualização
+    def sync_library(self, manual: bool = False) -> None:
+        """Baixa os sons padrão novos do repositório."""
+        if self._library_worker is not None:
+            return
+        worker = LibrarySyncWorker(self.interactions.library_folder, self)
+        worker.done.connect(lambda names: self._library_synced(names, manual))
+        worker.failed.connect(lambda message: self._library_failed(message, manual))
+        worker.finished.connect(self._library_worker_done)
+        self._library_worker = worker
+        self.interactions_page.sync_button.setEnabled(False)
+        worker.start()
+
+    def _library_worker_done(self) -> None:
+        worker, self._library_worker = self._library_worker, None
+        self.interactions_page.sync_button.setEnabled(True)
+        if worker is not None:
+            worker.deleteLater()
+
+    def _library_synced(self, names: list, manual: bool) -> None:
+        if names:
+            shown = ", ".join(Path(n).name for n in names[:5]) + ("…" if len(names) > 5 else "")
+            self.monitor.log.emit("success", f"Sons padrão: {len(names)} "
+                                             f"{'novo' if len(names) == 1 else 'novos'} na biblioteca ({shown}).")
+        if manual:
+            self._info("Sons padrão", f"{len(names)} {'som novo baixado' if len(names) == 1 else 'sons novos baixados'}"
+                       " para a pasta Padrão da biblioteca." if names else "A biblioteca padrão já está em dia.")
+
+    def _library_failed(self, message: str, manual: bool) -> None:
+        if manual:
+            self._info("Sons padrão", f"Não foi possível buscar os sons padrão: {message}.")
+        else:
+            logger.info("Sons padrão: %s", message)
+
     def check_updates(self, manual: bool = False) -> None:
+        if not manual:
+            self.sync_library()                     # junto com a procura automática de atualizações
         if self._update_worker is not None:
             return
         self._manual_check = manual
@@ -1148,6 +1186,9 @@ class MainWindow(QMainWindow):
         self.interactions_page.flush()
         self.sound_player.shutdown()
         self.gift_images.shutdown()
+        for worker in (self._library_worker, self._update_worker):
+            if worker is not None:
+                worker.wait(5000)
         self.rival.shutdown()
         self.monitor.shutdown()
         super().closeEvent(event)

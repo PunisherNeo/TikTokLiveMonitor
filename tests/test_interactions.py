@@ -60,11 +60,10 @@ def test_audio_import_and_rules(tmp_path):
     store = InteractionStore(tmp_path / "interacoes")
     mine = beep(tmp_path / "meu som!.wav")
     first, second = store.import_audio(mine), store.import_audio(mine)
-    assert first == "audios/meu_som_.wav" and second == "audios/meu_som__2.wav"
+    assert first == "biblioteca/Meus áudios/meu_som_.wav" and second == "biblioteca/Meus áudios/meu_som__2.wav"
     assert (store.folder / first).read_bytes() == mine.read_bytes()
-    store.library_folder.mkdir(parents=True)
     library_sound = beep(store.library_folder / "aplausos.wav")
-    assert store.library() == [library_sound]
+    assert store.library()[0] == library_sound and len(store.library()) == 3      # enviados também aparecem
     assert store.import_audio(library_sound) == "biblioteca/aplausos.wav"        # da biblioteca: não copia
     (tmp_path / "texto.txt").write_text("x")
     with pytest.raises(ValueError):

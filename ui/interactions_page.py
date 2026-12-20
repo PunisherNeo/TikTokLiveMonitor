@@ -29,6 +29,7 @@ def _slider(value: int) -> QSlider:
 
 class InteractionsPage(QFrame):
     back_requested = Signal()
+    sync_requested = Signal()
 
     def __init__(self, store: InteractionStore, player: SoundPlayer, images: GiftImages, palette: Palette,
                  on_log: Callable[[str, str], None], parent=None):
@@ -71,7 +72,9 @@ class InteractionsPage(QFrame):
         player.overlap = settings.overlap
         self.stop = QPushButton("Parar sons")
         self.library_button = QPushButton("Pasta da biblioteca")
-        self.library_button.setToolTip("Coloque aqui os áudios padrão; eles aparecem para escolher em cada presente")
+        self.library_button.setToolTip("Áudios desta pasta aparecem em \"Da biblioteca\" para qualquer presente")
+        self.sync_button = QPushButton("Buscar sons padrão")
+        self.sync_button.setToolTip("Baixa os sons novos da pasta \"biblioteca\" do repositório do GitHub")
         bar = QHBoxLayout()
         bar.setSpacing(10)
         bar.addWidget(self.enabled)
@@ -83,6 +86,7 @@ class InteractionsPage(QFrame):
         bar.addWidget(self.overlap)
         bar.addStretch(1)
         bar.addWidget(self.stop)
+        bar.addWidget(self.sync_button)
         bar.addWidget(self.library_button)
 
         # ---- lista de presentes
@@ -202,6 +206,7 @@ class InteractionsPage(QFrame):
         self.volume.valueChanged.connect(self._settings_changed)
         self.stop.clicked.connect(self.player.stop_all)
         self.library_button.clicked.connect(self._open_library)
+        self.sync_button.clicked.connect(self.sync_requested)
         self.search.textChanged.connect(self.reload)
         self.only_sound.toggled.connect(self.reload)
         self.list.currentItemChanged.connect(lambda *_: self._show_selected())
@@ -352,12 +357,26 @@ class InteractionsPage(QFrame):
     def _fill_library_menu(self) -> None:
         menu = self.from_library.menu()
         menu.clear()
+        for old in getattr(self, "_submenus", []):
+            old.deleteLater()
+        self._submenus: list[QMenu] = []        # referência própria: senão o submenu é apagado na hora
         files = self.store.library()
         if not files:
             none = menu.addAction("A biblioteca está vazia")
             none.setEnabled(False)
-        for path in files[:200]:
-            action = menu.addAction(path.relative_to(self.store.library_folder).as_posix())
+        folders: dict[str, QMenu] = {}
+        for path in files[:300]:
+            parts = path.relative_to(self.store.library_folder).parts
+            target = menu
+            if len(parts) > 1:                      # uma subpasta por menu: Meus áudios, Padrão…
+                if parts[0] not in folders:
+                    submenu = QMenu(parts[0], menu)
+                    submenu.setIcon(qta.icon("mdi6.folder-music-outline", color=self._p.accent))
+                    menu.addMenu(submenu)
+                    folders[parts[0]] = submenu
+                    self._submenus.append(submenu)
+                target = folders[parts[0]]
+            action = target.addAction("/".join(parts[1:]) if len(parts) > 1 else parts[0])
             action.triggered.connect(lambda _=False, p=path: self.selected_id() and
                                      self.use_audio(self.selected_id(), p))
         menu.addSeparator()
@@ -429,5 +448,6 @@ class InteractionsPage(QFrame):
         self.listen.setIcon(qta.icon("mdi6.play", color=palette.accent))
         self.stop.setIcon(qta.icon("mdi6.stop", color=palette.error))
         self.library_button.setIcon(qta.icon("mdi6.folder-music-outline", color=palette.accent))
+        self.sync_button.setIcon(qta.icon("mdi6.cloud-download-outline", color=palette.accent))
         self.from_library.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.reload()

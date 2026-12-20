@@ -1,5 +1,10 @@
 # Novidades
 
+## 1.8.0
+- Áudios enviados ficam guardados na biblioteca, em "Meus áudios", e aparecem em "Da biblioteca" para qualquer presente. Os que você já tinha enviado mudam para lá sozinhos.
+- Sons padrão: o programa baixa os áudios da pasta "biblioteca" do repositório para a subpasta "Padrão" (ao abrir, a cada 3 horas e pelo botão "Buscar sons padrão"), sem precisar de versão nova.
+- "Da biblioteca" mostra um submenu para cada pasta.
+
 ## 1.7.0
 - Nova aba **Interações** (ícone de nota musical): escolha um som para cada presente. Envie um áudio seu (MP3, WAV, OGG, FLAC) ou use um da pasta da biblioteca.
 - O som toca assim que o presente é enviado; numa sequência, uma vez, no começo. Volume geral, volume por som, fila ou sons ao mesmo tempo, e botão "Parar sons".
