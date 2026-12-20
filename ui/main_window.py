@@ -17,6 +17,7 @@ from services.config_store import ConfigStore
 from services.goals import GoalBoard, Reached
 from services.interactions import InteractionStore
 from services.library_sync import LibrarySyncWorker
+from services.event_processor import LimitedMemory
 from services.likes import LikeBoard
 from services.sound_player import SoundPlayer
 from services.app_log import logger
@@ -113,6 +114,7 @@ class MainWindow(QMainWindow):
         self._pending_rival: tuple[str, str | None] | None = None
         self._rival_title = ""
         self._recording = RecordChoice()
+        self._crossed = LimitedMemory(5_000)  # presentes que chegaram pela outra live (para marcar na linha)
         self.likes = LikeBoard()
         self._likes_tick = 0
         self.gift_images = GiftImages(store.path.parent / "cache" / "presentes", self)
@@ -447,6 +449,8 @@ class MainWindow(QMainWindow):
         self.monitor.battle_changed.connect(self._on_battle)
         self.rival.chat_received.connect(self._rival_message)
         self.rival.gift_received.connect(self._rival_gift)
+        self.monitor.foreign_gift.connect(lambda gift: self._route_foreign(gift, self.rival))
+        self.rival.foreign_gift.connect(lambda gift: self._route_foreign(gift, self.monitor))
         self.rival.state_changed.connect(self._rival_state)
         self.rival.session_started.connect(self._rival_session)
         self.rival.log.connect(lambda level, text: self._add_log(level, f"Adversário: {text}"))
@@ -730,7 +734,9 @@ class MainWindow(QMainWindow):
 
     def _my_gift(self, gift: GiftReceived) -> None:
         self._remember(self._my_seen, gift.username)
-        self._gift_buffer.append(gift_line(gift, self._mark_mine(gift.username)))
+        crossed = (gift.event_id or id(gift)) in self._crossed
+        mark = ("rival", "Enviado da live do adversário para você") if crossed else self._mark_mine(gift.username)
+        self._gift_buffer.append(gift_line(gift, mark))
         reached = self.goals.add_gift(gift) if self._recording.goals else []
         if gift.diamond_total and self._recording.goals:
             self.goals_page.mark_dirty()
@@ -741,6 +747,24 @@ class MainWindow(QMainWindow):
         if reached:
             self._update_goals_button()
 
+    def _route_foreign(self, gift: GiftReceived, target: Monitor) -> None:
+        """Presente para o outro criador da batalha: vai para o painel e os números dele."""
+        if target.active and gift.to_username and gift.to_username.casefold() == target.username.casefold():
+            self._crossed.remember(gift.event_id or id(gift))
+            target.accept_gift(gift, from_other_live=True)
+        else:
+            logger.info("Presente para @%s ignorado (não é nenhuma das lives monitoradas)", gift.to_username)
+
+    def _update_battle_hosts(self) -> None:
+        """Ensina a cada conexão quem é o outro criador, para separar os presentes."""
+        names = {p.username.casefold() for p in (self._battle.opponents if self._battle else ()) if p.username}
+        if self.rival.username:
+            names.add(self.rival.username.casefold())
+        self.monitor.other_hosts = names
+        self.monitor.other_host_ids = {p.user_id for p in (self._battle.opponents if self._battle else ())
+                                       if p.user_id}
+        self.rival.other_hosts = {self.monitor.username.casefold()} if self.monitor.username else set()
+
     def _rival_message(self, message: ChatMessage) -> None:
         self._rival_seen[message.username.casefold()] = self.rival.username
         self._rival_chat_buffer.append(chat_line(message, self._mark_rival(message.username)))
@@ -748,7 +772,9 @@ class MainWindow(QMainWindow):
     def _rival_gift(self, gift: GiftReceived) -> None:
         if gift.username:
             self._rival_seen[gift.username.casefold()] = self.rival.username
-        self._rival_gift_buffer.append(gift_line(gift, self._mark_rival(gift.username)))
+        crossed = (gift.event_id or id(gift)) in self._crossed
+        mark = ("ally", "Enviado da sua live para o adversário") if crossed else self._mark_rival(gift.username)
+        self._rival_gift_buffer.append(gift_line(gift, mark))
 
     @staticmethod
     def _remember(seen: set[str], username: str) -> None:
@@ -765,6 +791,7 @@ class MainWindow(QMainWindow):
     # --------------------------------------------------------- modo batalha
     def _on_battle(self, update: BattleUpdate) -> None:
         self._battle = update
+        self._update_battle_hosts()
         self.battle_bar.show_battle(update, self.monitor.username)
         rival = update.opponent
         if update.phase == "start":
@@ -799,6 +826,7 @@ class MainWindow(QMainWindow):
             self.battle_bar.rival_input.setFocus()
 
     def _rival_state(self, state: str, username: str, _room_id: str) -> None:
+        self._update_battle_hosts()
         self.battle_bar.show_rival_state(state, username)
         if state == DISCONNECTED and self._pending_rival:
             username, room = self._pending_rival

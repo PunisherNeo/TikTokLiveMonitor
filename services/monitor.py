@@ -28,6 +28,7 @@ class Monitor(QObject):
     like_received = Signal(object)         # LikeBatch
     gift_sent = Signal(object)             # GiftReceived, no começo da sequência (para os sons)
     gift_catalog = Signal(object)          # presentes disponíveis na sala
+    foreign_gift = Signal(object)          # presente que chegou aqui, mas é para outro criador (batalha)
     battle_saved = Signal(object)          # BattleRecord
     stats_changed = Signal()
     log = Signal(str, str)
@@ -59,7 +60,11 @@ class Monitor(QObject):
         self._gift.connect(self._handle_gift)
         self._battle.connect(self._handle_battle)
         self._like.connect(self._handle_like)
-        self._sent.connect(self.gift_sent)
+        self._sent.connect(self._handle_sent)
+        # Outros criadores da batalha: presentes para eles não contam aqui (vão para o painel deles).
+        self.other_hosts: set[str] = set()       # @ em minúsculas
+        self.other_host_ids: set[int] = set()
+        self._counted = LimitedMemory(20_000)    # presentes já contados (o mesmo pode vir pelas duas lives)
 
     def set_saving(self, chat: bool, gifts: bool, battles: bool) -> None:
         self.save_chat, self.save_gifts, self.save_battles = chat, gifts, battles
@@ -126,9 +131,13 @@ class Monitor(QObject):
         self._chat.emit(message)
 
     def _sink_gift(self, gift: GiftReceived) -> None:
-        if self.save_gifts:
-            self.storage.save(gift)
         self._gift.emit(gift)
+
+    def is_for_host(self, gift: GiftReceived) -> bool:
+        """O presente é para o dono desta live? Na dúvida, sim (como antes)."""
+        if gift.to_username:
+            return gift.to_username.casefold() not in self.other_hosts
+        return gift.to_user_id is None or gift.to_user_id not in self.other_host_ids
 
     # --- thread da interface ---
     def _handle_chat(self, message: ChatMessage) -> None:
@@ -136,10 +145,31 @@ class Monitor(QObject):
         self.chat_received.emit(message)
         self.stats_changed.emit()
 
+    def _handle_sent(self, gift: GiftReceived) -> None:
+        if self.is_for_host(gift):
+            self.gift_sent.emit(gift)
+
     def _handle_gift(self, gift: GiftReceived) -> None:
+        if not self.is_for_host(gift):
+            self.foreign_gift.emit(gift)          # ex.: alguém da sua live mandou para o adversário
+            return
+        self.accept_gift(gift)
+
+    def accept_gift(self, gift: GiftReceived, from_other_live: bool = False) -> bool:
+        """Conta o presente uma única vez, mesmo que chegue pelas duas conexões."""
+        if gift.event_id:
+            if gift.event_id in self._counted:
+                return False
+            self._counted.remember(gift.event_id)
+        if from_other_live:
+            from dataclasses import replace
+            gift = replace(gift, session_id=self.session_id, live_username=self.username)
+        if self.save_gifts:
+            self.storage.save(gift)
         self.stats.add_gift(gift)
         self.gift_received.emit(gift)
         self.stats_changed.emit()
+        return True
 
     def _handle_like(self, batch) -> None:
         self.stats.add_like(batch)

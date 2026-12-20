@@ -195,6 +195,8 @@ class EventProcessor:
             room_id=self.room_id, event_id=event_id, tiktok_timestamp=_source_time(event),
             image_url=_image_url(getattr(info, "image", None)) or _image_url(getattr(info, "icon", None)),
             gift_type=_positive(getattr(info, "type", 0)),
+            to_username=_text(getattr(getattr(event, "to_user", None), "display_id", "")).lstrip("@"),
+            to_user_id=_positive(getattr(getattr(event, "to_user", None), "id", 0)),
         )
         ended = bool(getattr(event, "repeat_end", 0))
         gift_type = _positive(getattr(info, "type", 0))

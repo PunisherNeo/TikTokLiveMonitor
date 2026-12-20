@@ -134,7 +134,8 @@ def text(view):
 
 
 def name_role(view, username):
-    line = next(line for line in reversed(view._shown) if line.username == username)
+    line = next(line for line in reversed(view._shown)
+                if line.username == username and not line.message.startswith("meta "))
     return next(role for part, role in line.parts if username in part)
 
 
@@ -386,3 +387,39 @@ def test_record_choice_defaults(window, app, monkeypatch):
     window.user_input.setText("outra")
     window.connect_button.click()
     assert seen == [[True] * 4, [False, False, False, True]]
+
+
+def test_battle_gifts_go_to_the_right_host(window, server, wait):
+    window.user_input.setText("live_exemplo")
+    window.connect_button.click()
+    assert wait(lambda: window.monitor.state == "connected")
+    server.send(fake.battle(4))
+    assert wait(lambda: window.rival.state == "connected" and server.connections == 2)
+    me, rival = ("live_exemplo", 11), ("outra_live", 22)
+    # Da sua live para o adversário; o mesmo aviso também chega pela live dele.
+    to_rival = fake.gift("fiel", "Fiel", 99, "Perfume", gift_type=2, price=20, to=rival, msg_id=901)
+    server.send(to_rival)
+    server.send(to_rival, room=fake.ROOM2)
+    # Da live do adversário para você, e um presente normal para você.
+    server.send(fake.gift("visita", "Visita", 98, "Leão", gift_type=2, price=500, to=me, msg_id=902), room=fake.ROOM2)
+    server.send(fake.gift("ana", "Ana", 97, "Rosa", gift_type=2, price=1, to=me, msg_id=903))
+    assert wait(lambda: window.monitor.stats.gift_events == 2 and window.rival.stats.gift_events == 1)
+    window.refresh()
+    assert window.monitor.stats.diamonds == 501 and window.rival.stats.diamonds == 20
+    assert "Perfume" not in text(window.gift_panel.view) and "Perfume" in text(window.rival_gifts.view)
+    assert name_role(window.rival_gifts.view, "fiel") == "ally"          # veio da sua live
+    assert name_role(window.gift_panel.view, "visita") == "rival"        # veio da live dele
+    assert [p.username for p in window.goals.supporters()] == ["visita", "ana"]
+    window.monitor.storage.flush()
+    window.rival.storage.flush()
+    day = next(window.history_root.iterdir())
+    assert "Perfume" not in (day / "presentes.txt").read_text("utf-8")
+    assert "Perfume" in (day / "adversarios" / "outra_live" / "presentes.txt").read_text("utf-8")
+
+
+def test_gift_to_unknown_user_stays_as_before(window, server, wait):
+    window.user_input.setText("live_exemplo")
+    window.connect_button.click()
+    assert wait(lambda: window.monitor.state == "connected")
+    server.send(fake.gift("ana", "Ana", 97, "Rosa", gift_type=2, price=3, to=("convidado", 55)))
+    assert wait(lambda: window.monitor.stats.diamonds == 3)          # fora de batalha: conta para você
