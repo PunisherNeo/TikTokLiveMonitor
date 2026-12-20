@@ -24,6 +24,15 @@ Cada dia tem sua pasta em `historico_live`:
 [24/10/2026 20:15:28] Pedro (@pedro123): enviou Perfume × 2 — 40 moedas
 ```
 
+## Interações (sons por presente)
+
+O ícone de nota musical abre a lista de presentes. Escolha um presente e clique em **Enviar áudio…** para usar um som seu (MP3, WAV, OGG, FLAC ou OPUS, até 20 MB); o arquivo é copiado para a pasta do programa, então pode apagar o original. **Da biblioteca** lista os áudios da pasta `interacoes\biblioteca` (botão **Pasta da biblioteca**): coloque ali os sons padrão.
+
+- O som toca assim que o presente é enviado; numa sequência, uma vez, no começo.
+- Por padrão os sons esperam um ao outro numa fila de até 10; marque **Tocar ao mesmo tempo** para sobrepor.
+- Só os presentes da sua live tocam, não os do adversário. Ao conectar, a opção "Tocar os sons das interações" permite desligar os sons numa live de outra pessoa.
+- A lista de presentes vem do catálogo do TikTok ao conectar e cresce com cada presente que chega.
+
 ## Curtidas
 
 O cartão **Curtidas na live** mostra o total da live, como o TikTok informa (inclui curtidas de antes de você conectar). O ícone de coração abre o ranking de quem mais curtiu, que zera sempre que você clica em **Conectar**; se a conexão cair e voltar sozinha, o ranking continua. Em lives movimentadas o TikTok não informa todas as curtidas de cada pessoa, então o ranking mostra bem quem curte mais, mas a soma fica abaixo do total.

@@ -85,6 +85,7 @@ class GiftReceived:
     event_id: str | None = None
     tiktok_timestamp: datetime | None = None
     image_url: str | None = None     # imagem do presente nos servidores do TikTok
+    gift_type: int | None = None     # 1 = presente que forma sequência
 
     @property
     def diamond_total(self) -> int | None:

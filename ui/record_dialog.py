@@ -12,6 +12,7 @@ class RecordChoice:
     gifts: bool = True
     battles: bool = True
     goals: bool = True          # somar os presentes nas metas de moedas
+    sounds: bool = True         # tocar os sons das interações
     ask: bool = True            # perguntar de novo na próxima vez que conectar a esta live
 
     def summary(self) -> str:
@@ -26,7 +27,7 @@ class RecordChoice:
     def from_dict(cls, data: object) -> "RecordChoice":
         choice = cls()
         if isinstance(data, dict):
-            for key in ("chat", "gifts", "battles", "goals", "ask"):
+            for key in ("chat", "gifts", "battles", "goals", "sounds", "ask"):
                 if isinstance(data.get(key), bool):
                     setattr(choice, key, data[key])
         return choice
@@ -45,10 +46,11 @@ class RecordDialog(QDialog):
         self.gifts = QCheckBox("Gravar o histórico de presentes")
         self.battles = QCheckBox("Gravar as batalhas (com o chat e os presentes do adversário)")
         self.goals = QCheckBox("Somar os presentes nas metas de moedas")
+        self.sounds = QCheckBox("Tocar os sons das interações")
         self.remember = QCheckBox(f"Não perguntar de novo para @{username}")
         self.remember.setToolTip("Para voltar a ver esta pergunta: Configurações > Perguntar o que gravar ao conectar")
         for box, value in ((self.chat, choice.chat), (self.gifts, choice.gifts),
-                           (self.battles, choice.battles), (self.goals, choice.goals)):
+                           (self.battles, choice.battles), (self.goals, choice.goals), (self.sounds, choice.sounds)):
             box.setChecked(value)
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.button(QDialogButtonBox.Ok).setText("Conectar")
@@ -62,7 +64,7 @@ class RecordDialog(QDialog):
         layout.addWidget(title)
         layout.addWidget(hint)
         layout.addSpacing(4)
-        for box in (self.chat, self.gifts, self.battles, self.goals):
+        for box in (self.chat, self.gifts, self.battles, self.goals, self.sounds):
             layout.addWidget(box)
         layout.addSpacing(8)
         layout.addWidget(self.remember)
@@ -72,4 +74,4 @@ class RecordDialog(QDialog):
 
     def choice(self) -> RecordChoice:
         return RecordChoice(self.chat.isChecked(), self.gifts.isChecked(), self.battles.isChecked(),
-                            self.goals.isChecked(), ask=not self.remember.isChecked())
+                            self.goals.isChecked(), self.sounds.isChecked(), ask=not self.remember.isChecked())

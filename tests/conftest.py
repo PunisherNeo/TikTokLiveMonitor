@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("SDL_AUDIODRIVER", "dummy")        # testes não tocam som de verdade
 os.environ["TTLM_UPDATE_API"] = "http://127.0.0.1:9"     # nunca consulta o GitHub de verdade nos testes
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))

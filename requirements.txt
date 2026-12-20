@@ -4,3 +4,4 @@ PySide6-Essentials==6.8.3
 QtAwesome==1.4.2
 websockets==17.4
 betterproto2==0.9.1
+pygame-ce==2.5.8

@@ -56,6 +56,7 @@ class EventProcessor:
                  seen_ids: LimitedMemory | None = None,
                  on_battle: Callable[[BattleUpdate], None] | None = None,
                  on_like: Callable[[LikeBatch], None] | None = None,
+                 on_gift_sent: Callable[[GiftReceived], None] | None = None,
                  now: Callable[[], datetime] = local_now,
                  monotonic: Callable[[], float] = time.monotonic):
         self.session_id = session_id
@@ -70,6 +71,8 @@ class EventProcessor:
         self._finished: LimitedMemory = LimitedMemory(5_000)   # sequência -> quantidade já contada
         self._on_battle = on_battle or (lambda update: None)
         self._on_like = on_like
+        # Avisado assim que um presente é enviado (no começo da sequência), para os sons de interação.
+        self._on_gift_sent = on_gift_sent or (lambda gift: None)
         self._battle: BattleUpdate | None = None
         self._my_ids: set[int] = set()
         self._ended_battles: LimitedMemory = LimitedMemory(200)
@@ -191,6 +194,7 @@ class EventProcessor:
             diamond_unit_price=_positive(getattr(info, "diamond_count", 0)),
             room_id=self.room_id, event_id=event_id, tiktok_timestamp=_source_time(event),
             image_url=_image_url(getattr(info, "image", None)) or _image_url(getattr(info, "icon", None)),
+            gift_type=_positive(getattr(info, "type", 0)),
         )
         ended = bool(getattr(event, "repeat_end", 0))
         gift_type = _positive(getattr(info, "type", 0))
@@ -198,6 +202,7 @@ class EventProcessor:
         # fim da sequência em vez de arriscar contar duas vezes.
         streakable = gift_type == 1 or gift_type is None
         if not streakable:
+            self._on_gift_sent(gift)
             self._on_gift(gift)
             return
 
@@ -207,6 +212,8 @@ class EventProcessor:
             pending = self._streaks.pop(key, None)
             if pending:
                 gift = _merge(pending.gift, gift)
+            elif group_id is None or gift.quantity > self._finished.get(key, 0):
+                self._on_gift_sent(gift)    # sequência de um toque só: começo e fim juntos
             self._finish_streak(key, gift)
             return
         if gift.quantity <= self._finished.get(key, 0):
@@ -214,6 +221,8 @@ class EventProcessor:
         pending = self._streaks.get(key)
         if pending:
             gift = _merge(pending.gift, gift)
+        else:
+            self._on_gift_sent(gift)        # começou uma sequência
         self._streaks[key] = _Streak(gift, self._monotonic())
 
     def flush_stale_streaks(self) -> None:

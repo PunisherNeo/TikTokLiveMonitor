@@ -26,6 +26,8 @@ class Monitor(QObject):
     gift_received = Signal(object)
     battle_changed = Signal(object)        # BattleUpdate
     like_received = Signal(object)         # LikeBatch
+    gift_sent = Signal(object)             # GiftReceived, no começo da sequência (para os sons)
+    gift_catalog = Signal(object)          # presentes disponíveis na sala
     battle_saved = Signal(object)          # BattleRecord
     stats_changed = Signal()
     log = Signal(str, str)
@@ -34,6 +36,7 @@ class Monitor(QObject):
     _gift = Signal(object)
     _battle = Signal(object)
     _like = Signal(object)
+    _sent = Signal(object)
 
     def __init__(self, history_root: Path, parent=None, opponent: bool = False):
         super().__init__(parent)
@@ -56,6 +59,7 @@ class Monitor(QObject):
         self._gift.connect(self._handle_gift)
         self._battle.connect(self._handle_battle)
         self._like.connect(self._handle_like)
+        self._sent.connect(self.gift_sent)
 
     def set_saving(self, chat: bool, gifts: bool, battles: bool) -> None:
         self.save_chat, self.save_gifts, self.save_battles = chat, gifts, battles
@@ -78,10 +82,13 @@ class Monitor(QObject):
             self.storage.subfolder = "adversarios/" + re.sub(r"[^\w.-]", "_", username)
         processor = EventProcessor(session_id, username, self._sink_chat, self._sink_gift, self._seen_ids,
                                    on_battle=None if self.opponent else self._battle.emit,
-                                   on_like=None if self.opponent else self._like.emit)
+                                   on_like=None if self.opponent else self._like.emit,
+                                   on_gift_sent=None if self.opponent else self._sent.emit)
         worker = LiveWorker(username, processor, self.auto_reconnect, self.sign_api_key, room_id)
         worker.state_changed.connect(self._handle_state)
         worker.retry_scheduled.connect(self.retry_scheduled)
+        worker.fetch_catalog = not self.opponent
+        worker.gift_catalog.connect(self.gift_catalog)
         worker.log.connect(self.log)
         worker.finished.connect(self._handle_finished)
         self._worker = worker

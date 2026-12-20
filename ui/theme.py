@@ -91,6 +91,14 @@ QPlainTextEdit {{ background: {p.field}; border: 1px solid {p.border}; border-ra
     selection-background-color: {p.selection}; selection-color: {p.text}; }}
 QPlainTextEdit#log {{ font-family: "Cascadia Mono", "Consolas", "Noto Sans Mono", monospace; font-size: 9pt; }}
 
+QListWidget {{ background: {p.field}; border: 1px solid {p.border}; border-radius: 8px; outline: none; padding: 4px; }}
+QListWidget::item {{ padding: 6px 8px; border-radius: 6px; }}
+QListWidget::item:hover {{ background: {p.hover}; }}
+QListWidget::item:selected {{ background: {p.selection}; color: {p.text}; }}
+QSlider::groove:horizontal {{ height: 4px; background: {p.border_strong}; border-radius: 2px; }}
+QSlider::sub-page:horizontal {{ background: {p.accent}; border-radius: 2px; }}
+QSlider::handle:horizontal {{ background: {p.text}; width: 14px; height: 14px; margin: -5px 0; border-radius: 7px; }}
+QSlider::handle:horizontal:focus {{ background: {p.accent}; }}
 QTableWidget {{ background: {p.field}; alternate-background-color: {p.field}; border: 1px solid {p.border};
     border-radius: 8px; outline: none; }}
 QTableWidget::item {{ padding: 0 8px; border-bottom: 1px solid {p.border}; }}

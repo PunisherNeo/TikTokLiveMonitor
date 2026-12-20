@@ -15,7 +15,9 @@ from models.events import BattleUpdate, ChatMessage, GiftReceived, format_int, f
 from services.blacklist import STATUS_LABELS, Blacklist
 from services.config_store import ConfigStore
 from services.goals import GoalBoard, Reached
+from services.interactions import InteractionStore
 from services.likes import LikeBoard
+from services.sound_player import SoundPlayer
 from services.app_log import logger
 from services.updater import CheckWorker, DownloadWorker, current_executable, is_newer
 from services.usernames import clean_username
@@ -27,6 +29,7 @@ from ui import theme
 from ui.battle import BattleBar, BattleHistoryDialog, load_battles
 from ui.blacklist_page import BlacklistPage
 from ui.goals_page import GoalsPage
+from ui.interactions_page import InteractionsPage
 from ui.likes_page import LikesPage
 from ui.record_dialog import RecordChoice, RecordDialog
 from ui.update_banner import UpdateBanner
@@ -112,6 +115,9 @@ class MainWindow(QMainWindow):
         self.likes = LikeBoard()
         self._likes_tick = 0
         self.gift_images = GiftImages(store.path.parent / "cache" / "presentes", self)
+        self.interactions = InteractionStore(store.path.parent / "interacoes")
+        self.sound_player = SoundPlayer(self)
+        self._sound_problems: set[str] = set()
         self.restart_path: str | None = None      # main.py abre esta versão nova ao fechar
         self._release = None
         self._update_worker = None
@@ -146,7 +152,7 @@ class MainWindow(QMainWindow):
         self.rival.sign_api_key = secrets.get()
         self._show_state(DISCONNECTED, "", "")
         self._refresh_timer.start()
-        for warning in (store.warning, blacklist.warning, self.goals.warning):
+        for warning in (store.warning, blacklist.warning, self.goals.warning, self.interactions.warning):
             if warning:
                 monitor.log.emit("warning", warning)
         monitor.log.emit("info", "Aplicativo pronto. Informe um usuário e clique em Conectar.")
@@ -217,6 +223,9 @@ class MainWindow(QMainWindow):
         self.pages.addWidget(self.goals_page)
         self.likes_page = LikesPage(self.likes, self._p, self.monitor.log.emit, lambda: self.monitor.stats.likes)
         self.pages.addWidget(self.likes_page)
+        self.interactions_page = InteractionsPage(self.interactions, self.sound_player, self.gift_images, self._p,
+                                                  self.monitor.log.emit)
+        self.pages.addWidget(self.interactions_page)
         self.update_banner = UpdateBanner(self._p)
         layout.insertWidget(1, self.update_banner)
         self.battle_bar = BattleBar(self._p)
@@ -268,6 +277,11 @@ class MainWindow(QMainWindow):
         self.likes_button.setCheckable(True)
         self.likes_button.setToolTip("Ranking de curtidas desta live")
         self.likes_button.setAccessibleName("Ranking de curtidas")
+        self.interactions_button = QPushButton()
+        self.interactions_button.setObjectName("toggle")
+        self.interactions_button.setCheckable(True)
+        self.interactions_button.setToolTip("Interações: um som para cada presente")
+        self.interactions_button.setAccessibleName("Interações")
         self.blacklist_button = QPushButton()
         self.blacklist_button.setObjectName("toggle")
         self.blacklist_button.setCheckable(True)
@@ -290,12 +304,14 @@ class MainWindow(QMainWindow):
         row.addWidget(self.status_dot)
         row.addLayout(status)
         row.addStretch(1)
-        for button in (self.battle_button, self.goals_button, self.likes_button, self.blacklist_button):
+        for button in (self.battle_button, self.goals_button, self.likes_button, self.interactions_button,
+                       self.blacklist_button):
             # Clicar não deixa o foco do teclado no botão: o contorno azul fica só para a aba aberta.
             button.setFocusPolicy(Qt.TabFocus)
         row.addWidget(self.battle_button)
         row.addWidget(self.goals_button)
         row.addWidget(self.likes_button)
+        row.addWidget(self.interactions_button)
         row.addWidget(self.blacklist_button)
         row.addWidget(self.folder_button)
         row.addWidget(self.theme_button)
@@ -386,12 +402,16 @@ class MainWindow(QMainWindow):
         self.folder_button.clicked.connect(self.open_history_folder)
         self.theme_button.clicked.connect(self._toggle_theme)
         self._page_buttons = {self.blacklist_button: self.blacklist_page, self.goals_button: self.goals_page,
-                              self.likes_button: self.likes_page}
+                              self.likes_button: self.likes_page, self.interactions_button: self.interactions_page}
         for button in self._page_buttons:
             button.toggled.connect(lambda checked, b=button: self._show_page(b, checked))
         self.blacklist_page.back_requested.connect(lambda: self.blacklist_button.setChecked(False))
         self.goals_page.back_requested.connect(lambda: self.goals_button.setChecked(False))
         self.likes_page.back_requested.connect(lambda: self.likes_button.setChecked(False))
+        self.interactions_page.back_requested.connect(lambda: self.interactions_button.setChecked(False))
+        self.monitor.gift_sent.connect(self._gift_sent)
+        self.monitor.gift_catalog.connect(self._gift_catalog)
+        self.sound_player.failed.connect(self._sound_failed)
         self.monitor.like_received.connect(self._my_like)
         self.goals_page.changed.connect(self._update_goals_button)
         self.battle_button.toggled.connect(self._set_battle_mode)
@@ -475,6 +495,30 @@ class MainWindow(QMainWindow):
     def _username_edited(self, text: str) -> None:
         self.config.last_live_username = text.strip()
         self._save_timer.start()
+
+    def _gift_sent(self, gift: GiftReceived) -> None:
+        if self.interactions.learn(gift):
+            self.interactions_page.catalog_changed()
+        settings = self.interactions.settings
+        rule = self.interactions.rule(gift.gift_id)
+        if not (rule and rule.enabled and settings.enabled and self._recording.sounds):
+            return
+        path = self.interactions.path(rule)
+        if not path.exists():
+            self._sound_failed(f"o áudio {path.name} de {gift.gift_label()} não foi encontrado")
+            return
+        self.sound_player.play(path, settings.volume / 100 * rule.volume / 100)
+
+    def _gift_catalog(self, gifts: list) -> None:
+        new = self.interactions.merge_catalog(gifts)
+        if new:
+            self.interactions_page.catalog_changed()
+            self.monitor.log.emit("info", f"Lista de presentes da live: {new} presentes novos nas interações.")
+
+    def _sound_failed(self, message: str) -> None:
+        if message not in self._sound_problems:          # avisa uma vez de cada problema
+            self._sound_problems.add(message)
+            self.monitor.log.emit("warning", f"Som de interação: {message}.")
 
     def _my_like(self, batch) -> None:
         self.likes.add(batch)
@@ -812,6 +856,8 @@ class MainWindow(QMainWindow):
         self._update_goals_button()
         color = self._p.accent if self.pages.currentWidget() is self.likes_page else self._p.text
         self.likes_button.setIcon(qta.icon("mdi6.heart-outline", color=color))
+        color = self._p.accent if self.pages.currentWidget() is self.interactions_page else self._p.text
+        self.interactions_button.setIcon(qta.icon("mdi6.music-note-outline", color=color))
         self._update_battle_button()
 
     def _update_battle_button(self) -> None:
@@ -1006,9 +1052,12 @@ class MainWindow(QMainWindow):
         self._update_battle_button()
         liked = self.pages.currentWidget() is self.likes_page
         self.likes_button.setIcon(qta.icon("mdi6.heart-outline", color=p.accent if liked else p.text))
+        sounds = self.pages.currentWidget() is self.interactions_page
+        self.interactions_button.setIcon(qta.icon("mdi6.music-note-outline", color=p.accent if sounds else p.text))
         self.blacklist_page.set_palette(p)
         self.goals_page.set_palette(p)
         self.likes_page.set_palette(p)
+        self.interactions_page.set_palette(p)
         self.battle_bar.set_palette(p)
         self.update_banner.set_palette(p)
         self.battle_bar.show_battle(self._battle, self.monitor.username)
@@ -1096,6 +1145,8 @@ class MainWindow(QMainWindow):
         self.hide()
         self._refresh_timer.stop()
         self.goals_page.flush()
+        self.interactions_page.flush()
+        self.sound_player.shutdown()
         self.gift_images.shutdown()
         self.rival.shutdown()
         self.monitor.shutdown()

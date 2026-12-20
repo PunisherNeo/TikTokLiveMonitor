@@ -54,6 +54,7 @@ class LiveWorker(QThread):
     state_changed = Signal(str, str)      # estado, ID da sala (ou vazio)
     retry_scheduled = Signal(int)         # segundos até a próxima tentativa
     log = Signal(str, str)                # nível, texto
+    gift_catalog = Signal(object)         # lista de presentes da sala (dicts simples)
 
     def __init__(self, username: str, processor: EventProcessor, auto_reconnect: bool,
                  sign_api_key: str = "", room_id: str | None = None, parent=None):
@@ -68,6 +69,8 @@ class LiveWorker(QThread):
         self._stop_requested = False
         self._ended_by_host = False
         self._was_connected = False
+        self.fetch_catalog = False            # buscar a lista de presentes da sala ao conectar
+        self._catalog_done = False
 
     # ------------------------------------------------- thread da interface
     def request_stop(self) -> None:
@@ -158,6 +161,9 @@ class LiveWorker(QThread):
         try:
             client = self._create_client()
             loop_task = await self._start_client(client)
+            if self.fetch_catalog and not self._catalog_done:
+                self._catalog_done = True
+                asyncio.ensure_future(self._fetch_catalog(client))
             # shield: ao parar, quem encerra a tarefa é o disconnect(), de forma limpa.
             await self._or_stop(asyncio.shield(loop_task))
             return Failure("A conexão com a live foi interrompida.", True)
@@ -248,6 +254,18 @@ class LiveWorker(QThread):
         self._processor.room_id = room_id
         self.state_changed.emit(CONNECTED, room_id)
         self.log.emit("success", f"Conectado a @{self.username} (sala {room_id}).")
+
+    async def _fetch_catalog(self, client) -> None:
+        from services.interactions import parse_gift_list
+        try:
+            data = await asyncio.wait_for(client.web.fetch_gift_list(), 20)
+            gifts = parse_gift_list(data)
+            if gifts:
+                self.gift_catalog.emit(gifts)
+            else:
+                logger.info("Catálogo de presentes veio vazio")
+        except Exception as ex:                # sem catálogo, a lista cresce com os presentes recebidos
+            logger.info("Catálogo de presentes indisponível: %r", ex)
 
     def _on_live_end(self) -> None:
         self._ended_by_host = True

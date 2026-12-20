@@ -1,5 +1,11 @@
 # Novidades
 
+## 1.7.0
+- Nova aba **Interações** (ícone de nota musical): escolha um som para cada presente. Envie um áudio seu (MP3, WAV, OGG, FLAC) ou use um da pasta da biblioteca.
+- O som toca assim que o presente é enviado; numa sequência, uma vez, no começo. Volume geral, volume por som, fila ou sons ao mesmo tempo, e botão "Parar sons".
+- A lista de presentes é preenchida com o catálogo da live ao conectar e com cada presente que chega.
+- Ao conectar, nova opção: "Tocar os sons das interações" (para desligar na live de outra pessoa).
+
 ## 1.6.3
 - Contador de curtidas da live no topo.
 - Página "Curtidas" (ícone de coração): ranking de quem mais curtiu, com busca e "Copiar lista". O ranking zera a cada vez que você conecta.

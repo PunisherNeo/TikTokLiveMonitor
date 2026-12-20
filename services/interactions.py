@@ -1,0 +1,215 @@
+"""Interações: um som para cada presente.
+
+Guarda em <dados>/interacoes:
+  interacoes.json            regras (presente -> som) e preferências
+  presentes_catalogo.json    presentes conhecidos (catálogo do TikTok + os que já chegaram)
+  audios/                    cópias dos áudios que você enviou
+  biblioteca/                áudios padrão: o que estiver aqui aparece para escolher
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+from dataclasses import asdict, dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from models.events import GiftReceived
+
+AUDIO_TYPES = (".mp3", ".wav", ".ogg", ".flac", ".opus")
+MAX_AUDIO_BYTES = 20_000_000
+
+
+@dataclass
+class KnownGift:
+    gift_id: int
+    name: str = ""
+    coins: int | None = None
+    image_url: str | None = None
+    seen_at: str = ""          # última vez que chegou numa live sua ("" = só do catálogo)
+
+
+@dataclass
+class SoundRule:
+    file: str                  # relativo à pasta de interações (audios/… ou biblioteca/…)
+    volume: int = 100          # 0 a 100, multiplicado pelo volume geral
+    enabled: bool = True
+
+
+@dataclass
+class InteractionSettings:
+    enabled: bool = True
+    volume: int = 80
+    overlap: bool = False       # False: fila, um som depois do outro
+    rules: dict[str, SoundRule] = field(default_factory=dict)   # id do presente -> som
+
+
+def _read_json(path: Path) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
+        return None
+
+
+def _write_json(path: Path, data: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_suffix(".tmp")
+    temp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(temp, path)
+
+
+class InteractionStore:
+    def __init__(self, folder: Path):
+        self.folder = folder
+        self.audio_folder = folder / "audios"
+        self.library_folder = folder / "biblioteca"
+        self.warning: str | None = None
+        self.settings = InteractionSettings()
+        self.catalog: dict[int, KnownGift] = {}
+        self._load()
+
+    # ------------------------------------------------------------ arquivos
+    def _load(self) -> None:
+        try:
+            raw = _read_json(self.folder / "interacoes.json")
+            if isinstance(raw, dict):
+                rules = {}
+                for key, item in (raw.get("rules") or {}).items():
+                    if isinstance(item, dict) and isinstance(item.get("file"), str):
+                        rules[str(key)] = SoundRule(item["file"], int(item.get("volume", 100)),
+                                                    bool(item.get("enabled", True)))
+                self.settings = InteractionSettings(bool(raw.get("enabled", True)), int(raw.get("volume", 80)),
+                                                    bool(raw.get("overlap", False)), rules)
+            raw = _read_json(self.folder / "presentes_catalogo.json")
+            for item in raw or []:
+                gift = KnownGift(int(item["gift_id"]), str(item.get("name") or ""), item.get("coins"),
+                                 item.get("image_url"), str(item.get("seen_at") or ""))
+                self.catalog[gift.gift_id] = gift
+        except (OSError, ValueError, TypeError, KeyError, AttributeError) as ex:
+            self.warning = f"Configuração das interações ilegível ({ex}); começando do zero."
+
+    def save(self) -> None:
+        data = asdict(self.settings)
+        _write_json(self.folder / "interacoes.json", data)
+
+    def save_catalog(self) -> None:
+        _write_json(self.folder / "presentes_catalogo.json", [asdict(g) for g in self.catalog.values()])
+
+    # ------------------------------------------------------------ catálogo
+    def learn(self, gift: GiftReceived) -> bool:
+        """Registra um presente que chegou. True se mudou algo no catálogo."""
+        if not gift.gift_id:
+            return False
+        known = self.catalog.get(gift.gift_id)
+        now = gift.timestamp.isoformat(timespec="seconds")
+        if known is None:
+            self.catalog[gift.gift_id] = KnownGift(gift.gift_id, gift.gift_name, gift.diamond_unit_price,
+                                                   gift.image_url, now)
+            return True
+        changed = (not known.seen_at or (gift.gift_name and gift.gift_name != known.name)
+                   or (gift.image_url and not known.image_url))
+        known.name = gift.gift_name or known.name
+        known.coins = gift.diamond_unit_price or known.coins
+        known.image_url = gift.image_url or known.image_url
+        known.seen_at = now
+        return bool(changed)
+
+    def merge_catalog(self, items: list[dict]) -> int:
+        """Acrescenta presentes do catálogo do TikTok. Devolve quantos eram novos."""
+        new = 0
+        for item in items:
+            gift_id = item.get("gift_id")
+            if not isinstance(gift_id, int) or gift_id <= 0:
+                continue
+            known = self.catalog.get(gift_id)
+            if known is None:
+                self.catalog[gift_id] = KnownGift(gift_id, item.get("name") or "", item.get("coins"),
+                                                  item.get("image_url"))
+                new += 1
+            else:
+                known.name = known.name or item.get("name") or ""
+                known.coins = known.coins or item.get("coins")
+                known.image_url = known.image_url or item.get("image_url")
+        return new
+
+    def gifts(self) -> list[KnownGift]:
+        """Com som primeiro; depois do mais barato ao mais caro."""
+        return sorted(self.catalog.values(),
+                      key=lambda g: (str(g.gift_id) not in self.settings.rules, g.coins or 10**9,
+                                     g.name.casefold()))
+
+    # ---------------------------------------------------------------- sons
+    def rule(self, gift_id: int | None) -> SoundRule | None:
+        return self.settings.rules.get(str(gift_id)) if gift_id else None
+
+    def path(self, rule: SoundRule) -> Path:
+        return self.folder / rule.file
+
+    def library(self) -> list[Path]:
+        if not self.library_folder.is_dir():
+            return []
+        return sorted((p for p in self.library_folder.rglob("*") if p.suffix.lower() in AUDIO_TYPES),
+                      key=lambda p: str(p).casefold())
+
+    def import_audio(self, source: Path) -> str:
+        """Copia o áudio escolhido para a pasta do programa e devolve o caminho relativo."""
+        if source.suffix.lower() not in AUDIO_TYPES:
+            raise ValueError("formato não aceito; use MP3, WAV, OGG, FLAC ou OPUS")
+        if source.stat().st_size > MAX_AUDIO_BYTES:
+            raise ValueError("arquivo grande demais (máximo de 20 MB)")
+        try:
+            relative = source.resolve().relative_to(self.folder.resolve())
+            return relative.as_posix()                  # já está na pasta (biblioteca): usa direto
+        except ValueError:
+            pass
+        self.audio_folder.mkdir(parents=True, exist_ok=True)
+        stem = re.sub(r"[^\w.-]+", "_", source.stem)[:60] or "audio"
+        target = self.audio_folder / f"{stem}{source.suffix.lower()}"
+        number = 2
+        while target.exists():
+            target = self.audio_folder / f"{stem}_{number}{source.suffix.lower()}"
+            number += 1
+        shutil.copyfile(source, target)
+        return target.relative_to(self.folder).as_posix()
+
+    def set_sound(self, gift_id: int, file: str, volume: int = 100) -> None:
+        self.settings.rules[str(gift_id)] = SoundRule(file, volume, True)
+
+    def remove_sound(self, gift_id: int) -> None:
+        self.settings.rules.pop(str(gift_id), None)
+
+
+def parse_gift_list(data: Any) -> list[dict]:
+    """Converte a resposta do catálogo do TikTok (o formato pode variar) em itens simples."""
+    gifts = None
+    if isinstance(data, dict):
+        gifts = data.get("gifts") or data.get("gift_list")
+        inner = data.get("data")
+        if gifts is None and isinstance(inner, dict):
+            gifts = inner.get("gifts") or inner.get("gift_list")
+    result = []
+    for item in gifts if isinstance(gifts, list) else []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            gift_id = int(item.get("id") or 0)
+        except (TypeError, ValueError):
+            continue
+        image = item.get("image") or item.get("icon")
+        urls = (image.get("url_list") or image.get("urlList") or []) if isinstance(image, dict) else []
+        url = next((u for u in urls if isinstance(u, str) and u.startswith("https://")), None)
+        try:
+            coins = int(item.get("diamond_count") or item.get("diamondCount") or 0) or None
+        except (TypeError, ValueError):
+            coins = None
+        if gift_id > 0:
+            result.append({"gift_id": gift_id, "name": str(item.get("name") or ""), "coins": coins,
+                           "image_url": url})
+    return result
+
+
+def now_text() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")

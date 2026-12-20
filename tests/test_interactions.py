@@ -1,0 +1,178 @@
+"""Interações: aviso no começo do presente, catálogo, áudios, fila de sons e tocar na live."""
+import math
+import struct
+import time
+import wave
+from datetime import datetime
+
+import fake_tiktok as fake
+import pytest
+from models.events import GiftReceived
+from services.blacklist import Blacklist
+from services.config_store import ConfigStore
+from services.event_processor import EventProcessor
+from services.goals import GoalBoard
+from services.interactions import InteractionStore, parse_gift_list
+from services.monitor import Monitor
+from services.secret_store import SecretStore
+from services.sound_player import QUEUE_LIMIT, SoundPlayer
+
+
+def beep(path, seconds=0.3):
+    with wave.open(str(path), "wb") as file:
+        file.setnchannels(1)
+        file.setsampwidth(2)
+        file.setframerate(22050)
+        file.writeframes(b"".join(struct.pack("<h", int(8000 * math.sin(i / 8))) for i in range(int(22050 * seconds))))
+    return path
+
+
+def test_gift_sent_once_at_start():
+    sent, done = [], []
+    p = EventProcessor("s", "l", lambda m: None, done.append, on_gift_sent=sent.append)
+    p.handle_gift(fake.gift("ana", "Ana", 99, "Perfume", gift_type=2))                 # comum: na hora
+    for n in range(1, 6):
+        p.handle_gift(fake.gift("bia", "Bia", count=n, end=0, group=7))               # sequência
+    assert [g.username for g in sent] == ["ana", "bia"] and len(done) == 1
+    p.handle_gift(fake.gift("bia", "Bia", count=5, end=1, group=7))
+    p.handle_gift(fake.gift("bia", "Bia", count=5, end=1, group=7))                   # final repetido
+    p.handle_gift(fake.gift("caio", "Caio", count=1, end=1, group=8))                 # sequência de 1 toque
+    assert [g.username for g in sent] == ["ana", "bia", "caio"] and len(done) == 3
+
+
+def test_catalog_learn_and_merge(tmp_path):
+    store = InteractionStore(tmp_path)
+    gift = GiftReceived(datetime.now().astimezone(), "s", "l", "Ana", "ana", 5655, "Rose", 1, 1, image_url="https://x/r")
+    assert store.learn(gift) and not store.learn(gift)
+    items = parse_gift_list({"data": {"gifts": [{"id": 5655, "name": "Rose", "diamond_count": 1},
+                                                 {"id": "7", "name": "GG", "diamondCount": "1",
+                                                  "image": {"urlList": ["http://x", "https://y/gg.png"]}},
+                                                 {"id": 0}, "lixo"]}})
+    assert items[1] == {"gift_id": 7, "name": "GG", "coins": 1, "image_url": "https://y/gg.png"}
+    assert store.merge_catalog(items) == 1
+    assert parse_gift_list(None) == [] and parse_gift_list({"gifts": "x"}) == []
+    store.save_catalog()
+    again = InteractionStore(tmp_path)
+    assert sorted(again.catalog) == [7, 5655] and again.catalog[5655].seen_at
+
+
+def test_audio_import_and_rules(tmp_path):
+    store = InteractionStore(tmp_path / "interacoes")
+    mine = beep(tmp_path / "meu som!.wav")
+    first, second = store.import_audio(mine), store.import_audio(mine)
+    assert first == "audios/meu_som_.wav" and second == "audios/meu_som__2.wav"
+    assert (store.folder / first).read_bytes() == mine.read_bytes()
+    store.library_folder.mkdir(parents=True)
+    library_sound = beep(store.library_folder / "aplausos.wav")
+    assert store.library() == [library_sound]
+    assert store.import_audio(library_sound) == "biblioteca/aplausos.wav"        # da biblioteca: não copia
+    (tmp_path / "texto.txt").write_text("x")
+    with pytest.raises(ValueError):
+        store.import_audio(tmp_path / "texto.txt")
+    store.set_sound(5655, first, 70)
+    store.settings.volume = 55
+    store.save()
+    again = InteractionStore(store.folder)
+    assert again.rule(5655).file == first and again.rule(5655).volume == 70 and again.settings.volume == 55
+    again.remove_sound(5655)
+    assert again.rule(5655) is None
+
+
+def test_player_queue_and_stop(app, tmp_path, wait):
+    player = SoundPlayer()
+    assert player.available, player.problem
+    sound = beep(tmp_path / "a.wav", 0.25)
+    assert player.play(sound, 0.5)
+    for _ in range(QUEUE_LIMIT + 3):
+        player.play(sound, 0.5)
+    assert player.queued() == QUEUE_LIMIT                    # o excesso não toca
+    assert wait(lambda: player.queued() < QUEUE_LIMIT, 3)  # a fila anda sozinha
+    player.stop_all()
+    assert player.queued() == 0
+    problems = []
+    player.failed.connect(problems.append)
+    assert not player.play(tmp_path / "nao-existe.wav", 1, now=True) and problems
+    player.overlap = True
+    assert player.play(sound, 0.5) and player.play(sound, 0.5) and player.queued() == 0
+    player.shutdown()
+
+
+@pytest.fixture
+def window(app, tmp_path, server, monkeypatch):
+    from ui.main_window import MainWindow
+    history = tmp_path / "historico_live"
+    w = MainWindow(Monitor(history), ConfigStore(tmp_path / "config.json"), SecretStore(tmp_path / "k"), history,
+                   Blacklist(tmp_path / "blacklist.json"), GoalBoard(tmp_path / "metas.json"))
+    w.config.ask_history = False
+    w.played = []
+    monkeypatch.setattr(w.sound_player, "play", lambda path, volume, now=False: w.played.append((path.name, volume)))
+    w.resize(1400, 850)
+    w.show()
+    yield w
+    w.close()
+
+
+def test_sounds_in_live(window, server, wait, tmp_path):
+    window.user_input.setText("live_exemplo")
+    window.connect_button.click()
+    assert wait(lambda: window.monitor.state == "connected")
+    assert wait(lambda: 5658 in window.interactions.catalog), window.log_view.toPlainText()  # catálogo da sala
+    window.interactions_button.click()
+    page = window.interactions_page
+    assert window.pages.currentWidget() is page and page.list.count() == 2
+    page.select(5655)
+    assert page.gift_name.text() == "Rose" and not page.listen.isEnabled()
+    assert page.use_audio(5655, beep(tmp_path / "rosa.wav"))
+    assert "♪" in page.list.item(0).text() and page.sound_label.text() == "Som: rosa.wav"
+    page.rule_volume.setValue(50)
+    page.volume.setValue(80)
+
+    for n in range(1, 4):
+        server.send(fake.gift("ana", "Ana", count=n, end=0, group=3))
+    server.send(fake.gift("ana", "Ana", count=3, end=1, group=3),
+                fake.gift("bia", "Bia", 5658, "Perfume", gift_type=2, price=20))
+    assert wait(lambda: window.monitor.stats.gift_events == 2)
+    assert window.played == [("rosa.wav", pytest.approx(0.4))]                 # uma vez, no começo
+    server.send(fake.gift("caio", "Caio", count=1, end=1, group=4), room=fake.ROOM2)   # outra sala: nada
+    page.rule_enabled.setChecked(False)
+    server.send(fake.gift("ana", "Ana", count=1, end=1, group=5))
+    assert wait(lambda: window.monitor.stats.gift_events == 3)
+    assert len(window.played) == 1
+    page.rule_enabled.setChecked(True)
+    window._recording.sounds = False                                          # "Tocar os sons" desmarcado
+    server.send(fake.gift("ana", "Ana", count=1, end=1, group=6))
+    assert wait(lambda: window.monitor.stats.gift_events == 4)
+    assert len(window.played) == 1
+    window.close()
+    saved = InteractionStore(window.interactions.folder)
+    assert saved.rule(5655).volume == 50 and saved.settings.volume == 80 and 5658 in saved.catalog
+
+
+def test_new_gift_appears_in_list(window, wait):
+    window.interactions_button.click()
+    page = window.interactions_page
+    assert page.list_stack.currentIndex() == 0                               # vazio no começo
+    window.monitor.gift_sent.emit(GiftReceived(datetime.now().astimezone(), "s", "l", "Ana", "ana", 42, "Leão", 1,
+                                               29999))
+    assert page.list.count() == 1 and "Leão" in page.list.item(0).text() and "29.999 moedas" in page.list.item(0).text()
+    page.search.setText("leao")
+    assert page.list.count() == 1
+    page.only_sound.setChecked(True)
+    assert page.list.count() == 0
+
+
+def test_player_retries_when_audio_comes_back(app, tmp_path, monkeypatch):
+    import pygame.mixer
+    from services import sound_player
+    real_init = pygame.mixer.init
+    monkeypatch.setattr(pygame.mixer, "init", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("sem saída de áudio")))
+    pygame.mixer.quit()
+    player = SoundPlayer()
+    problems = []
+    player.failed.connect(problems.append)
+    assert not player.available and not player.play(beep(tmp_path / "a.wav"), 1) and "sem saída" in problems[0]
+    monkeypatch.setattr(pygame.mixer, "init", real_init)
+    assert not player.play(tmp_path / "a.wav", 1)           # ainda não passou o tempo de tentar de novo
+    monkeypatch.setattr(sound_player, "RETRY_SECONDS", 0)
+    assert player.play(tmp_path / "a.wav", 1) and player.available
+    player.shutdown()
