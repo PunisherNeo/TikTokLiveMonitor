@@ -449,8 +449,8 @@ class MainWindow(QMainWindow):
         self.monitor.battle_changed.connect(self._on_battle)
         self.rival.chat_received.connect(self._rival_message)
         self.rival.gift_received.connect(self._rival_gift)
-        self.monitor.foreign_gift.connect(lambda gift: self._route_foreign(gift, self.rival))
-        self.rival.foreign_gift.connect(lambda gift: self._route_foreign(gift, self.monitor))
+        self.monitor.foreign_gift.connect(lambda gift: self._route_foreign(gift, self.rival, self.monitor))
+        self.rival.foreign_gift.connect(lambda gift: self._route_foreign(gift, self.monitor, self.rival))
         self.rival.state_changed.connect(self._rival_state)
         self.rival.session_started.connect(self._rival_session)
         self.rival.log.connect(lambda level, text: self._add_log(level, f"Adversário: {text}"))
@@ -747,13 +747,18 @@ class MainWindow(QMainWindow):
         if reached:
             self._update_goals_button()
 
-    def _route_foreign(self, gift: GiftReceived, target: Monitor) -> None:
-        """Presente para o outro criador da batalha: vai para o painel e os números dele."""
+    def _route_foreign(self, gift: GiftReceived, target: Monitor, source: Monitor) -> None:
+        """Presente para o outro criador da batalha: vai para o painel e os números dele.
+
+        Se a live dele não estiver sendo monitorada, conta onde chegou, como antes:
+        nenhum presente se perde."""
         if target.active and gift.to_username and gift.to_username.casefold() == target.username.casefold():
             self._crossed.remember(gift.event_id or id(gift))
             target.accept_gift(gift, from_other_live=True)
+            logger.info("Presente de @%s para @%s levado ao painel de @%s", gift.username, gift.to_username,
+                        target.username)
         else:
-            logger.info("Presente para @%s ignorado (não é nenhuma das lives monitoradas)", gift.to_username)
+            source.accept_gift(gift)
 
     def _update_battle_hosts(self) -> None:
         """Ensina a cada conexão quem é o outro criador, para separar os presentes."""

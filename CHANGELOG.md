@@ -1,5 +1,8 @@
 # Novidades
 
+## 1.8.4
+- Batalhas: um presente para o adversário cuja live não está sendo monitorada volta a contar onde chegou, como antes (nenhum presente é descartado).
+
 ## 1.8.3
 - Batalhas: presentes que alguém da sua live manda para o adversário agora vão para o painel do adversário (marcados em verde) e não contam mais para você. O mesmo vale ao contrário (marcados em vermelho no seu painel). O mesmo presente que chega pelas duas lives conta uma vez só.
 

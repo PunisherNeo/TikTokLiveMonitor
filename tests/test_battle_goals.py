@@ -423,3 +423,27 @@ def test_gift_to_unknown_user_stays_as_before(window, server, wait):
     assert wait(lambda: window.monitor.state == "connected")
     server.send(fake.gift("ana", "Ana", 97, "Rosa", gift_type=2, price=3, to=("convidado", 55)))
     assert wait(lambda: window.monitor.stats.diamonds == 3)          # fora de batalha: conta para você
+
+
+def test_gift_for_rival_is_kept_when_rival_is_not_monitored(window, server, wait):
+    window.battle_bar.auto.setChecked(False)          # batalha detectada, mas sem conectar o adversário
+    window.user_input.setText("live_exemplo")
+    window.connect_button.click()
+    assert wait(lambda: window.monitor.state == "connected")
+    server.send(fake.battle(4))
+    assert wait(lambda: window.monitor.other_hosts == {"outra_live"})
+    server.send(fake.gift("fiel", "Fiel", 99, "Perfume", gift_type=2, price=20, to=("outra_live", 22)))
+    assert wait(lambda: window.monitor.stats.diamonds == 20)       # não se perde: conta como antes
+    window.refresh()
+    assert "Perfume" in text(window.gift_panel.view)
+
+
+def test_battle_score_unchanged_by_gift_routing(window, server, wait):
+    window.user_input.setText("live_exemplo")
+    window.connect_button.click()
+    assert wait(lambda: window.monitor.state == "connected")
+    server.send(fake.battle(4))
+    assert wait(lambda: window.rival.state == "connected")
+    server.send(fake.gift("fiel", "Fiel", 99, "Perfume", gift_type=2, price=20, to=("outra_live", 22)),
+                fake.armies(1200, 800))
+    assert wait(lambda: "1.200" in window.battle_bar.score.text() and "800" in window.battle_bar.score.text())
