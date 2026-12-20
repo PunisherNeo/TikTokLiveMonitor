@@ -84,6 +84,7 @@ class GiftReceived:
     room_id: str | None = None
     event_id: str | None = None
     tiktok_timestamp: datetime | None = None
+    image_url: str | None = None     # imagem do presente nos servidores do TikTok
 
     @property
     def diamond_total(self) -> int | None:
@@ -119,6 +120,7 @@ class GiftReceived:
             "quantity": self.quantity,
             "diamond_unit_price": self.diamond_unit_price,
             "diamond_total": self.diamond_total,
+            "gift_image_url": self.image_url,
             "room_id": self.room_id,
             "event_id": self.event_id,
             "tiktok_timestamp": _iso(self.tiktok_timestamp),

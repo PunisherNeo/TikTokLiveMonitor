@@ -28,7 +28,8 @@ from ui.blacklist_page import BlacklistPage
 from ui.goals_page import GoalsPage
 from ui.record_dialog import RecordChoice, RecordDialog
 from ui.update_banner import UpdateBanner
-from ui.widgets import (GripSplitter, HistoryPanel, HistoryView, Line, StatCard, StatusDot, StayOpenMenu,
+from services.gift_images import GiftImages, image_key
+from ui.widgets import (IMAGE, GripSplitter, HistoryPanel, HistoryView, Line, StatCard, StatusDot, StayOpenMenu,
                         one_line)
 
 REFRESH_MS = 100
@@ -54,10 +55,13 @@ def gift_line(gift: GiftReceived, mark: Mark = None) -> Line:
         details.append(f"ID do presente: {gift.gift_id}")
     if gift.diamond_unit_price is not None:
         details.append(f"Valor unitário: {format_int(gift.diamond_unit_price)}")
+    key = image_key(gift.gift_id, gift.image_url)
+    icon = (((key, gift.image_url), IMAGE),) if key and gift.image_url else ()
     return Line((
         (f"[{format_moment(gift.timestamp)}] ", "time"),
         (one_line(person_label(gift.nickname, gift.username)), mark[0] if mark else "name"),
         (": enviou ", "text"),
+        *icon,
         (f"{one_line(gift.gift_label())} × {format_int(gift.quantity)}", "strong"),
         (" — ", "text"),
         (gift.coins_text(), "muted" if gift.diamond_total is None else "diamond"),
@@ -103,6 +107,7 @@ class MainWindow(QMainWindow):
         self._pending_rival: tuple[str, str | None] | None = None
         self._rival_title = ""
         self._recording = RecordChoice()
+        self.gift_images = GiftImages(store.path.parent / "cache" / "presentes", self)
         self.restart_path: str | None = None      # main.py abre esta versão nova ao fechar
         self._release = None
         self._update_worker = None
@@ -172,6 +177,9 @@ class MainWindow(QMainWindow):
                              (self.rival_chat, "Limpar chat do adversário"),
                              (self.rival_gifts, "Limpar presentes do adversário")):
             panel.view.clear_label = label
+        for panel in (self.gift_panel, self.rival_gifts):
+            panel.view.images = self.gift_images
+        self.gift_images.ready.connect(self._gift_image_ready)
         self.rival_chat.view.auto_scroll = self.config.auto_scroll_chat
         self.rival_gifts.view.auto_scroll = self.config.auto_scroll_gifts
         self.mine_column = GripSplitter(Qt.Vertical, self._p)
@@ -785,6 +793,10 @@ class MainWindow(QMainWindow):
     def _show_battle_history(self) -> None:
         BattleHistoryDialog(load_battles(self.history_root), self._p, self).exec()
 
+    def _gift_image_ready(self, key: str, image) -> None:
+        for panel in (self.gift_panel, self.rival_gifts):
+            panel.view.update_image(key, image)
+
     # ---------------------------------------------------------- atualização
     def check_updates(self, manual: bool = False) -> None:
         if self._update_worker is not None:
@@ -1047,6 +1059,7 @@ class MainWindow(QMainWindow):
         self.hide()
         self._refresh_timer.stop()
         self.goals_page.flush()
+        self.gift_images.shutdown()
         self.rival.shutdown()
         self.monitor.shutdown()
         super().closeEvent(event)

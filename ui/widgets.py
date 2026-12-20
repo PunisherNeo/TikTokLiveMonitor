@@ -8,8 +8,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 import qtawesome as qta
-from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QColor, QFont, QGuiApplication, QPainter, QTextCharFormat, QTextCursor
+from PySide6.QtCore import QEvent, QRect, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import (QAction, QColor, QFont, QGuiApplication, QImage, QPainter, QPixmap, QTextCharFormat,
+                           QTextCursor, QTextFormat)
 from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QPlainTextEdit, QPushButton,
                                QSizePolicy, QSplitter, QSplitterHandle, QToolTip, QVBoxLayout)
 
@@ -43,6 +44,15 @@ def fold(text: str) -> str:
     return text.translate(_FOLDING)
 
 
+IMAGE = "image"          # papel de um trecho que é a imagem do presente: o texto é (chave, endereço)
+ICON_SPACE = "\u2003\u2002"   # espaço reservado na linha; o ícone é desenhado por cima
+ICON_PROPERTY = QTextFormat.UserProperty + 1
+
+
+def without_icons(text: str) -> str:
+    return text.replace(ICON_SPACE + " ", "").replace(ICON_SPACE, "")
+
+
 @dataclass(frozen=True, slots=True)
 class Line:
     """Uma linha do histórico: trechos (texto, papel), dica e, se houver, quem a enviou."""
@@ -57,7 +67,7 @@ class Line:
         """Todas as palavras precisam aparecer no nome, no @ ou na mensagem."""
         if not (self.nickname or self.username or self.message):
             return False                     # divisórias de sessão não são mensagens
-        text = fold("".join(text for text, role in self.parts if role != "time"))
+        text = fold("".join(text for text, role in self.parts if role not in ("time", IMAGE)))
         return all(term in text for term in terms)
 
 
@@ -118,6 +128,8 @@ class HistoryView(QPlainTextEdit):
         self._placeholder = placeholder
         # Preenchido pela janela: acrescenta ao menu as ações sobre a pessoa da linha.
         self.person_actions: Callable[[QMenu, Line], None] | None = None
+        self.images = None                   # GiftImages: mostra a imagem dos presentes
+        self._icons: dict[str, QPixmap] = {}
         self.clear_label = "Limpar"          # ex.: "Limpar chat"; o menu do botão direito oferece a opção
         self.cleared_by_user = None          # chamado depois que o usuário limpa
         self._press = None
@@ -179,6 +191,9 @@ class HistoryView(QPlainTextEdit):
             if not (self.document().isEmpty()):
                 cursor.insertBlock()
             for text, role in line.parts:
+                if role == IMAGE:
+                    self._insert_image(cursor, *text)
+                    continue
                 pieces = split_matches(text, self._terms) if self._terms and role != "time" else [(text, False)]
                 for piece, hit in pieces:
                     key = (role, hit)
@@ -186,6 +201,57 @@ class HistoryView(QPlainTextEdit):
                         formats[key] = self._format(role, hit)
                     cursor.insertText(piece, formats[key])
         cursor.endEditBlock()
+
+    def _insert_image(self, cursor: QTextCursor, key: str, url: str | None) -> None:
+        if self.images is None:
+            return
+        if key not in self._icons:
+            image = self.images.image(key, url)          # None: ainda baixando
+            if image is not None:
+                self._icons[key] = QPixmap.fromImage(image)
+        placeholder = QTextCharFormat()
+        placeholder.setProperty(ICON_PROPERTY, key)
+        cursor.insertText(ICON_SPACE, placeholder)
+        cursor.insertText(" ", QTextCharFormat())
+
+    def update_image(self, key: str, image: QImage) -> None:
+        """Uma imagem terminou de baixar: as linhas visíveis passam a mostrá-la."""
+        self._icons[key] = QPixmap.fromImage(image)
+        self.viewport().update()
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        if not self._icons:
+            return
+        painter = QPainter(self.viewport())
+        painter.setRenderHint(QPainter.SmoothPixmapTransform)
+        size = self.fontMetrics().height()
+        block = self.firstVisibleBlock()
+        offset = self.contentOffset()
+        bottom = event.rect().bottom()
+        while block.isValid():
+            top = self.blockBoundingGeometry(block).translated(offset).top()
+            if top > bottom:
+                break
+            it = block.begin()
+            while not it.atEnd():
+                fragment = it.fragment()
+                key = fragment.charFormat().property(ICON_PROPERTY)
+                pixmap = self._icons.get(key) if key else None
+                if pixmap is not None:
+                    cursor = QTextCursor(block)
+                    cursor.setPosition(fragment.position())
+                    rect = self.cursorRect(cursor)
+                    target = QRect(rect.left() + 1, rect.center().y() - size // 2, size, size)
+                    painter.drawPixmap(target, pixmap)
+                it += 1
+            block = block.next()
+        painter.end()
+
+    def createMimeDataFromSelection(self):
+        data = super().createMimeDataFromSelection()
+        data.setText(without_icons(data.text()))
+        return data
 
     def _trim(self, follow: bool) -> int:
         # Enquanto o usuário lê mensagens antigas, nada é retirado debaixo dos olhos dele
@@ -266,7 +332,7 @@ class HistoryView(QPlainTextEdit):
 
     # -------------------------------------------------------- copiar / dicas
     def line_text_at(self, point) -> str:
-        return self.cursorForPosition(point).block().text()
+        return without_icons(self.cursorForPosition(point).block().text())
 
     def line_at(self, point) -> Line | None:
         index = self.cursorForPosition(point).blockNumber()

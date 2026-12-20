@@ -1,5 +1,8 @@
 # Novidades
 
+## 1.6.2
+- Ícone de cada presente nos históricos de presentes (seu e do adversário). A imagem vem do próprio TikTok e fica guardada no computador depois da primeira vez.
+
 ## 1.6.1
 - O número da versão aparece no título da janela.
 - Versão de teste da atualização automática.

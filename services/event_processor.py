@@ -180,6 +180,7 @@ class EventProcessor:
             # No Protobuf, "ausente" e "zero" são iguais: zero é tratado como não informado.
             diamond_unit_price=_positive(getattr(info, "diamond_count", 0)),
             room_id=self.room_id, event_id=event_id, tiktok_timestamp=_source_time(event),
+            image_url=_image_url(getattr(info, "image", None)) or _image_url(getattr(info, "icon", None)),
         )
         ended = bool(getattr(event, "repeat_end", 0))
         gift_type = _positive(getattr(info, "type", 0))
@@ -238,6 +239,14 @@ class EventProcessor:
         return False
 
 
+def _image_url(image: Any) -> str | None:
+    """Primeiro endereço https da imagem (o TikTok manda alguns espelhos)."""
+    for url in getattr(image, "url_list", None) or []:
+        if isinstance(url, str) and url.startswith("https://"):
+            return url
+    return None
+
+
 def _enum_value(value: Any) -> int:
     try:
         return int(getattr(value, "value", value))
@@ -258,7 +267,7 @@ def _participant(wrapper: Any) -> Participant | None:
 def _merge(old: GiftReceived, new: GiftReceived) -> GiftReceived:
     return replace(
         new, quantity=max(old.quantity, new.quantity),
-        gift_name=new.gift_name or old.gift_name,
+        gift_name=new.gift_name or old.gift_name, image_url=new.image_url or old.image_url,
         diamond_unit_price=new.diamond_unit_price or old.diamond_unit_price,
         nickname=new.nickname or old.nickname, username=new.username or old.username,
     )

@@ -43,11 +43,13 @@ def comment(username, nickname, text, msg_id=None):
 
 
 def gift(username, nickname, gift_id=5655, name="Rose", count=1, end=1, price=1, gift_type=1,
-         group=0, msg_id=None):
+         group=0, msg_id=None, image=None):
     data = {"common": common("WebcastGiftMessage", msg_id), "user": user(username, nickname),
             "giftId": str(gift_id), "repeatCount": count, "repeatEnd": end, "groupId": str(group)}
     if gift_type is not None:
         data["gift"] = {"id": str(gift_id), "name": name, "type": gift_type, "diamondCount": price}
+        if image:
+            data["gift"]["image"] = {"urlList": ["http://sem-https.invalido/x.png", image]}
     return GiftEvent.from_dict(data)
 
 

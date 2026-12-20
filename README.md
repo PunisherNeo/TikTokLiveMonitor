@@ -24,6 +24,10 @@ Cada dia tem sua pasta em `historico_live`:
 [24/10/2026 20:15:28] Pedro (@pedro123): enviou Perfume × 2 — 40 moedas
 ```
 
+## Imagens dos presentes
+
+Cada linha do histórico de presentes mostra o ícone do presente. O endereço da imagem vem no próprio aviso de presente do TikTok; a imagem é baixada na primeira vez e guardada em `cache\presentes`, na pasta de dados. Se uma imagem não carregar, a linha aparece normalmente, só sem o ícone. As imagens são do TikTok e não fazem parte deste repositório.
+
 ## Buscar no chat
 
 Digite no campo **Buscar nome ou mensagem** (ou tecle Ctrl+F). O chat mostra só o que combina, inclusive mensagens novas, e volta ao normal quando você apaga o texto. Acentos e maiúsculas não importam. A busca alcança as últimas 30.000 mensagens desde que o programa foi aberto.
