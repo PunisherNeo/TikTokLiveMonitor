@@ -1,4 +1,4 @@
-"""Página de curtidas: quem mais curtiu nesta live."""
+"""Páginas de ranking (curtidas, comentários): quem mais participou nesta live."""
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -10,19 +10,47 @@ from PySide6.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QHeaderVi
                                QStackedLayout, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from models.events import format_int, person_label
-from services.likes import LikeBoard
+from dataclasses import dataclass
+
+from services.likes import RankBoard
 from ui.theme import Palette
 from ui.widgets import fold, one_line
 
-COLUMNS = ("#", "Nome", "Usuário", "Curtidas", "Última curtida")
+@dataclass(frozen=True)
+class RankingText:
+    title: str
+    singular: str                   # "curtida"
+    plural: str                     # "curtidas"
+    last_column: str                # "Última curtida"
+    note: str
+    empty: str
+    top_icon: str                   # ícone dos 3 primeiros
+    top_color: str                  # nome da cor na paleta
+    room_total_label: str = ""      # ex.: "curtidas na live" (vazio: mostra a soma do ranking)
 
 
-class LikesPage(QFrame):
+LIKES = RankingText(
+    "Curtidas", "curtida", "curtidas", "Última curtida",
+    "Em lives movimentadas o TikTok não informa todas as curtidas de cada pessoa: o ranking mostra bem quem "
+    "curte mais, mas a soma das pessoas fica abaixo do total da live.",
+    "Nenhuma curtida nesta live ainda.\nO ranking começa do zero a cada vez que você conecta.",
+    "mdi6.heart", "error", "curtidas na live")
+
+COMMENTS = RankingText(
+    "Comentários", "comentário", "comentários", "Último comentário",
+    "Conta os comentários que chegaram desde que você conectou, na sua live (não na do adversário). "
+    "Os três primeiros ganham medalha.",
+    "Nenhum comentário nesta live ainda.\nO ranking começa do zero a cada vez que você conecta.",
+    "mdi6.medal", "diamond")
+
+
+class RankingPage(QFrame):
     back_requested = Signal()
 
-    def __init__(self, board: LikeBoard, palette: Palette, on_log: Callable[[str, str], None],
-                 room_total: Callable[[], int], parent=None):
+    def __init__(self, board: RankBoard, palette: Palette, on_log: Callable[[str, str], None],
+                 room_total: Callable[[], int] | None = None, text: RankingText = LIKES, parent=None):
         super().__init__(parent)
+        self.text = text
         self.setObjectName("card")
         self.board = board
         self._p = palette
@@ -30,7 +58,7 @@ class LikesPage(QFrame):
         self._room_total = room_total
         self._dirty = True
 
-        title = QLabel("Curtidas")
+        title = QLabel(text.title)
         title.setObjectName("panelTitle")
         self.summary = QLabel()
         self.summary.setObjectName("muted")
@@ -41,14 +69,13 @@ class LikesPage(QFrame):
         top.addWidget(self.summary, 1)
         top.addWidget(self.back)
 
-        self.note = QLabel("Em lives movimentadas o TikTok não informa todas as curtidas de cada pessoa: o ranking "
-                           "mostra bem quem curte mais, mas a soma das pessoas fica abaixo do total da live.")
+        self.note = QLabel(text.note)
         self.note.setObjectName("muted")
         self.note.setWordWrap(True)
         self.search = QLineEdit()
         self.search.setPlaceholderText("Buscar pessoa")
         self.search.setClearButtonEnabled(True)
-        self.search.setAccessibleName("Buscar pessoa no ranking de curtidas")
+        self.search.setAccessibleName(f"Buscar pessoa no ranking de {text.plural}")
         self.search.setMaximumWidth(260)
         self._search_icon = QAction(qta.icon("mdi6.magnify"), "", self.search)
         self.search.addAction(self._search_icon, QLineEdit.LeadingPosition)
@@ -57,9 +84,10 @@ class LikesPage(QFrame):
         head.addSpacing(12)
         head.addWidget(self.search)
 
-        self.table = QTableWidget(0, len(COLUMNS))
-        self.table.setHorizontalHeaderLabels(COLUMNS)
-        self.table.setAccessibleName("Ranking de curtidas")
+        columns = ("#", "Nome", "Usuário", text.title, text.last_column)
+        self.table = QTableWidget(0, len(columns))
+        self.table.setHorizontalHeaderLabels(columns)
+        self.table.setAccessibleName(f"Ranking de {text.plural}")
         self.table.verticalHeader().hide()
         self.table.verticalHeader().setDefaultSectionSize(34)
         self.table.setShowGrid(False)
@@ -73,7 +101,7 @@ class LikesPage(QFrame):
         for column, width in enumerate((50, 220, 220, 120, 160)):
             self.table.setColumnWidth(column, width)
         header.setSectionResizeMode(1, QHeaderView.Stretch)
-        empty = QLabel("Nenhuma curtida nesta live ainda.\nO ranking começa do zero a cada vez que você conecta.")
+        empty = QLabel(text.empty)
         empty.setObjectName("muted")
         empty.setAlignment(Qt.AlignCenter)
         holder = QWidget()
@@ -130,9 +158,9 @@ class LikesPage(QFrame):
                     item.setData(Qt.UserRole, person.username)
                     item.setForeground(QColor(p.muted))
                     if rank <= 3:
-                        item.setIcon(qta.icon("mdi6.heart", color=p.error))
+                        item.setIcon(qta.icon(self.text.top_icon, color=getattr(p, self.text.top_color)))
                 elif column == 3:
-                    item.setForeground(QColor(p.error))
+                    item.setForeground(QColor(getattr(p, self.text.top_color)))
                 elif column == 4:
                     item.setForeground(QColor(p.muted))
                 self.table.setItem(row, column, item)
@@ -142,27 +170,41 @@ class LikesPage(QFrame):
                 self.table.selectRow(row)
         self.table.setUpdatesEnabled(True)
         parts = [f"Desde {self.board.since:%H:%M}", f"{len(everyone)} {'pessoa' if len(everyone) == 1 else 'pessoas'}"]
-        total = self._room_total()
-        if total:
-            parts.append(f"{format_int(total)} curtidas na live")
+        total = self._room_total() if self._room_total else 0
+        if total and self.text.room_total_label:
+            parts.append(f"{format_int(total)} {self.text.room_total_label}")
+        elif not self.text.room_total_label and everyone:
+            counted = self.board.counted()
+            parts.append(f"{format_int(counted)} {self.text.singular if counted == 1 else self.text.plural}")
         self.summary.setText(" · ".join(parts))
         self.stack.setCurrentIndex(1 if everyone else 0)
         self.copy.setEnabled(bool(everyone))
         self.reset.setEnabled(bool(everyone))
 
     def _copy(self) -> None:
-        lines = [f"{rank}. {person_label(p.nickname, p.username)}: {format_int(p.likes)} curtidas"
-                 for rank, p in enumerate(self.board.ranking(), 1)]
+        t = self.text
+        lines = [f"{rank}. {person_label(p.nickname, p.username)}: {format_int(p.likes)} "
+                 f"{t.singular if p.likes == 1 else t.plural}" for rank, p in enumerate(self.board.ranking(), 1)]
         QGuiApplication.clipboard().setText("\n".join(lines))
-        self._log("info", "Ranking de curtidas copiado.")
+        self._log("info", f"Ranking de {t.plural} copiado.")
 
     def _reset(self) -> None:
         self.board.reset()
         self.reload()
-        self._log("info", "Ranking de curtidas zerado.")
+        self._log("info", f"Ranking de {self.text.plural} zerado.")
 
     def set_palette(self, palette: Palette) -> None:
         self._p = palette
         self.back.setIcon(qta.icon("mdi6.arrow-left", color=palette.accent))
         self._search_icon.setIcon(qta.icon("mdi6.magnify", color=palette.muted))
         self.reload()
+
+
+class LikesPage(RankingPage):
+    def __init__(self, board, palette, on_log, room_total, parent=None):
+        super().__init__(board, palette, on_log, room_total, LIKES, parent)
+
+
+class CommentsPage(RankingPage):
+    def __init__(self, board, palette, on_log, parent=None):
+        super().__init__(board, palette, on_log, None, COMMENTS, parent)

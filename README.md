@@ -128,3 +128,7 @@ Os testes usam um servidor local que imita o TikTok; não precisam de internet.
 ## Licenças
 
 A TikTokLive é uma biblioteca não oficial, sob licença AGPL-3.0 modificada. Para distribuir o programa a outras pessoas, confira as condições dela, que em geral exigem disponibilizar o código-fonte.
+
+## Ranking de comentários
+
+O botão de balões no topo abre a aba **Comentários**: quantos comentários cada pessoa fez na sua live desde que você conectou, do maior para o menor, com medalha para os três primeiros. Use **Copiar lista** para colar o resultado onde quiser. O ranking zera a cada clique em Conectar (reconexões automáticas não zeram) e não conta o chat do adversário.

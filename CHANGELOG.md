@@ -1,5 +1,11 @@
 # Novidades
 
+## 1.9.0
+
+- Nova aba **Comentários** (ícone de balões no topo): ranking de quantos comentários cada pessoa fez na sua live, com medalha para o top 3, busca, "Copiar lista" e "Zerar agora".
+- O ranking zera sempre que você clica em Conectar (não zera em reconexões automáticas nem ao desconectar), igual ao de curtidas.
+- Comentários do chat do adversário no modo batalha não entram na contagem.
+
 ## 1.8.4
 - Batalhas: um presente para o adversário cuja live não está sendo monitorada volta a contar onde chegou, como antes (nenhum presente é descartado).
 

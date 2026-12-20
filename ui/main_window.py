@@ -18,7 +18,7 @@ from services.goals import GoalBoard, Reached
 from services.interactions import InteractionStore
 from services.library_sync import LibrarySyncWorker
 from services.event_processor import LimitedMemory
-from services.likes import LikeBoard
+from services.likes import CommentBoard, LikeBoard
 from services.sound_player import SoundPlayer
 from services.app_log import logger
 from services.updater import CheckWorker, DownloadWorker, current_executable, is_newer
@@ -32,7 +32,7 @@ from ui.battle import BattleBar, BattleHistoryDialog, load_battles
 from ui.blacklist_page import BlacklistPage
 from ui.goals_page import GoalsPage
 from ui.interactions_page import InteractionsPage
-from ui.likes_page import LikesPage
+from ui.likes_page import CommentsPage, LikesPage
 from ui.record_dialog import RecordChoice, RecordDialog
 from ui.update_banner import UpdateBanner
 from services.gift_images import GiftImages, image_key
@@ -116,6 +116,7 @@ class MainWindow(QMainWindow):
         self._recording = RecordChoice()
         self._crossed = LimitedMemory(5_000)  # presentes que chegaram pela outra live (para marcar na linha)
         self.likes = LikeBoard()
+        self.comments = CommentBoard()
         self._likes_tick = 0
         self.gift_images = GiftImages(store.path.parent / "cache" / "presentes", self)
         self.interactions = InteractionStore(store.path.parent / "interacoes")
@@ -227,6 +228,8 @@ class MainWindow(QMainWindow):
         self.pages.addWidget(self.goals_page)
         self.likes_page = LikesPage(self.likes, self._p, self.monitor.log.emit, lambda: self.monitor.stats.likes)
         self.pages.addWidget(self.likes_page)
+        self.comments_page = CommentsPage(self.comments, self._p, self.monitor.log.emit)
+        self.pages.addWidget(self.comments_page)
         self.interactions_page = InteractionsPage(self.interactions, self.sound_player, self.gift_images, self._p,
                                                   self.monitor.log.emit)
         self.pages.addWidget(self.interactions_page)
@@ -276,6 +279,11 @@ class MainWindow(QMainWindow):
         self.goals_button = QPushButton()
         self.goals_button.setObjectName("toggle")
         self.goals_button.setCheckable(True)
+        self.comments_button = QPushButton()
+        self.comments_button.setObjectName("toggle")
+        self.comments_button.setCheckable(True)
+        self.comments_button.setToolTip("Ranking de comentários desta live")
+        self.comments_button.setAccessibleName("Ranking de comentários")
         self.likes_button = QPushButton()
         self.likes_button.setObjectName("toggle")
         self.likes_button.setCheckable(True)
@@ -308,13 +316,15 @@ class MainWindow(QMainWindow):
         row.addWidget(self.status_dot)
         row.addLayout(status)
         row.addStretch(1)
-        for button in (self.battle_button, self.goals_button, self.likes_button, self.interactions_button,
+        for button in (self.battle_button, self.goals_button, self.likes_button, self.comments_button,
+                       self.interactions_button,
                        self.blacklist_button):
             # Clicar não deixa o foco do teclado no botão: o contorno azul fica só para a aba aberta.
             button.setFocusPolicy(Qt.TabFocus)
         row.addWidget(self.battle_button)
         row.addWidget(self.goals_button)
         row.addWidget(self.likes_button)
+        row.addWidget(self.comments_button)
         row.addWidget(self.interactions_button)
         row.addWidget(self.blacklist_button)
         row.addWidget(self.folder_button)
@@ -406,12 +416,14 @@ class MainWindow(QMainWindow):
         self.folder_button.clicked.connect(self.open_history_folder)
         self.theme_button.clicked.connect(self._toggle_theme)
         self._page_buttons = {self.blacklist_button: self.blacklist_page, self.goals_button: self.goals_page,
-                              self.likes_button: self.likes_page, self.interactions_button: self.interactions_page}
+                              self.likes_button: self.likes_page, self.comments_button: self.comments_page,
+                              self.interactions_button: self.interactions_page}
         for button in self._page_buttons:
             button.toggled.connect(lambda checked, b=button: self._show_page(b, checked))
         self.blacklist_page.back_requested.connect(lambda: self.blacklist_button.setChecked(False))
         self.goals_page.back_requested.connect(lambda: self.goals_button.setChecked(False))
         self.likes_page.back_requested.connect(lambda: self.likes_button.setChecked(False))
+        self.comments_page.back_requested.connect(lambda: self.comments_button.setChecked(False))
         self.interactions_page.back_requested.connect(lambda: self.interactions_button.setChecked(False))
         self.monitor.gift_sent.connect(self._gift_sent)
         self.monitor.gift_catalog.connect(self._gift_catalog)
@@ -542,9 +554,10 @@ class MainWindow(QMainWindow):
 
     def _session_started(self, username: str) -> None:
         self.refresh()
-        self.likes.reset()                       # nova conexão, ranking de curtidas do zero
-        self.likes_page.mark_dirty()
-        self.likes_page.refresh_if_needed()
+        for board, page in ((self.likes, self.likes_page), (self.comments, self.comments_page)):
+            board.reset()                        # nova conexão: rankings do zero
+            page.mark_dirty()
+            page.refresh_if_needed()
         divider = Line(((f"── Nova sessão: @{username}, {datetime.now():%d/%m/%Y %H:%M} ──", "muted"),))
         self.monitor.log.emit("info" if self._recording.chat or self._recording.gifts else "warning",
                               f"@{username}: {self._recording.summary()}"
@@ -621,6 +634,7 @@ class MainWindow(QMainWindow):
         self.goals_page.refresh_if_needed()
         if self._likes_tick % 5 == 0:             # ranking de curtidas: no máximo 2 vezes por segundo
             self.likes_page.refresh_if_needed()
+            self.comments_page.refresh_if_needed()
         self._likes_tick += 1
         if self.rival.active or self.rival.username:
             stats = self.rival.stats
@@ -698,8 +712,8 @@ class MainWindow(QMainWindow):
             page = self._page_buttons[button]
             if page is self.goals_page:
                 self.goals_page.reload()
-            elif page is self.likes_page:
-                self.likes_page.reload()
+            elif page in (self.likes_page, self.comments_page):
+                page.reload()
             self.pages.setCurrentWidget(page)
         elif self.pages.currentWidget() is self._page_buttons[button]:
             self.pages.setCurrentWidget(self.body)
@@ -729,6 +743,8 @@ class MainWindow(QMainWindow):
 
     # ----------------------------------------------------- eventos da live
     def _my_chat(self, message: ChatMessage) -> None:
+        self.comments.add_count(message.username, message.nickname, 1, message.timestamp)
+        self.comments_page.mark_dirty()
         self._remember(self._my_seen, message.username)
         self._chat_buffer.append(chat_line(message, self._mark_mine(message.username)))
 
@@ -901,6 +917,8 @@ class MainWindow(QMainWindow):
         self._update_goals_button()
         color = self._p.accent if self.pages.currentWidget() is self.likes_page else self._p.text
         self.likes_button.setIcon(qta.icon("mdi6.heart-outline", color=color))
+        color = self._p.accent if self.pages.currentWidget() is self.comments_page else self._p.text
+        self.comments_button.setIcon(qta.icon("mdi6.comment-text-multiple-outline", color=color))
         color = self._p.accent if self.pages.currentWidget() is self.interactions_page else self._p.text
         self.interactions_button.setIcon(qta.icon("mdi6.music-note-outline", color=color))
         self._update_battle_button()
@@ -1135,11 +1153,15 @@ class MainWindow(QMainWindow):
         self._update_battle_button()
         liked = self.pages.currentWidget() is self.likes_page
         self.likes_button.setIcon(qta.icon("mdi6.heart-outline", color=p.accent if liked else p.text))
+        talked = self.pages.currentWidget() is self.comments_page
+        self.comments_button.setIcon(qta.icon("mdi6.comment-text-multiple-outline",
+                                              color=p.accent if talked else p.text))
         sounds = self.pages.currentWidget() is self.interactions_page
         self.interactions_button.setIcon(qta.icon("mdi6.music-note-outline", color=p.accent if sounds else p.text))
         self.blacklist_page.set_palette(p)
         self.goals_page.set_palette(p)
         self.likes_page.set_palette(p)
+        self.comments_page.set_palette(p)
         self.interactions_page.set_palette(p)
         self.battle_bar.set_palette(p)
         self.update_banner.set_palette(p)
