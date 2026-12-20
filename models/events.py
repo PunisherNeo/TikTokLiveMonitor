@@ -240,6 +240,16 @@ def event_from_record(record: dict[str, Any]) -> ChatMessage | GiftReceived:
                         quantity=record["quantity"], diamond_unit_price=record.get("diamond_unit_price"))
 
 
+@dataclass(frozen=True, slots=True)
+class LikeBatch:
+    """Uma leva de curtidas: o TikTok junta vários toques num aviso só."""
+    timestamp: datetime
+    nickname: str
+    username: str
+    count: int
+    room_total: int | None       # total de curtidas da live, segundo o TikTok
+
+
 @dataclass(slots=True)
 class SessionStats:
     """Contadores da sessão atual."""
@@ -247,6 +257,13 @@ class SessionStats:
     gift_events: int = 0
     gift_units: int = 0
     messages: int = 0
+    likes: int = 0               # total da live informado pelo TikTok (ou a soma, se ele não informar)
+
+    def add_like(self, batch: LikeBatch) -> None:
+        if batch.room_total:
+            self.likes = max(self.likes, batch.room_total)
+        else:
+            self.likes += batch.count
 
     def add_gift(self, gift: GiftReceived) -> None:
         self.gift_events += 1

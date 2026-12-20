@@ -15,6 +15,7 @@ from models.events import BattleUpdate, ChatMessage, GiftReceived, format_int, f
 from services.blacklist import STATUS_LABELS, Blacklist
 from services.config_store import ConfigStore
 from services.goals import GoalBoard, Reached
+from services.likes import LikeBoard
 from services.app_log import logger
 from services.updater import CheckWorker, DownloadWorker, current_executable, is_newer
 from services.usernames import clean_username
@@ -26,6 +27,7 @@ from ui import theme
 from ui.battle import BattleBar, BattleHistoryDialog, load_battles
 from ui.blacklist_page import BlacklistPage
 from ui.goals_page import GoalsPage
+from ui.likes_page import LikesPage
 from ui.record_dialog import RecordChoice, RecordDialog
 from ui.update_banner import UpdateBanner
 from services.gift_images import GiftImages, image_key
@@ -107,6 +109,8 @@ class MainWindow(QMainWindow):
         self._pending_rival: tuple[str, str | None] | None = None
         self._rival_title = ""
         self._recording = RecordChoice()
+        self.likes = LikeBoard()
+        self._likes_tick = 0
         self.gift_images = GiftImages(store.path.parent / "cache" / "presentes", self)
         self.restart_path: str | None = None      # main.py abre esta versão nova ao fechar
         self._release = None
@@ -211,6 +215,8 @@ class MainWindow(QMainWindow):
         self.pages.addWidget(self.blacklist_page)
         self.goals_page = GoalsPage(self.goals, self._p, self.monitor.log.emit)
         self.pages.addWidget(self.goals_page)
+        self.likes_page = LikesPage(self.likes, self._p, self.monitor.log.emit, lambda: self.monitor.stats.likes)
+        self.pages.addWidget(self.likes_page)
         self.update_banner = UpdateBanner(self._p)
         layout.insertWidget(1, self.update_banner)
         self.battle_bar = BattleBar(self._p)
@@ -257,6 +263,11 @@ class MainWindow(QMainWindow):
         self.goals_button = QPushButton()
         self.goals_button.setObjectName("toggle")
         self.goals_button.setCheckable(True)
+        self.likes_button = QPushButton()
+        self.likes_button.setObjectName("toggle")
+        self.likes_button.setCheckable(True)
+        self.likes_button.setToolTip("Ranking de curtidas desta live")
+        self.likes_button.setAccessibleName("Ranking de curtidas")
         self.blacklist_button = QPushButton()
         self.blacklist_button.setObjectName("toggle")
         self.blacklist_button.setCheckable(True)
@@ -279,11 +290,12 @@ class MainWindow(QMainWindow):
         row.addWidget(self.status_dot)
         row.addLayout(status)
         row.addStretch(1)
-        for button in (self.battle_button, self.goals_button, self.blacklist_button):
+        for button in (self.battle_button, self.goals_button, self.likes_button, self.blacklist_button):
             # Clicar não deixa o foco do teclado no botão: o contorno azul fica só para a aba aberta.
             button.setFocusPolicy(Qt.TabFocus)
         row.addWidget(self.battle_button)
         row.addWidget(self.goals_button)
+        row.addWidget(self.likes_button)
         row.addWidget(self.blacklist_button)
         row.addWidget(self.folder_button)
         row.addWidget(self.theme_button)
@@ -332,7 +344,11 @@ class MainWindow(QMainWindow):
                                    "Total de unidades de presentes, somando as quantidades.", self._p)
         self.stat_messages = StatCard("mdi6.message-text-outline", "Mensagens no chat",
                                       "Mensagens recebidas nesta sessão.", self._p)
-        self.stat_cards = (self.stat_diamonds, self.stat_events, self.stat_units, self.stat_messages)
+        self.stat_likes = StatCard("mdi6.heart-outline", "Curtidas na live",
+                                   "Total de curtidas da live, como o TikTok informa.\n"
+                                   "Inclui curtidas de antes de você conectar.", self._p)
+        self.stat_cards = (self.stat_diamonds, self.stat_events, self.stat_units, self.stat_messages,
+                           self.stat_likes)
         row = QHBoxLayout()
         row.setSpacing(12)
         for card in self.stat_cards:
@@ -369,11 +385,14 @@ class MainWindow(QMainWindow):
         self.user_input.textEdited.connect(self._username_edited)
         self.folder_button.clicked.connect(self.open_history_folder)
         self.theme_button.clicked.connect(self._toggle_theme)
-        self._page_buttons = {self.blacklist_button: self.blacklist_page, self.goals_button: self.goals_page}
+        self._page_buttons = {self.blacklist_button: self.blacklist_page, self.goals_button: self.goals_page,
+                              self.likes_button: self.likes_page}
         for button in self._page_buttons:
             button.toggled.connect(lambda checked, b=button: self._show_page(b, checked))
         self.blacklist_page.back_requested.connect(lambda: self.blacklist_button.setChecked(False))
         self.goals_page.back_requested.connect(lambda: self.goals_button.setChecked(False))
+        self.likes_page.back_requested.connect(lambda: self.likes_button.setChecked(False))
+        self.monitor.like_received.connect(self._my_like)
         self.goals_page.changed.connect(self._update_goals_button)
         self.battle_button.toggled.connect(self._set_battle_mode)
         self.battle_bar.rival_button.clicked.connect(self._toggle_rival)
@@ -457,8 +476,15 @@ class MainWindow(QMainWindow):
         self.config.last_live_username = text.strip()
         self._save_timer.start()
 
+    def _my_like(self, batch) -> None:
+        self.likes.add(batch)
+        self.likes_page.mark_dirty()
+
     def _session_started(self, username: str) -> None:
         self.refresh()
+        self.likes.reset()                       # nova conexão, ranking de curtidas do zero
+        self.likes_page.mark_dirty()
+        self.likes_page.refresh_if_needed()
         divider = Line(((f"── Nova sessão: @{username}, {datetime.now():%d/%m/%Y %H:%M} ──", "muted"),))
         self.monitor.log.emit("info" if self._recording.chat or self._recording.gifts else "warning",
                               f"@{username}: {self._recording.summary()}"
@@ -531,7 +557,11 @@ class MainWindow(QMainWindow):
             self.stat_events.value.setText(format_int(stats.gift_events))
             self.stat_units.value.setText(format_int(stats.gift_units))
             self.stat_messages.value.setText(format_int(stats.messages))
+            self.stat_likes.value.setText(format_int(stats.likes))
         self.goals_page.refresh_if_needed()
+        if self._likes_tick % 5 == 0:             # ranking de curtidas: no máximo 2 vezes por segundo
+            self.likes_page.refresh_if_needed()
+        self._likes_tick += 1
         if self.rival.active or self.rival.username:
             stats = self.rival.stats
             title = (f"Presentes de @{self.rival.username} · {format_int(stats.diamonds)} moedas"
@@ -608,6 +638,8 @@ class MainWindow(QMainWindow):
             page = self._page_buttons[button]
             if page is self.goals_page:
                 self.goals_page.reload()
+            elif page is self.likes_page:
+                self.likes_page.reload()
             self.pages.setCurrentWidget(page)
         elif self.pages.currentWidget() is self._page_buttons[button]:
             self.pages.setCurrentWidget(self.body)
@@ -778,6 +810,8 @@ class MainWindow(QMainWindow):
                 button.style().polish(button)
         self._update_blacklist_button()
         self._update_goals_button()
+        color = self._p.accent if self.pages.currentWidget() is self.likes_page else self._p.text
+        self.likes_button.setIcon(qta.icon("mdi6.heart-outline", color=color))
         self._update_battle_button()
 
     def _update_battle_button(self) -> None:
@@ -970,8 +1004,11 @@ class MainWindow(QMainWindow):
         self._update_blacklist_button()
         self._update_goals_button()
         self._update_battle_button()
+        liked = self.pages.currentWidget() is self.likes_page
+        self.likes_button.setIcon(qta.icon("mdi6.heart-outline", color=p.accent if liked else p.text))
         self.blacklist_page.set_palette(p)
         self.goals_page.set_palette(p)
+        self.likes_page.set_palette(p)
         self.battle_bar.set_palette(p)
         self.update_banner.set_palette(p)
         self.battle_bar.show_battle(self._battle, self.monitor.username)

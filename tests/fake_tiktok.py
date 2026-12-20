@@ -14,7 +14,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from TikTokLive.events import CommentEvent, ControlEvent, GiftEvent, LinkMicArmiesEvent, LinkMicBattleEvent
+from TikTokLive.events import CommentEvent, ControlEvent, GiftEvent, LikeEvent, LinkMicArmiesEvent, LinkMicBattleEvent
 from TikTokLive.proto import ProtoMessageFetchResult, ProtoMessageFetchResultBaseProtoMessage, WebcastPushFrame
 from TikTokLive.proto.custom_proto import ControlAction
 
@@ -73,6 +73,11 @@ def armies(mine, theirs, battle_id=900):
                                          "armies": {"11": {"hostscore": str(mine)}, "22": {"hostscore": str(theirs)}}})
 
 
+def like(username, nickname, count, total=0, msg_id=None):
+    return LikeEvent.from_dict({"common": common("WebcastLikeMessage", msg_id), "user": user(username, nickname),
+                                "count": count, "total": total})
+
+
 def live_end():
     event = ControlEvent()
     event.action = ControlAction.STREAM_ENDED
@@ -80,7 +85,8 @@ def live_end():
 
 
 METHODS = {CommentEvent: "WebcastChatMessage", GiftEvent: "WebcastGiftMessage", ControlEvent: "WebcastControlMessage",
-           LinkMicBattleEvent: "WebcastLinkMicBattle", LinkMicArmiesEvent: "WebcastLinkMicArmies"}
+           LinkMicBattleEvent: "WebcastLinkMicBattle", LinkMicArmiesEvent: "WebcastLinkMicArmies",
+           LikeEvent: "WebcastLikeMessage"}
 
 
 def result(events, first=False, url=""):

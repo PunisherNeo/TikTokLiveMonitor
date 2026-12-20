@@ -15,7 +15,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from typing import Any
 
-from models.events import BattleUpdate, ChatMessage, GiftReceived, Participant
+from models.events import BattleUpdate, ChatMessage, GiftReceived, LikeBatch, Participant
 
 # Ações do evento de batalha (LinkMicBattleBattleAction da TikTokLive)
 BATTLE_STARTED = {4, 7}       # OPEN, ACCEPT
@@ -55,6 +55,7 @@ class EventProcessor:
                  on_gift: Callable[[GiftReceived], None],
                  seen_ids: LimitedMemory | None = None,
                  on_battle: Callable[[BattleUpdate], None] | None = None,
+                 on_like: Callable[[LikeBatch], None] | None = None,
                  now: Callable[[], datetime] = local_now,
                  monotonic: Callable[[], float] = time.monotonic):
         self.session_id = session_id
@@ -68,6 +69,7 @@ class EventProcessor:
         self._streaks: dict[tuple, _Streak] = {}
         self._finished: LimitedMemory = LimitedMemory(5_000)   # sequência -> quantidade já contada
         self._on_battle = on_battle or (lambda update: None)
+        self._on_like = on_like
         self._battle: BattleUpdate | None = None
         self._my_ids: set[int] = set()
         self._ended_battles: LimitedMemory = LimitedMemory(200)
@@ -146,6 +148,14 @@ class EventProcessor:
         if self.room_id and person.room_id == self.room_id:
             return True
         return bool(person.username) and person.username.casefold() == self.live_username.casefold()
+
+    # ------------------------------------------------------------- curtidas
+    def handle_like(self, event: Any) -> None:
+        if self._on_like is None or self._is_duplicate("like", _event_id(event)):
+            return
+        nickname, username, _ = _person(event)
+        self._on_like(LikeBatch(self._now(), nickname, username, _positive(getattr(event, "count", 0)) or 1,
+                                _positive(getattr(event, "total", 0))))
 
     # ---------------------------------------------------------------- chat
     def handle_comment(self, event: Any) -> None:

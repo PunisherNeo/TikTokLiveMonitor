@@ -1,5 +1,9 @@
 # Novidades
 
+## 1.6.3
+- Contador de curtidas da live no topo.
+- Página "Curtidas" (ícone de coração): ranking de quem mais curtiu, com busca e "Copiar lista". O ranking zera a cada vez que você conecta.
+
 ## 1.6.2
 - Ícone de cada presente nos históricos de presentes (seu e do adversário). A imagem vem do próprio TikTok e fica guardada no computador depois da primeira vez.
 

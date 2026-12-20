@@ -25,6 +25,7 @@ class Monitor(QObject):
     chat_received = Signal(object)
     gift_received = Signal(object)
     battle_changed = Signal(object)        # BattleUpdate
+    like_received = Signal(object)         # LikeBatch
     battle_saved = Signal(object)          # BattleRecord
     stats_changed = Signal()
     log = Signal(str, str)
@@ -32,6 +33,7 @@ class Monitor(QObject):
     _chat = Signal(object)
     _gift = Signal(object)
     _battle = Signal(object)
+    _like = Signal(object)
 
     def __init__(self, history_root: Path, parent=None, opponent: bool = False):
         super().__init__(parent)
@@ -53,6 +55,7 @@ class Monitor(QObject):
         self._chat.connect(self._handle_chat)
         self._gift.connect(self._handle_gift)
         self._battle.connect(self._handle_battle)
+        self._like.connect(self._handle_like)
 
     def set_saving(self, chat: bool, gifts: bool, battles: bool) -> None:
         self.save_chat, self.save_gifts, self.save_battles = chat, gifts, battles
@@ -74,7 +77,8 @@ class Monitor(QObject):
         if self.opponent:
             self.storage.subfolder = "adversarios/" + re.sub(r"[^\w.-]", "_", username)
         processor = EventProcessor(session_id, username, self._sink_chat, self._sink_gift, self._seen_ids,
-                                   on_battle=None if self.opponent else self._battle.emit)
+                                   on_battle=None if self.opponent else self._battle.emit,
+                                   on_like=None if self.opponent else self._like.emit)
         worker = LiveWorker(username, processor, self.auto_reconnect, self.sign_api_key, room_id)
         worker.state_changed.connect(self._handle_state)
         worker.retry_scheduled.connect(self.retry_scheduled)
@@ -125,6 +129,11 @@ class Monitor(QObject):
     def _handle_gift(self, gift: GiftReceived) -> None:
         self.stats.add_gift(gift)
         self.gift_received.emit(gift)
+        self.stats_changed.emit()
+
+    def _handle_like(self, batch) -> None:
+        self.stats.add_like(batch)
+        self.like_received.emit(batch)
         self.stats_changed.emit()
 
     def _handle_battle(self, update: BattleUpdate) -> None:

@@ -24,6 +24,10 @@ Cada dia tem sua pasta em `historico_live`:
 [24/10/2026 20:15:28] Pedro (@pedro123): enviou Perfume × 2 — 40 moedas
 ```
 
+## Curtidas
+
+O cartão **Curtidas na live** mostra o total da live, como o TikTok informa (inclui curtidas de antes de você conectar). O ícone de coração abre o ranking de quem mais curtiu, que zera sempre que você clica em **Conectar**; se a conexão cair e voltar sozinha, o ranking continua. Em lives movimentadas o TikTok não informa todas as curtidas de cada pessoa, então o ranking mostra bem quem curte mais, mas a soma fica abaixo do total.
+
 ## Imagens dos presentes
 
 Cada linha do histórico de presentes mostra o ícone do presente. O endereço da imagem vem no próprio aviso de presente do TikTok; a imagem é baixada na primeira vez e guardada em `cache\presentes`, na pasta de dados. Se uma imagem não carregar, a linha aparece normalmente, só sem o ícone. As imagens são do TikTok e não fazem parte deste repositório.

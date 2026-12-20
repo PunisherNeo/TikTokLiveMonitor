@@ -207,7 +207,7 @@ class LiveWorker(QThread):
         from TikTokLive import TikTokLiveClient
         from TikTokLive.client.web.web_settings import WebDefaults
         from TikTokLive.events import (CommentEvent, ConnectEvent, GiftEvent, LinkMicArmiesEvent,
-                                       LinkMicBattleEvent, LiveEndEvent, LivePauseEvent, LiveUnpauseEvent)
+                                       LinkMicBattleEvent, LikeEvent, LiveEndEvent, LivePauseEvent, LiveUnpauseEvent)
 
         test_server = os.environ.get("TTLM_TEST_SERVER")     # usado só pelos testes
         if test_server:
@@ -236,6 +236,7 @@ class LiveWorker(QThread):
         client.add_listener(CommentEvent, safe(self._processor.handle_comment))
         client.add_listener(GiftEvent, safe(self._processor.handle_gift))
         client.add_listener(LinkMicBattleEvent, safe(self._processor.handle_battle))
+        client.add_listener(LikeEvent, safe(self._processor.handle_like))
         client.add_listener(LinkMicArmiesEvent, safe(self._processor.handle_armies))
         client.add_listener(LiveEndEvent, safe(lambda _event: self._on_live_end()))
         client.add_listener(LivePauseEvent, safe(lambda _e: self.log.emit("info", "A live foi pausada pelo criador.")))
