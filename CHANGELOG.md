@@ -1,5 +1,8 @@
 # Novidades
 
+## 1.8.1
+- "Verificar atualizações agora" também busca os sons padrão novos e avisa quando chegam.
+
 ## 1.8.0
 - Áudios enviados ficam guardados na biblioteca, em "Meus áudios", e aparecem em "Da biblioteca" para qualquer presente. Os que você já tinha enviado mudam para lá sozinhos.
 - Sons padrão: o programa baixa os áudios da pasta "biblioteca" do repositório para a subpasta "Padrão" (ao abrir, a cada 3 horas e pelo botão "Buscar sons padrão"), sem precisar de versão nova.

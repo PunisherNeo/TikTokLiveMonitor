@@ -881,12 +881,15 @@ class MainWindow(QMainWindow):
             panel.view.update_image(key, image)
 
     # ---------------------------------------------------------- atualização
-    def sync_library(self, manual: bool = False) -> None:
-        """Baixa os sons padrão novos do repositório."""
+    def sync_library(self, manual: bool = False, quiet_if_none: bool = False) -> None:
+        """Baixa os sons padrão novos do repositório.
+
+        manual: botão "Buscar sons padrão" (sempre responde). quiet_if_none: "Verificar
+        atualizações agora" (só avisa se chegaram sons novos)."""
         if self._library_worker is not None:
             return
         worker = LibrarySyncWorker(self.interactions.library_folder, self)
-        worker.done.connect(lambda names: self._library_synced(names, manual))
+        worker.done.connect(lambda names: self._library_synced(names, manual or (quiet_if_none and bool(names))))
         worker.failed.connect(lambda message: self._library_failed(message, manual))
         worker.finished.connect(self._library_worker_done)
         self._library_worker = worker
@@ -915,8 +918,8 @@ class MainWindow(QMainWindow):
             logger.info("Sons padrão: %s", message)
 
     def check_updates(self, manual: bool = False) -> None:
-        if not manual:
-            self.sync_library()                     # junto com a procura automática de atualizações
+        # Sons padrão vêm junto: no "Verificar atualizações agora", avisa se chegaram sons novos.
+        self.sync_library(quiet_if_none=manual)
         if self._update_worker is not None:
             return
         self._manual_check = manual

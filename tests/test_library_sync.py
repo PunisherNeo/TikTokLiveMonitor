@@ -125,3 +125,25 @@ def test_library_menu_and_button(app, tmp_path, repo, wait, monkeypatch):
     page.sync_button.click()
     assert wait(lambda: len(shown) == 2) and shown[1] == "A biblioteca padrão já está em dia."
     window.close()
+
+
+def test_update_check_also_fetches_sounds(app, tmp_path, repo, wait, monkeypatch):
+    from services.blacklist import Blacklist
+    from services.config_store import ConfigStore
+    from services.goals import GoalBoard
+    from services.monitor import Monitor
+    from services.secret_store import SecretStore
+    from ui.main_window import MainWindow
+    history = tmp_path / "historico_live"
+    window = MainWindow(Monitor(history), ConfigStore(tmp_path / "config.json"), SecretStore(tmp_path / "k"), history,
+                        Blacklist(tmp_path / "blacklist.json"), GoalBoard(tmp_path / "metas.json"))
+    shown = []
+    monkeypatch.setattr(window, "_info", lambda title, text: shown.append((title, text)))
+    window.check_updates(manual=True)
+    assert wait(lambda: window._library_worker is None and window._update_worker is None)
+    assert ("Sons padrão", "2 sons novos baixados para a pasta Padrão da biblioteca.") in shown
+    shown.clear()
+    window.check_updates(manual=True)                   # nada novo: só a resposta sobre o programa
+    assert wait(lambda: window._library_worker is None and window._update_worker is None and shown)
+    assert all(title != "Sons padrão" for title, _ in shown)
+    window.close()
