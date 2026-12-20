@@ -110,6 +110,7 @@ class FakeTikTok:
         self.hang = False
         self.sign_calls = 0
         self.gift_list_calls = 0
+        self.gift_list_rooms: list = []
         self.gift_list = [{"id": 5655, "name": "Rose", "diamond_count": 1,
                            "image": {"url_list": ["https://127.0.0.1:9/rose.webp"]}},
                           {"id": 5658, "name": "Perfume", "diamond_count": 20}]
@@ -153,7 +154,10 @@ class FakeTikTok:
                     return self.reply(200, json.dumps({"message": "user_not_found"}))
                 if parts.path == "/webcast/gift/list/":
                     fake.gift_list_calls += 1
-                    return self.reply(200, json.dumps({"data": {"gifts": fake.gift_list}}))
+                    fake.gift_list_rooms.append(query.get("room_id", [None])[0])
+                    if fake.gift_list is None:
+                        return self.reply(200, json.dumps({"status_code": 4003, "data": {}}))
+                    return self.reply(200, json.dumps({"data": {"gifts_info": {"gifts": fake.gift_list}}}))
                 if parts.path == "/webcast/room/check_alive/":
                     return self.reply(200, json.dumps({"data": [{"alive": True}]}))
                 if "/webcast/fetch" in parts.path:

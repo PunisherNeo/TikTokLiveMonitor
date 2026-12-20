@@ -70,6 +70,7 @@ class LiveWorker(QThread):
         self._ended_by_host = False
         self._was_connected = False
         self.fetch_catalog = False            # buscar a lista de presentes da sala ao conectar
+        self._client = None
         self._catalog_done = False
 
     # ------------------------------------------------- thread da interface
@@ -160,6 +161,7 @@ class LiveWorker(QThread):
         client = None
         try:
             client = self._create_client()
+            self._client = client
             loop_task = await self._start_client(client)
             if self.fetch_catalog and not self._catalog_done:
                 self._catalog_done = True
@@ -173,6 +175,7 @@ class LiveWorker(QThread):
             logger.warning("Conexão com @%s falhou", self.username, exc_info=ex)
             return describe(ex, self.username)
         finally:
+            self._client = None
             if client is not None:
                 await self._dispose(client)
 
@@ -255,17 +258,45 @@ class LiveWorker(QThread):
         self.state_changed.emit(CONNECTED, room_id)
         self.log.emit("success", f"Conectado a @{self.username} (sala {room_id}).")
 
-    async def _fetch_catalog(self, client) -> None:
-        from services.interactions import parse_gift_list
+    def request_catalog(self) -> bool:
+        """Pede a lista de presentes de novo (botão na aba Interações). False se não estiver conectado."""
+        loop, client = self._loop, self._client
+        if loop is None or client is None or not self._was_connected:
+            return False
         try:
-            data = await asyncio.wait_for(client.web.fetch_gift_list(), 20)
+            asyncio.run_coroutine_threadsafe(self._fetch_catalog(client, manual=True), loop)
+        except RuntimeError:
+            return False
+        return True
+
+    async def _fetch_catalog(self, client, manual: bool = False) -> None:
+        from TikTokLive.client.web.web_settings import WebDefaults
+
+        from services.interactions import parse_gift_list
+        room_id = self._processor.room_id
+        try:
+            # A rota pronta da biblioteca não informa a sala; o TikTok precisa dela.
+            response = await asyncio.wait_for(client.web.get(
+                url=WebDefaults.tiktok_webcast_url + "/gift/list/",
+                extra_params={"room_id": room_id} if room_id else None), 20)
+            try:
+                data = response.json()
+            except ValueError:
+                data = None
             gifts = parse_gift_list(data)
             if gifts:
                 self.gift_catalog.emit(gifts)
-            else:
-                logger.info("Catálogo de presentes veio vazio")
+                return
+            keys = list(data)[:8] if isinstance(data, dict) else type(data).__name__
+            logger.warning("Catálogo de presentes sem itens: HTTP %s, campos %s, início %r",
+                           response.status_code, keys, response.text[:300])
+            reason = f"o TikTok respondeu sem presentes (código {response.status_code})"
         except Exception as ex:                # sem catálogo, a lista cresce com os presentes recebidos
-            logger.info("Catálogo de presentes indisponível: %r", ex)
+            logger.warning("Catálogo de presentes indisponível: %r", ex)
+            reason = f"não foi possível pedir a lista ao TikTok ({type(ex).__name__})"
+        self.log.emit("warning" if manual else "info",
+                      f"Lista de presentes: {reason}. A aba Interações vai se completando com os presentes "
+                      "que chegarem.")
 
     def _on_live_end(self) -> None:
         self._ended_by_host = True

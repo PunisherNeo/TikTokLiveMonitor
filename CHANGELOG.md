@@ -1,5 +1,9 @@
 # Novidades
 
+## 1.8.2
+- Lista de presentes das Interações: o pedido ao TikTok agora informa a sala da live, e o Log do Sistema explica quando a lista não vem.
+- Botão ao lado da busca de presentes para pedir a lista de novo durante a live.
+
 ## 1.8.1
 - "Verificar atualizações agora" também busca os sons padrão novos e avisa quando chegam.
 

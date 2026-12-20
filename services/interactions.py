@@ -222,14 +222,29 @@ class InteractionStore:
         self.settings.rules.pop(str(gift_id), None)
 
 
+def _find_gift_list(data: Any, depth: int = 0) -> list | None:
+    """Procura, em qualquer nível da resposta, a maior lista de itens com id e nome."""
+    if depth > 6:
+        return None
+    best = None
+    if isinstance(data, list):
+        if data and sum(isinstance(i, dict) and "id" in i and "name" in i for i in data) >= max(1, len(data) // 2):
+            best = data
+        children = data
+    elif isinstance(data, dict):
+        children = data.values()
+    else:
+        return None
+    for child in children:
+        found = _find_gift_list(child, depth + 1)
+        if found and (best is None or len(found) > len(best)):
+            best = found
+    return best
+
+
 def parse_gift_list(data: Any) -> list[dict]:
     """Converte a resposta do catálogo do TikTok (o formato pode variar) em itens simples."""
-    gifts = None
-    if isinstance(data, dict):
-        gifts = data.get("gifts") or data.get("gift_list")
-        inner = data.get("data")
-        if gifts is None and isinstance(inner, dict):
-            gifts = inner.get("gifts") or inner.get("gift_list")
+    gifts = _find_gift_list(data)
     result = []
     for item in gifts if isinstance(gifts, list) else []:
         if not isinstance(item, dict):

@@ -415,6 +415,7 @@ class MainWindow(QMainWindow):
         self.monitor.gift_catalog.connect(self._gift_catalog)
         self.sound_player.failed.connect(self._sound_failed)
         self.interactions_page.sync_requested.connect(lambda: self.sync_library(manual=True))
+        self.interactions_page.catalog_requested.connect(self._request_catalog)
         self.monitor.like_received.connect(self._my_like)
         self.goals_page.changed.connect(self._update_goals_button)
         self.battle_button.toggled.connect(self._set_battle_mode)
@@ -512,11 +513,19 @@ class MainWindow(QMainWindow):
             return
         self.sound_player.play(path, settings.volume / 100 * rule.volume / 100)
 
+    def _request_catalog(self) -> None:
+        if self.monitor.request_catalog():
+            self.monitor.log.emit("info", "Pedindo a lista de presentes ao TikTok…")
+        else:
+            self._info("Lista de presentes", "Conecte numa live primeiro: a lista de presentes é pedida ao TikTok "
+                                             "pela conexão com a live.")
+
     def _gift_catalog(self, gifts: list) -> None:
         new = self.interactions.merge_catalog(gifts)
-        if new:
-            self.interactions_page.catalog_changed()
-            self.monitor.log.emit("info", f"Lista de presentes da live: {new} presentes novos nas interações.")
+        self.interactions_page.catalog_changed()
+        self.monitor.log.emit("success" if new else "info",
+                              f"Lista de presentes do TikTok: {len(gifts)} presentes"
+                              + (f", {new} novos nas interações." if new else ", nenhum novo."))
 
     def _sound_failed(self, message: str) -> None:
         if message not in self._sound_problems:          # avisa uma vez de cada problema

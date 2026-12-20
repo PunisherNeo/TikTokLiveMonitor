@@ -30,6 +30,7 @@ def _slider(value: int) -> QSlider:
 class InteractionsPage(QFrame):
     back_requested = Signal()
     sync_requested = Signal()
+    catalog_requested = Signal()
 
     def __init__(self, store: InteractionStore, player: SoundPlayer, images: GiftImages, palette: Palette,
                  on_log: Callable[[str, str], None], parent=None):
@@ -97,12 +98,16 @@ class InteractionsPage(QFrame):
         self._search_icon = QAction(qta.icon("mdi6.magnify"), "", self.search)
         self.search.addAction(self._search_icon, QLineEdit.LeadingPosition)
         self.only_sound = QCheckBox("Só com som")
+        self.fetch_catalog = QToolButton()
+        self.fetch_catalog.setToolTip("Pedir a lista de presentes ao TikTok de novo (precisa estar conectado)")
+        self.fetch_catalog.setAccessibleName("Pedir a lista de presentes ao TikTok")
         self.list = QListWidget()
         self.list.setAccessibleName("Presentes")
         self.list.setIconSize(QSize(28, 28))
         self.list.setUniformItemSizes(True)
-        empty = QLabel("Nenhum presente conhecido ainda.\n\nAo conectar numa live, o programa busca a lista de "
-                       "presentes do TikTok, e cada presente que chega também entra aqui.")
+        empty = QLabel("Nenhum presente conhecido ainda.\n\nAo conectar numa live, o programa pede a lista de "
+                       "presentes ao TikTok, e cada presente que chega também entra aqui. Se a lista não vier, "
+                       "o Log do Sistema diz o motivo; o botão ao lado da busca pede de novo.")
         empty.setObjectName("muted")
         empty.setAlignment(Qt.AlignCenter)
         empty.setWordWrap(True)
@@ -113,6 +118,7 @@ class InteractionsPage(QFrame):
         filters = QHBoxLayout()
         filters.addWidget(self.search, 1)
         filters.addWidget(self.only_sound)
+        filters.addWidget(self.fetch_catalog)
         left = QVBoxLayout()
         left.setContentsMargins(0, 0, 0, 0)
         left.setSpacing(8)
@@ -207,6 +213,7 @@ class InteractionsPage(QFrame):
         self.stop.clicked.connect(self.player.stop_all)
         self.library_button.clicked.connect(self._open_library)
         self.sync_button.clicked.connect(self.sync_requested)
+        self.fetch_catalog.clicked.connect(self.catalog_requested)
         self.search.textChanged.connect(self.reload)
         self.only_sound.toggled.connect(self.reload)
         self.list.currentItemChanged.connect(lambda *_: self._show_selected())
@@ -449,5 +456,6 @@ class InteractionsPage(QFrame):
         self.stop.setIcon(qta.icon("mdi6.stop", color=palette.error))
         self.library_button.setIcon(qta.icon("mdi6.folder-music-outline", color=palette.accent))
         self.sync_button.setIcon(qta.icon("mdi6.cloud-download-outline", color=palette.accent))
+        self.fetch_catalog.setIcon(qta.icon("mdi6.refresh", color=palette.accent))
         self.from_library.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.reload()

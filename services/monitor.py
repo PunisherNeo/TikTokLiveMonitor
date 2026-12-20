@@ -103,6 +103,9 @@ class Monitor(QObject):
             self._set_state(STOPPING, "")
             self._worker.request_stop()
 
+    def request_catalog(self) -> bool:
+        return self._worker is not None and self._worker.request_catalog()
+
     def set_auto_reconnect(self, enabled: bool) -> None:
         self.auto_reconnect = enabled
         if self._worker is not None:

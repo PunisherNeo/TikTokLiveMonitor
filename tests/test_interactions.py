@@ -175,3 +175,28 @@ def test_player_retries_when_audio_comes_back(app, tmp_path, monkeypatch):
     monkeypatch.setattr(sound_player, "RETRY_SECONDS", 0)
     assert player.play(tmp_path / "a.wav", 1) and player.available
     player.shutdown()
+
+
+def test_catalog_asks_with_room_and_explains_failure(window, server, wait):
+    server.gift_list = None                                         # TikTok sem lista
+    window.user_input.setText("live_exemplo")
+    window.connect_button.click()
+    assert wait(lambda: (window.refresh(), "respondeu sem presentes" in window.log_view.toPlainText())[1])
+    assert server.gift_list_rooms == [str(fake.ROOM)]               # agora informa a sala
+    server.gift_list = [{"id": 1, "name": "Rose", "diamond_count": 1}]
+    window.interactions_button.click()
+    window.interactions_page.fetch_catalog.click()                  # pedir de novo durante a live
+    assert wait(lambda: 1 in window.interactions.catalog)
+    assert wait(lambda: window.interactions_page.list.count() == 1)
+
+
+def test_catalog_button_when_disconnected(window, monkeypatch):
+    shown = []
+    monkeypatch.setattr(window, "_info", lambda title, text: shown.append(text))
+    window.interactions_page.fetch_catalog.click()
+    assert shown and "Conecte numa live" in shown[0]
+
+
+def test_gift_list_found_anywhere():
+    deep = {"data": {"pages": [{"x": 1}], "gifts_info": {"gifts": [{"id": 9, "name": "A"}, {"id": 8, "name": "B"}]}}}
+    assert [g["gift_id"] for g in parse_gift_list(deep)] == [9, 8]
