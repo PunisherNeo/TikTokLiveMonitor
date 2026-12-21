@@ -355,13 +355,25 @@ def _source_time(event: Any) -> datetime | None:
 
 
 def _identity(event: Any) -> Identity | None:
-    """O TikTok manda, junto do comentário, se a pessoa segue o dono da live."""
+    """Se a pessoa segue o dono da live.
+
+    O TikTok informa isso em dois lugares, e nem sempre nos dois: o status de seguir
+    nos dados da pessoa (0 = não segue, 1 = segue, 2 = vocês se seguem; é o que outras
+    ferramentas usam) e a "identidade" mais nova do comentário. Vale o que vier."""
     info = getattr(event, "user_identity", None)
-    if info is None:
+    user = getattr(event, "user", None)
+    follow_info = getattr(user, "follow_info", None)
+    status = getattr(follow_info, "follow_status", None) if follow_info is not None else None
+    status = status if isinstance(status, int) else None
+    if info is None and status is None:
         return None
-    return Identity(follower=bool(getattr(info, "is_follower_of_anchor", False)),
-                    mutual=bool(getattr(info, "is_mutual_following_with_anchor", False)),
-                    moderator=bool(getattr(info, "is_moderator_of_anchor", False)),
+    try:
+        moderator_badge = bool(getattr(user, "is_moderator", False))
+    except Exception:
+        moderator_badge = False
+    return Identity(follower=bool(getattr(info, "is_follower_of_anchor", False)) or (status or 0) >= 1,
+                    mutual=bool(getattr(info, "is_mutual_following_with_anchor", False)) or (status or 0) >= 2,
+                    moderator=bool(getattr(info, "is_moderator_of_anchor", False)) or moderator_badge,
                     subscriber=bool(getattr(info, "is_subscriber_of_anchor", False)),
                     gift_giver=bool(getattr(info, "is_gift_giver_of_anchor", False)))
 

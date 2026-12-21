@@ -20,7 +20,7 @@ from services.interactions import FOLLOW_ID, SHARE_ID, InteractionStore
 from services.library_sync import LibrarySyncWorker
 from services.event_processor import LimitedMemory
 from services.likes import CommentBoard, FollowBook, GiftBoard, LikeBoard, RankBoard
-from services.summary import TOP, LiveSummary, Ranked, summary_text
+from services.summary import TOP, LiveSummary, Ranked, load_summaries, save_summary
 from services.sound_player import SoundPlayer
 from services.app_log import logger
 from services.updater import CheckWorker, DownloadWorker, current_executable, is_newer
@@ -37,6 +37,7 @@ from ui.interactions_page import InteractionsPage
 from ui.activity_page import ActivityPage, activity_line
 from ui.likes_page import CommentsPage, GiftsPage, LikesPage, RankingsPage
 from ui.summary_dialog import SummaryDialog
+from ui.summary_history import SummaryHistoryDialog
 from ui.record_dialog import RecordChoice, RecordDialog
 from ui.update_banner import UpdateBanner
 from services.gift_images import GiftImages, image_key
@@ -161,6 +162,7 @@ class MainWindow(QMainWindow):
         self._session_end: datetime | None = None
         self._was_connected = False
         self.summary_dialog: SummaryDialog | None = None
+        self.history_dialog: SummaryHistoryDialog | None = None
         self._likes_tick = 0
         self.gift_images = GiftImages(store.path.parent / "cache" / "presentes", self)
         self.interactions = InteractionStore(store.path.parent / "interacoes")
@@ -411,6 +413,7 @@ class MainWindow(QMainWindow):
         menu.addSeparator()
         self.summary_action = menu.addAction("Ver resumo desta live")
         self.summary_action.triggered.connect(lambda: self.show_summary())
+        menu.addAction("Resumos das lives anteriores…").triggered.connect(self.show_summary_history)
         menu.addAction("Chave da Euler Stream (opcional)…").triggered.connect(self._edit_key)
         menu.addAction("Verificar atualizações agora").triggered.connect(lambda: self.check_updates(manual=True))
         version = menu.addAction(f"Versão {VERSION}")
@@ -480,6 +483,7 @@ class MainWindow(QMainWindow):
         self.rankings_page.back_requested.connect(lambda: self.rankings_button.setChecked(False))
         self.activity_page.back_requested.connect(lambda: self.activity_button.setChecked(False))
         self.monitor.activity_received.connect(self._my_activity)
+        self.activity_page.history_requested.connect(self.show_summary_history)
         self.monitor.battle_saved.connect(self._session_battles.append)
         self.interactions_page.back_requested.connect(lambda: self.interactions_button.setChecked(False))
         self.monitor.gift_sent.connect(self._gift_sent)
@@ -1051,21 +1055,33 @@ class MainWindow(QMainWindow):
             return
         if self.summary_dialog is not None:
             self.summary_dialog.close()
-        self.summary_dialog = SummaryDialog(summary, self._p, self.monitor.log.emit, self)
+        self.summary_dialog = SummaryDialog(summary, self._p, self.monitor.log.emit, self,
+                                            on_history=self.show_summary_history)
         self.summary_dialog.setAttribute(Qt.WA_DeleteOnClose)
         self.summary_dialog.destroyed.connect(lambda: setattr(self, "summary_dialog", None))
         self.summary_dialog.show()
+
+    def show_summary_history(self) -> None:
+        try:
+            summaries = load_summaries(self.history_root)
+        except OSError as ex:
+            self.monitor.log.emit("error", f"Não foi possível ler os resumos ({ex.strerror or ex}).")
+            return
+        if self.history_dialog is not None:
+            self.history_dialog.close()
+        self.history_dialog = SummaryHistoryDialog(summaries, self._p, self.monitor.log.emit, self)
+        self.history_dialog.setAttribute(Qt.WA_DeleteOnClose)
+        self.history_dialog.destroyed.connect(lambda: setattr(self, "history_dialog", None))
+        self.history_dialog.show()
+        self.history_dialog.raise_()
 
     def _save_summary(self, summary: LiveSummary) -> None:
         """Guarda o texto do resumo junto do histórico do dia (se algo desta live está sendo gravado)."""
         r = self._recording
         if not (r.chat or r.gifts or r.battles or r.activity):
             return
-        path = self.history_root / summary.started.date().isoformat() / "resumos.txt"
         try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with open(path, "a", encoding="utf-8", newline="\n") as file:
-                file.write(summary_text(summary) + "\n\n" + "─" * 40 + "\n\n")
+            save_summary(self.history_root, summary)
         except OSError as ex:
             self.monitor.log.emit("warning", f"Não foi possível gravar o resumo da live ({ex.strerror or ex}).")
 

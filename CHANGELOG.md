@@ -1,5 +1,11 @@
 # Novidades
 
+## 1.10.1
+
+- **Correção do filtro "quem segue":** o programa só lia a informação nova de seguidor, que o TikTok muitas vezes não manda; aí ninguém tinha selo e os filtros "só de quem segue" / "só de quem não segue" ficavam vazios. Agora ele também lê o status de seguir nos dados da pessoa (o mesmo que outras ferramentas usam).
+- Se o TikTok não mandar essa informação em nenhum dos primeiros comentários, o log avisa que os selos e o filtro ficam sem efeito naquela live.
+- **Resumos anteriores:** nova janela com o resumo de cada live (data, duração, diamantes, comentários, curtidas, novos seguidores e batalhas), com busca por live ou data e total de diamantes. Clique duas vezes numa live para abrir o resumo completo, copiar o texto ou salvar a imagem. Abre pelo botão "Resumos anteriores" na aba Atividade, na janela do resumo ou em Configurações > "Resumos das lives anteriores…". Os resumos gravados pela 1.10.0 também aparecem.
+
 ## 1.10.0
 
 - **Quem segue você no chat:** o TikTok manda, junto de cada comentário e presente, se a pessoa segue você. Agora aparece um selo depois do nome: pessoa com ✓ (segue), duas pessoas (vocês se seguem), escudo (moderador) e estrela (assinante). Quem não segue fica sem selo. Passe o mouse na linha para ver a explicação.

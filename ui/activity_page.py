@@ -26,6 +26,7 @@ def activity_line(activity: Activity) -> Line:
 
 class ActivityPage(QFrame):
     back_requested = Signal()
+    history_requested = Signal()
 
     def __init__(self, palette: Palette, parent=None):
         super().__init__(parent)
@@ -37,10 +38,13 @@ class ActivityPage(QFrame):
         self.summary = QLabel()
         self.summary.setObjectName("muted")
         self.back = QPushButton("Voltar ao monitor")
+        self.history = QPushButton("Resumos anteriores")
+        self.history.setToolTip("Resumo de cada live anterior: números, tops e batalhas")
         top = QHBoxLayout()
         top.setSpacing(12)
         top.addWidget(title)
         top.addWidget(self.summary, 1)
+        top.addWidget(self.history)
         top.addWidget(self.back)
 
         self.follows = StatCard("mdi6.account-plus-outline", "Novos seguidores",
@@ -87,6 +91,7 @@ class ActivityPage(QFrame):
         layout.addLayout(chips)
         layout.addWidget(self.view, 1)
         self.back.clicked.connect(self.back_requested)
+        self.history.clicked.connect(self.history_requested)
         self.set_palette(palette)
 
     def add(self, activity: Activity) -> None:
@@ -120,6 +125,7 @@ class ActivityPage(QFrame):
     def set_palette(self, palette: Palette) -> None:
         self._p = palette
         self.back.setIcon(qta.icon("mdi6.arrow-left", color=palette.accent))
+        self.history.setIcon(qta.icon("mdi6.history", color=palette.accent))
         for card in (self.follows, self.shares, self.joins, self.viewers):
             card.set_palette(palette)
         for kind, _label, icon in KINDS:

@@ -542,9 +542,10 @@ class HistoryPanel(QFrame):
         active = self.follow_mode != "all"
         self.follow_button.setIcon(qta.icon("mdi6.account-filter" if active else "mdi6.account-filter-outline",
                                             color=p.accent if active else p.muted))
-        self.follow_button.setToolTip({"all": "Filtrar: todas as mensagens",
+        self.follow_button.setToolTip({"all": "Filtrar por quem segue você",
                                        "yes": "Mostrando só quem segue (clique para mudar)",
-                                       "no": "Mostrando só quem não segue (clique para mudar)"}[self.follow_mode])
+                                       "no": "Mostrando só quem não segue (clique para mudar)"}[self.follow_mode]
+                                      + "\nMensagens sem essa informação do TikTok ficam fora dos dois filtros.")
 
     def _update_found(self, count: int) -> None:
         active = self.view.filtering

@@ -16,6 +16,7 @@ from services.tiktok_client import CONNECTING, DISCONNECTED, LiveWorker
 from services.usernames import clean_username
 
 STOPPING = "stopping"
+IDENTITY_SAMPLE = 25          # comentários usados para conferir se o TikTok manda "segue você"
 
 
 class Monitor(QObject):
@@ -67,6 +68,7 @@ class Monitor(QObject):
         self._activity.connect(self._handle_activity)
         self._viewers.connect(self._handle_viewers)
         self._followers: set[str] = set()        # quem já foi contado como novo seguidor nesta sessão
+        self._identity_checked = self._identity_seen = 0
         # Outros criadores da batalha: presentes para eles não contam aqui (vão para o painel deles).
         self.other_hosts: set[str] = set()       # @ em minúsculas
         self.other_host_ids: set[int] = set()
@@ -91,6 +93,8 @@ class Monitor(QObject):
         self.username = username
         self.stats = SessionStats()
         self._followers.clear()
+        self._identity_checked = 0             # comentários olhados para saber se o TikTok informa quem segue
+        self._identity_seen = 0
         self.session_id = session_id = f"{datetime.now():%Y%m%d-%H%M%S}-{username}"
         if self.opponent:
             self.storage.subfolder = "adversarios/" + re.sub(r"[^\w.-]", "_", username)
@@ -153,6 +157,16 @@ class Monitor(QObject):
     # --- thread da interface ---
     def _handle_chat(self, message: ChatMessage) -> None:
         self.stats.add_message()
+        if not self.opponent and self._identity_checked < IDENTITY_SAMPLE:
+            self._identity_checked += 1
+            self._identity_seen += message.identity is not None
+            if self._identity_checked == IDENTITY_SAMPLE:
+                if self._identity_seen == 0:
+                    self.log.emit("warning", "O TikTok não está informando quem segue você nesta live: os selos e o "
+                                             "filtro \"quem segue\" do chat ficam sem efeito.")
+                else:
+                    logger.info("Informação de seguidor em %d de %d comentários", self._identity_seen,
+                                IDENTITY_SAMPLE)
         self.chat_received.emit(message)
         self.stats_changed.emit()
 

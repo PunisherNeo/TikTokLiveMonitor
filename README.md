@@ -140,8 +140,10 @@ Os três primeiros ganham coroa ou medalha, e a coluna "Segue você?" mostra que
 
 ## Quem segue você
 
-Junto de cada comentário e presente, o TikTok informa se a pessoa segue o dono da live. O programa mostra um selo depois do nome (segue, vocês se seguem, moderador, assinante). O botão ao lado da busca do chat filtra só quem segue ou só quem não segue. O TikTok não documenta essa informação oficialmente: se ela não vier, a pessoa fica sem selo e aparece como "—" nos rankings.
+Junto de cada comentário e presente, o TikTok informa se a pessoa segue o dono da live. Ele vem no status de seguir dos dados da pessoa ou na "identidade" do comentário. O programa mostra um selo depois do nome (segue, vocês se seguem, moderador, assinante). O botão ao lado da busca do chat filtra só quem segue ou só quem não segue. O TikTok não documenta essa informação oficialmente: se ela não vier, a pessoa fica sem selo e aparece como "—" nos rankings.
 
 ## Atividade e resumo da live
 
 A aba **Atividade** (ícone de pessoas) mostra novos seguidores, compartilhamentos, entradas e quantos espectadores estão assistindo agora. Em lives cheias o TikTok não avisa todas as entradas. Ao desconectar, abre o **Resumo da live**, com os números da sessão e o top 3 de cada ranking. Ele pode ser copiado como texto ou salvo como imagem.
+
+Os resumos ficam em `resumos.txt` e `resumos.jsonl`, na pasta de cada dia, quando algo da live está sendo gravado. Para ver os resumos anteriores, use o botão **Resumos anteriores** (na aba Atividade ou na janela do resumo) ou Configurações > "Resumos das lives anteriores…".

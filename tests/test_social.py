@@ -252,3 +252,77 @@ def test_nothing_recorded_means_no_summary_file(window, server, wait):
     disconnect(window, wait)
     wait(lambda: False, timeout=0.3)
     assert not list(window.history_root.glob("*/resumos.txt"))
+
+
+def test_follow_status_from_user_data(window, server, wait):
+    """O jeito que outras ferramentas usam: o status de seguir vem nos dados da pessoa."""
+    connect(window, wait)
+    server.send(fake.comment("ana", "Ana", "sigo", status=1), fake.comment("bia", "Bia", "não sigo", status=0),
+                fake.comment("caio", "Caio", "amigos", status=2), fake.comment("dani", "Dani", "sem info"))
+    assert wait(lambda: window.monitor.stats.messages == 4)
+    window.refresh()
+    panel, view = window.chat_panel, window.chat_panel.view
+    follows = {line.username: line.follows for line in lines(view) if line.kind == "chat"}
+    assert follows == {"ana": True, "bia": False, "caio": True, "dani": None}
+    panel.follow_actions["yes"].trigger()                 # como o clique no menu
+    assert [line.username for line in lines(view)] == ["ana", "caio"]
+    panel.follow_actions["no"].trigger()
+    assert [line.username for line in lines(view)] == ["bia"]
+    panel.follow_actions["all"].trigger()
+    assert len(lines(view)) >= 4
+
+
+def test_warns_when_tiktok_sends_no_follow_info(window, server, wait):
+    from services.monitor import IDENTITY_SAMPLE
+    connect(window, wait)
+    server.send(*[fake.comment(f"p{i}", f"P{i}", "oi") for i in range(IDENTITY_SAMPLE)])
+    assert wait(lambda: (window.refresh(), "não está informando quem segue" in window.log_view.toPlainText())[1])
+
+
+def test_previous_summaries(window, server, wait):
+    from services.summary import load_summaries
+    connect(window, wait)
+    server.send(fake.gift("ana", "Ana", gift_type=2, price=300, name="Pena"), fake.follow("bia", "Bia"),
+                fake.battle(4), fake.battle(5, scores=(900, 100)))
+    assert wait(lambda: window.monitor.stats.follows == 1 and len(window._session_battles) == 1)
+    disconnect(window, wait)
+    assert wait(lambda: list(window.history_root.glob("*/resumos.jsonl")))
+    # Um resumo antigo, da versão 1.10.0, que só gravava o texto
+    day = window.history_root / "2026-12-19"
+    day.mkdir(parents=True)
+    (day / "resumos.txt").write_text(
+        "Resumo da live de @live_exemplo\n19/12/2026, das 20:00 às 22:30 (2 h 30 min)\n\n"
+        "💎 1.500 diamantes · 12 envios de presentes (40 unidades)\n💬 80 comentários · ❤️ 9.000 curtidas\n"
+        "➕ 7 novos seguidores · 🔗 2 compartilhamentos · 🚪 150 entradas · 👀 pico de 40 espectadores\n"
+        "⚔️ Batalhas: 2 vitórias, 1 derrota, 0 empates\n🎁 Presente mais enviado: Rosa × 30\n\n"
+        "Top presenteadores:\n1. Caio (@caio) — 1.000 moedas\n2. @dani — 500 moedas\n\n" + "─" * 40 + "\n\n",
+        encoding="utf-8")
+    assert len(load_summaries(window.history_root)) == 2     # o de hoje (txt + jsonl) não aparece duas vezes
+
+    window.activity_button.click()
+    window.activity_page.history.click()
+    dialog = window.history_dialog
+    assert dialog is not None and dialog.table.rowCount() == 2
+    assert dialog.table.item(0, 1).text() == "@live_exemplo" and dialog.table.item(0, 3).text() == "300"
+    assert dialog.table.item(0, 7).text() == "1V · 0D · 0E"
+    assert dialog.table.item(1, 0).text() == "19/12/2026 20:00" and dialog.table.item(1, 6).text() == "7"
+    assert "2 lives" in dialog.totals.text() and "1.800 diamantes" in dialog.totals.text()
+    opened = dialog.open_row(1)
+    text = opened.text()
+    assert "1.500 diamantes" in text and "1. Caio (@caio) — 1.000 moedas" in text and "2. @dani — 500 moedas" in text
+    assert "Batalhas: 2 vitórias, 1 derrota, 0 empates" in text
+    dialog.search.setText("19/12")
+    assert dialog.table.rowCount() == 1
+    dialog.close()
+    window.summary_dialog = None
+    window.show_summary()
+    assert window.summary_dialog.history is not None              # a janela do resumo também leva à lista
+    window.summary_dialog.history.click()
+    assert window.history_dialog is not None and window.history_dialog.isVisible()
+    window.history_dialog.close()
+
+
+def test_previous_summaries_empty(window):
+    window.show_summary_history()
+    assert window.history_dialog.stack.currentIndex() == 0 and not window.history_dialog.open_button.isEnabled()
+    window.history_dialog.close()

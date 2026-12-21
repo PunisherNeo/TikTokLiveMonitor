@@ -18,7 +18,7 @@ BRONZE = "#C2763D"
 
 
 class SummaryDialog(QDialog):
-    def __init__(self, summary: LiveSummary, palette: Palette, on_log=None, parent=None):
+    def __init__(self, summary: LiveSummary, palette: Palette, on_log=None, parent=None, on_history=None):
         super().__init__(parent)
         self.summary = summary
         self._p = palette
@@ -33,6 +33,12 @@ class SummaryDialog(QDialog):
         self.close_button = QPushButton("Fechar")
         self.close_button.setObjectName("primary")
         buttons = QHBoxLayout()
+        self.history = None
+        if on_history is not None:
+            self.history = QPushButton("Resumos anteriores")
+            self.history.setIcon(qta.icon("mdi6.history", color=palette.accent))
+            self.history.clicked.connect(on_history)
+            buttons.addWidget(self.history)
         buttons.addStretch(1)
         buttons.addWidget(self.copy)
         buttons.addWidget(self.save)
