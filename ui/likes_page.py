@@ -242,6 +242,7 @@ class RankingsPage(QFrame):
             button = QPushButton(page.text.title)
             button.setObjectName("segment")
             button.setCheckable(True)
+            button.setFocusPolicy(Qt.TabFocus)          # clicar não deixa borda azul de foco
             button.setAccessibleName(f"Ranking de {page.text.plural}")
             self.tabs.addButton(button)
             self.tab_buttons[page] = button

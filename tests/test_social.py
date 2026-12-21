@@ -326,3 +326,14 @@ def test_previous_summaries_empty(window):
     window.show_summary_history()
     assert window.history_dialog.stack.currentIndex() == 0 and not window.history_dialog.open_button.isEnabled()
     window.history_dialog.close()
+
+
+def test_activity_chips_show_state_not_focus(window):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    window.activity_button.click()
+    chips = window.activity_page.chips
+    QTest.mouseClick(chips["share"], Qt.LeftButton)
+    assert not chips["share"].isChecked() and not chips["share"].hasFocus()   # desligado e sem borda de foco
+    assert all(chip.focusPolicy() == Qt.TabFocus for chip in chips.values())
+    assert all(button.focusPolicy() == Qt.TabFocus for button in window.rankings_page.tab_buttons.values())

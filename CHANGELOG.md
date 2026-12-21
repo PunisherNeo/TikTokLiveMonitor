@@ -1,5 +1,10 @@
 # Novidades
 
+## 1.10.2
+
+- Botões "Mostrar: Seguiu / Compartilhou / Entrou" da aba Atividade: a borda azul agora indica só o que está ligado. O que você desliga fica cinza (borda, texto e ícone), mesmo logo depois do clique; antes o botão clicado continuava azul por estar "em foco".
+- Mesma correção nos botões Presentes / Comentários / Curtidas da aba Rankings.
+
 ## 1.10.1
 
 - **Correção do filtro "quem segue":** o programa só lia a informação nova de seguidor, que o TikTok muitas vezes não manda; aí ninguém tinha selo e os filtros "só de quem segue" / "só de quem não segue" ficavam vazios. Agora ele também lê o status de seguir nos dados da pessoa (o mesmo que outras ferramentas usam).

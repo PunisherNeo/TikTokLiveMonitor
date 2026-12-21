@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import qtawesome as qta
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
 from models.events import Activity, SessionStats, format_int, format_moment, person_label
@@ -74,6 +74,8 @@ class ActivityPage(QFrame):
             chip.setObjectName("chip")
             chip.setCheckable(True)
             chip.setChecked(True)
+            chip.setFocusPolicy(Qt.TabFocus)          # clicar não deixa o botão "em foco" (borda azul)
+            chip.setToolTip(f"Clique para mostrar ou esconder quem {label.lower()}")
             chip.toggled.connect(self._apply_filter)
             self.chips[kind] = chip
             chips.addWidget(chip)
@@ -129,5 +131,6 @@ class ActivityPage(QFrame):
         for card in (self.follows, self.shares, self.joins, self.viewers):
             card.set_palette(palette)
         for kind, _label, icon in KINDS:
-            self.chips[kind].setIcon(qta.icon(icon, color=palette.accent))
+            # Ligado: ícone azul; desligado: cinza
+            self.chips[kind].setIcon(qta.icon(icon, color=palette.muted, color_on=palette.accent))
         self.view.set_palette(palette)
