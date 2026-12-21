@@ -1,5 +1,9 @@
 # Novidades
 
+## 1.10.3
+
+- **Apagar resumos** na lista de resumos anteriores: botão "Apagar", tecla Delete ou clique com o botão direito. Dá para apagar vários de uma vez (Ctrl+clique ou Shift+clique) e sempre pede confirmação. Só o resumo é apagado: o chat, os presentes e as batalhas gravados daquela live continuam guardados.
+
 ## 1.10.2
 
 - Botões "Mostrar: Seguiu / Compartilhou / Entrou" da aba Atividade: a borda azul agora indica só o que está ligado. O que você desliga fica cinza (borda, texto e ícone), mesmo logo depois do clique; antes o botão clicado continuava azul por estar "em foco".

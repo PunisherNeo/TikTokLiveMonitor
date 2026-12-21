@@ -237,3 +237,41 @@ def load_summaries(root: Path) -> list[LiveSummary]:
             if summary is not None and summary.key() not in found:
                 found[summary.key()] = summary
     return sorted(found.values(), key=lambda s: s.started, reverse=True)
+
+
+def _rewrite(path: Path, text: str) -> None:
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(text, encoding="utf-8", newline="\n")
+    temporary.replace(path)
+
+
+def delete_summaries(root: Path, summaries: list[LiveSummary]) -> int:
+    """Apaga esses resumos de resumos.jsonl e resumos.txt. Devolve quantos foram encontrados."""
+    keys = {summary.key() for summary in summaries}
+    removed: set[tuple[str, str]] = set()
+    for path in root.glob(f"????-??-??/{DATA_FILE}"):
+        kept, changed = [], False
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                key = LiveSummary.from_record(json.loads(line)).key()
+            except (ValueError, KeyError, TypeError, IndexError):
+                key = None
+            if key in keys:
+                removed.add(key)
+                changed = True
+            else:
+                kept.append(line)
+        if changed:
+            _rewrite(path, "".join(line + "\n" for line in kept))
+    for path in root.glob(f"????-??-??/{TEXT_FILE}"):
+        blocks = path.read_text(encoding="utf-8", errors="replace").split(SEPARATOR)
+        kept_blocks = []
+        for block in blocks:
+            summary = parse_summary_text(block)
+            if summary is not None and summary.key() in keys:
+                removed.add(summary.key())
+            elif block.strip():
+                kept_blocks.append(block.strip())
+        if len(kept_blocks) != len([b for b in blocks if b.strip()]):
+            _rewrite(path, "".join(block + "\n\n" + SEPARATOR + "\n\n" for block in kept_blocks))
+    return len(removed)

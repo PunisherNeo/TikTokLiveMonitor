@@ -337,3 +337,45 @@ def test_activity_chips_show_state_not_focus(window):
     assert not chips["share"].isChecked() and not chips["share"].hasFocus()   # desligado e sem borda de foco
     assert all(chip.focusPolicy() == Qt.TabFocus for chip in chips.values())
     assert all(button.focusPolicy() == Qt.TabFocus for button in window.rankings_page.tab_buttons.values())
+
+
+def test_delete_previous_summaries(window, monkeypatch, tmp_path):
+    from datetime import datetime, timedelta
+    from models.events import SessionStats
+    from services.summary import LiveSummary, load_summaries, save_summary
+    root = window.history_root
+    start = datetime(2026, 12, 20, 20, 0).astimezone()
+    for minutes, diamonds in ((0, 10), (90, 2000), (200, 5)):
+        save_summary(root, LiveSummary("live_exemplo", start + timedelta(minutes=minutes),
+                                       start + timedelta(minutes=minutes + 3), False, SessionStats(diamonds=diamonds)))
+    # um resumo antigo só em texto (1.10.0), no mesmo dia
+    old = LiveSummary("outra", start - timedelta(hours=3), start - timedelta(hours=2), False, SessionStats(diamonds=7))
+    from services.summary import SEPARATOR, summary_text
+    with open(root / "2026-12-20" / "resumos.txt", "a", encoding="utf-8") as file:
+        file.write(summary_text(old) + "\n\n" + SEPARATOR + "\n\n")
+    window.show_summary_history()
+    dialog = window.history_dialog
+    assert dialog.table.rowCount() == 4
+
+    answers = []
+    monkeypatch.setattr(dialog, "confirm_delete", lambda chosen: answers.append(len(chosen)) or answers[-1] == 99)
+    dialog.table.selectRow(0)
+    assert dialog.delete_selected() == 0 and dialog.table.rowCount() == 4      # cancelou: nada apagado
+    monkeypatch.setattr(dialog, "confirm_delete", lambda chosen: True)
+    dialog.table.selectRow(0)                                                   # o das 23:20 (5 diamantes)
+    assert dialog.table.item(0, 3).text() == "5"
+    assert dialog.delete_selected() == 1
+    assert dialog.table.rowCount() == 3 and "2.017 diamantes" in dialog.totals.text()
+    # vários de uma vez (Ctrl+clique): o das 20:00 e o antigo, só em texto
+    dialog.table.clearSelection()
+    model = dialog.table.selectionModel()
+    from PySide6.QtCore import QItemSelectionModel
+    for row in (1, 2):
+        model.select(dialog.table.model().index(row, 0), QItemSelectionModel.Select | QItemSelectionModel.Rows)
+    assert [s.stats.diamonds for s in dialog.selected()] == [10, 7]
+    assert dialog.delete_selected() == 2
+    assert [s.stats.diamonds for s in load_summaries(root)] == [2000]           # apagado dos arquivos também
+    text = (root / "2026-12-20" / "resumos.txt").read_text("utf-8")
+    assert text.count("Resumo da live") == 1 and "2.000 diamantes" in text
+    assert dialog.delete_button.isEnabled()
+    dialog.close()

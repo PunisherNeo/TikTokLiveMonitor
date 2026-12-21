@@ -1069,7 +1069,8 @@ class MainWindow(QMainWindow):
             return
         if self.history_dialog is not None:
             self.history_dialog.close()
-        self.history_dialog = SummaryHistoryDialog(summaries, self._p, self.monitor.log.emit, self)
+        self.history_dialog = SummaryHistoryDialog(summaries, self._p, self.monitor.log.emit, self,
+                                                   root=self.history_root)
         self.history_dialog.setAttribute(Qt.WA_DeleteOnClose)
         self.history_dialog.destroyed.connect(lambda: setattr(self, "history_dialog", None))
         self.history_dialog.show()

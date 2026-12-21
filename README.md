@@ -146,4 +146,4 @@ Junto de cada comentário e presente, o TikTok informa se a pessoa segue o dono 
 
 A aba **Atividade** (ícone de pessoas) mostra novos seguidores, compartilhamentos, entradas e quantos espectadores estão assistindo agora. Em lives cheias o TikTok não avisa todas as entradas. Ao desconectar, abre o **Resumo da live**, com os números da sessão e o top 3 de cada ranking. Ele pode ser copiado como texto ou salvo como imagem.
 
-Os resumos ficam em `resumos.txt` e `resumos.jsonl`, na pasta de cada dia, quando algo da live está sendo gravado. Para ver os resumos anteriores, use o botão **Resumos anteriores** (na aba Atividade ou na janela do resumo) ou Configurações > "Resumos das lives anteriores…".
+Os resumos ficam em `resumos.txt` e `resumos.jsonl`, na pasta de cada dia, quando algo da live está sendo gravado. Para ver os resumos anteriores, use o botão **Resumos anteriores** (na aba Atividade ou na janela do resumo) ou Configurações > "Resumos das lives anteriores…" Para apagar um resumo de teste, selecione-o na lista e clique em **Apagar** (ou tecle Delete).
