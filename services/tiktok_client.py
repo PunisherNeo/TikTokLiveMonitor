@@ -215,8 +215,9 @@ class LiveWorker(QThread):
     def _create_client(self):
         from TikTokLive import TikTokLiveClient
         from TikTokLive.client.web.web_settings import WebDefaults
-        from TikTokLive.events import (CommentEvent, ConnectEvent, GiftEvent, LinkMicArmiesEvent,
-                                       LinkMicBattleEvent, LikeEvent, LiveEndEvent, LivePauseEvent, LiveUnpauseEvent)
+        from TikTokLive.events import (CommentEvent, ConnectEvent, FollowEvent, GiftEvent, JoinEvent,
+                                       LinkMicArmiesEvent, LinkMicBattleEvent, LikeEvent, LiveEndEvent,
+                                       LivePauseEvent, LiveUnpauseEvent, RoomUserSeqEvent, ShareEvent)
 
         test_server = os.environ.get("TTLM_TEST_SERVER")     # usado só pelos testes
         if test_server:
@@ -247,6 +248,10 @@ class LiveWorker(QThread):
         client.add_listener(LinkMicBattleEvent, safe(self._processor.handle_battle))
         client.add_listener(LikeEvent, safe(self._processor.handle_like))
         client.add_listener(LinkMicArmiesEvent, safe(self._processor.handle_armies))
+        client.add_listener(FollowEvent, safe(self._processor.handle_follow))
+        client.add_listener(ShareEvent, safe(self._processor.handle_share))
+        client.add_listener(JoinEvent, safe(self._processor.handle_join))
+        client.add_listener(RoomUserSeqEvent, safe(self._processor.handle_viewers))
         client.add_listener(LiveEndEvent, safe(lambda _event: self._on_live_end()))
         client.add_listener(LivePauseEvent, safe(lambda _e: self.log.emit("info", "A live foi pausada pelo criador.")))
         client.add_listener(LiveUnpauseEvent, safe(lambda _e: self.log.emit("info", "A live foi retomada.")))

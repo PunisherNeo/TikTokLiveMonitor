@@ -76,6 +76,10 @@ QPushButton#toggle {{ padding: 7px 10px; font-weight: 600; }}
 QPushButton#toggle:checked {{ background: {p.card}; }}
 QPushButton#toggle[current="true"] {{ border-color: {p.accent}; background: {p.hover}; }}
 QPushButton#toggle:focus {{ border-style: dashed; }}
+QPushButton#segment {{ padding: 6px 14px; font-weight: 600; }}
+QPushButton#segment:checked {{ background: {p.accent}; border-color: {p.accent}; color: {p.on_accent}; }}
+QPushButton#chip {{ padding: 4px 12px; border-radius: 12px; }}
+QPushButton#chip:checked {{ background: {p.hover}; border-color: {p.accent}; color: {p.text}; }}
 QPushButton#primary {{ background: {p.accent}; border-color: {p.accent}; color: {p.on_accent}; font-weight: 600; }}
 QPushButton#primary:hover {{ background: {p.accent_hover}; border-color: {p.accent_hover}; }}
 QPushButton#primary:focus {{ border-color: {p.text}; }}

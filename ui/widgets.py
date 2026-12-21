@@ -9,10 +9,10 @@ from dataclasses import dataclass
 
 import qtawesome as qta
 from PySide6.QtCore import QEvent, QRect, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import (QAction, QColor, QFont, QGuiApplication, QImage, QPainter, QPixmap, QTextCharFormat,
+from PySide6.QtGui import (QAction, QActionGroup, QColor, QFont, QGuiApplication, QImage, QPainter, QPixmap, QTextCharFormat,
                            QTextCursor, QTextFormat)
 from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QPlainTextEdit, QPushButton,
-                               QSizePolicy, QSplitter, QSplitterHandle, QToolTip, QVBoxLayout)
+                               QSizePolicy, QSplitter, QSplitterHandle, QToolButton, QToolTip, QVBoxLayout)
 
 from models.events import single_line
 from ui.theme import Palette
@@ -45,12 +45,19 @@ def fold(text: str) -> str:
 
 
 IMAGE = "image"          # papel de um trecho que é a imagem do presente: o texto é (chave, endereço)
+BADGE = "badge"          # papel de um selo (segue você, moderador…): o texto é o nome do selo
+BADGES = {               # selo -> (ícone, cor da paleta)
+    "segue": ("mdi6.account-check", "ok"),
+    "mutuo": ("mdi6.account-multiple-check", "ok"),
+    "moderador": ("mdi6.shield-account", "accent"),
+    "assinante": ("mdi6.star-circle", "diamond"),
+}
 ICON_SPACE = "\u2003\u2002"   # espaço reservado na linha; o ícone é desenhado por cima
 ICON_PROPERTY = QTextFormat.UserProperty + 1
 
 
 def without_icons(text: str) -> str:
-    return text.replace(ICON_SPACE + " ", "").replace(ICON_SPACE, "")
+    return text.replace(ICON_SPACE + " ", "").replace(" " + ICON_SPACE, "").replace(ICON_SPACE, "")
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,12 +69,14 @@ class Line:
     username: str = ""
     message: str = ""
     live_username: str = ""
+    follows: bool | None = None          # a pessoa segue o dono da live? None = não se sabe
+    kind: str = ""                       # "chat", "gift", "follow", "share", "join"…
 
     def matches(self, terms: list[str]) -> bool:
         """Todas as palavras precisam aparecer no nome, no @ ou na mensagem."""
         if not (self.nickname or self.username or self.message):
             return False                     # divisórias de sessão não são mensagens
-        text = fold("".join(text for text, role in self.parts if role not in ("time", IMAGE)))
+        text = fold("".join(text for text, role in self.parts if role not in ("time", IMAGE, BADGE)))
         return all(term in text for term in terms)
 
 
@@ -124,6 +133,7 @@ class HistoryView(QPlainTextEdit):
         self._lines: deque[Line] = deque(maxlen=self.MEMORY_LINES)   # tudo que a busca alcança
         self._shown: deque[Line] = deque()                           # o que está na tela
         self._terms: list[str] = []
+        self._extra: Callable[[Line], bool] | None = None   # filtro além da busca (ex.: só quem segue)
         self._matches = 0
         self._placeholder = placeholder
         # Preenchido pela janela: acrescenta ao menu as ações sobre a pessoa da linha.
@@ -152,10 +162,21 @@ class HistoryView(QPlainTextEdit):
         bar = self.verticalScrollBar()
         return bar.value() >= bar.maximum() - 1
 
+    @property
+    def filtering(self) -> bool:
+        return bool(self._terms) or self._extra is not None
+
+    def _keep(self, line: Line) -> bool:
+        if self._terms and not line.matches(self._terms):
+            return False
+        if self._extra is not None and not (line.nickname or line.username):
+            return False                         # divisórias somem enquanto há filtro
+        return self._extra is None or self._extra(line)
+
     def append_lines(self, lines: list[Line]) -> None:
         self._lines.extend(lines)
-        if self._terms:
-            lines = [line for line in lines if line.matches(self._terms)]
+        if self.filtering:
+            lines = [line for line in lines if self._keep(line)]
             self._matches += len(lines)
             if lines:
                 self.matches_changed.emit(self._matches)
@@ -194,6 +215,9 @@ class HistoryView(QPlainTextEdit):
                 if role == IMAGE:
                     self._insert_image(cursor, *text)
                     continue
+                if role == BADGE:
+                    self._insert_badge(cursor, text)
+                    continue
                 pieces = split_matches(text, self._terms) if self._terms and role != "time" else [(text, False)]
                 for piece, hit in pieces:
                     key = (role, hit)
@@ -213,6 +237,16 @@ class HistoryView(QPlainTextEdit):
         placeholder.setProperty(ICON_PROPERTY, key)
         cursor.insertText(ICON_SPACE, placeholder)
         cursor.insertText(" ", QTextCharFormat())
+
+    def _insert_badge(self, cursor: QTextCursor, name: str) -> None:
+        key = f"selo:{name}"
+        if key not in self._icons and name in BADGES:
+            icon, color = BADGES[name]
+            size = self.fontMetrics().height()
+            self._icons[key] = qta.icon(icon, color=getattr(self._palette, color)).pixmap(QSize(size * 2, size * 2))
+        placeholder = QTextCharFormat()
+        placeholder.setProperty(ICON_PROPERTY, key)
+        cursor.insertText(" " + ICON_SPACE, placeholder)
 
     def update_image(self, key: str, image: QImage) -> None:
         """Uma imagem terminou de baixar: as linhas visíveis passam a mostrá-la."""
@@ -240,7 +274,7 @@ class HistoryView(QPlainTextEdit):
                 pixmap = self._icons.get(key) if key else None
                 if pixmap is not None:
                     cursor = QTextCursor(block)
-                    cursor.setPosition(fragment.position())
+                    cursor.setPosition(fragment.position() + (1 if key.startswith("selo:") else 0))
                     rect = self.cursorRect(cursor)
                     target = QRect(rect.left() + 1, rect.center().y() - size // 2, size, size)
                     painter.drawPixmap(target, pixmap)
@@ -291,10 +325,19 @@ class HistoryView(QPlainTextEdit):
         if terms == self._terms:
             return
         self._terms = terms
-        found = [line for line in self._lines if line.matches(terms)] if terms else list(self._lines)
-        self._matches = len(found) if terms else 0
+        self._apply_filter()
+
+    def set_extra_filter(self, keep: Callable[[Line], bool] | None) -> None:
+        """Filtro além da busca (ex.: só quem segue você); None volta a mostrar tudo."""
+        self._extra = keep
+        self._apply_filter()
+
+    def _apply_filter(self) -> None:
+        active = self.filtering
+        found = [line for line in self._lines if self._keep(line)] if active else list(self._lines)
+        self._matches = len(found) if active else 0
         self._shown = deque(found[-self.MAX_LINES:])
-        self.setPlaceholderText("Nenhuma mensagem encontrada." if terms else self._placeholder)
+        self.setPlaceholderText("Nenhuma mensagem encontrada." if active else self._placeholder)
         self.setUpdatesEnabled(False)
         self.clear()
         self._insert(list(self._shown))
@@ -304,6 +347,8 @@ class HistoryView(QPlainTextEdit):
 
     def set_palette(self, palette: Palette) -> None:
         self._palette = palette
+        for key in [k for k in self._icons if k.startswith("selo:")]:
+            del self._icons[key]                 # selos são redesenhados com as cores novas
         at_bottom, position = self.at_bottom(), self.verticalScrollBar().value()
         self.clear()
         self._insert(list(self._shown))
@@ -390,7 +435,7 @@ class HistoryView(QPlainTextEdit):
         self._lines.clear()
         self._shown.clear()
         self.clear()
-        if self._terms:
+        if self.filtering:
             self._matches = 0
             self.matches_changed.emit(0)
         self._set_unseen(0)
@@ -461,13 +506,48 @@ class HistoryPanel(QFrame):
         self.search.addAction(self._search_icon, QLineEdit.LeadingPosition)     # apaga a ação interna ao mover
         header.addWidget(self.found)
         header.addWidget(self.search, 2)
+        # Quem segue / não segue o dono da live (pelo selo que o TikTok manda com o comentário).
+        self.follow_mode = "all"
+        self.follow_button = QToolButton()
+        self.follow_button.setPopupMode(QToolButton.InstantPopup)
+        self.follow_button.setAccessibleName("Filtrar por quem segue")
+        menu = QMenu(self.follow_button)
+        group = QActionGroup(menu)
+        self.follow_actions = {}
+        for mode, text in (("all", "Todas as mensagens"), ("yes", "Só de quem segue"),
+                           ("no", "Só de quem não segue")):
+            action = menu.addAction(text)
+            action.setCheckable(True)
+            action.setChecked(mode == "all")
+            group.addAction(action)
+            action.triggered.connect(lambda _=False, m=mode: self.set_follow_mode(m))
+            self.follow_actions[mode] = action
+        self._follow_menu = menu
+        self.follow_button.setMenu(menu)
+        header.addWidget(self.follow_button)
         timer = QTimer(self, singleShot=True, interval=150)
         timer.timeout.connect(lambda: self.view.set_filter(self.search.text()))
         self.search.textChanged.connect(lambda: timer.start())
         self.view.matches_changed.connect(self._update_found)
 
+    def set_follow_mode(self, mode: str) -> None:
+        self.follow_mode = mode
+        self.follow_actions[mode].setChecked(True)
+        want = {"yes": True, "no": False}.get(mode)
+        self.view.set_extra_filter(None if want is None else (lambda line: line.follows is want))
+        self._recolor_follow()
+
+    def _recolor_follow(self) -> None:
+        p = self._palette
+        active = self.follow_mode != "all"
+        self.follow_button.setIcon(qta.icon("mdi6.account-filter" if active else "mdi6.account-filter-outline",
+                                            color=p.accent if active else p.muted))
+        self.follow_button.setToolTip({"all": "Filtrar: todas as mensagens",
+                                       "yes": "Mostrando só quem segue (clique para mudar)",
+                                       "no": "Mostrando só quem não segue (clique para mudar)"}[self.follow_mode])
+
     def _update_found(self, count: int) -> None:
-        active = bool(self.search.text().strip())
+        active = self.view.filtering
         self.found.setText(f"{count} {'encontrada' if count == 1 else 'encontradas'}" if active else "")
 
     def _update_jump(self, count: int) -> None:
@@ -475,10 +555,12 @@ class HistoryPanel(QFrame):
         self.jump.setText(f"{count} {'nova' if count == 1 else 'novas'}")
 
     def _recolor(self, palette: Palette) -> None:
+        self._palette = palette
         self._icon.setPixmap(qta.icon(self._icon_name, color=palette.accent).pixmap(QSize(20, 20)))
         self.jump.setIcon(qta.icon("mdi6.arrow-down", color=palette.on_accent))
         if self.search is not None:
             self._search_icon.setIcon(qta.icon("mdi6.magnify", color=palette.muted))
+            self._recolor_follow()
 
     def set_palette(self, palette: Palette) -> None:
         self._recolor(palette)

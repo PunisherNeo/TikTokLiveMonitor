@@ -24,6 +24,8 @@ class Config:
     battle_auto: bool = True
     check_updates: bool = True         # procurar versões novas no GitHub
     skipped_update: str = ""           # versão em que o usuário clicou "Depois"
+    show_summary: bool = True          # abrir o resumo da live ao desconectar
+    social_in_chat: bool = True        # mostrar novos seguidores e compartilhamentos no chat
     splitter_panels: list[int] = field(default_factory=list)
     splitter_log: list[int] = field(default_factory=list)
 

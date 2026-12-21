@@ -14,7 +14,8 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from TikTokLive.events import CommentEvent, ControlEvent, GiftEvent, LikeEvent, LinkMicArmiesEvent, LinkMicBattleEvent
+from TikTokLive.events import (CommentEvent, ControlEvent, GiftEvent, JoinEvent, LikeEvent, LinkMicArmiesEvent,
+                               LinkMicBattleEvent, RoomUserSeqEvent, SocialEvent)
 from TikTokLive.proto import ProtoMessageFetchResult, ProtoMessageFetchResultBaseProtoMessage, WebcastPushFrame
 from TikTokLive.proto.custom_proto import ControlAction
 
@@ -37,9 +38,35 @@ def common(method, msg_id=None):
             "createTime": str(int(time.time() * 1000))}
 
 
-def comment(username, nickname, text, msg_id=None):
-    return CommentEvent.from_dict({"common": common("WebcastChatMessage", msg_id),
-                                   "user": user(username, nickname), "content": text})
+def comment(username, nickname, text, msg_id=None, follows=None, mutual=False, moderator=False):
+    """follows: None = o TikTok não manda a identidade; True/False = segue ou não o dono da live."""
+    data = {"common": common("WebcastChatMessage", msg_id), "user": user(username, nickname), "content": text}
+    if follows is not None:
+        data["userIdentity"] = {"isFollowerOfAnchor": bool(follows), "isMutualFollowingWithAnchor": mutual,
+                                "isModeratorOfAnchor": moderator}
+    return CommentEvent.from_dict(data)
+
+
+def _social(kind, username, nickname, msg_id=None):
+    data = {"common": common("WebcastSocialMessage", msg_id), "user": user(username, nickname)}
+    data["common"]["displayText"] = {"key": f"pm_main_{kind}_message_viewer_2"}
+    return SocialEvent.from_dict(data)
+
+
+def follow(username, nickname, msg_id=None):
+    return _social("follow", username, nickname, msg_id)
+
+
+def share(username, nickname, msg_id=None):
+    return _social("share", username, nickname, msg_id)
+
+
+def join(username, nickname, msg_id=None):
+    return JoinEvent.from_dict({"common": common("WebcastMemberMessage", msg_id), "user": user(username, nickname)})
+
+
+def viewers(total):
+    return RoomUserSeqEvent.from_dict({"common": common("WebcastRoomUserSeqMessage"), "total": str(total)})
 
 
 def gift(username, nickname, gift_id=5655, name="Rose", count=1, end=1, price=1, gift_type=1,
@@ -88,7 +115,8 @@ def live_end():
 
 METHODS = {CommentEvent: "WebcastChatMessage", GiftEvent: "WebcastGiftMessage", ControlEvent: "WebcastControlMessage",
            LinkMicBattleEvent: "WebcastLinkMicBattle", LinkMicArmiesEvent: "WebcastLinkMicArmies",
-           LikeEvent: "WebcastLikeMessage"}
+           LikeEvent: "WebcastLikeMessage", SocialEvent: "WebcastSocialMessage", JoinEvent: "WebcastMemberMessage",
+           RoomUserSeqEvent: "WebcastRoomUserSeqMessage"}
 
 
 def result(events, first=False, url=""):

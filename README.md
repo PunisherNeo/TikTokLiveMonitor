@@ -37,7 +37,7 @@ O ícone de nota musical abre a lista de presentes. Escolha um presente e clique
 
 ## Curtidas
 
-O cartão **Curtidas na live** mostra o total da live, como o TikTok informa (inclui curtidas de antes de você conectar). O ícone de coração abre o ranking de quem mais curtiu, que zera sempre que você clica em **Conectar**; se a conexão cair e voltar sozinha, o ranking continua. Em lives movimentadas o TikTok não informa todas as curtidas de cada pessoa, então o ranking mostra bem quem curte mais, mas a soma fica abaixo do total.
+O cartão **Curtidas na live** mostra o total da live, como o TikTok informa (inclui curtidas de antes de você conectar). A divisão Curtidas da aba **Rankings** (ícone de pódio) mostra quem mais curtiu; o ranking zera sempre que você clica em **Conectar**; se a conexão cair e voltar sozinha, o ranking continua. Em lives movimentadas o TikTok não informa todas as curtidas de cada pessoa, então o ranking mostra bem quem curte mais, mas a soma fica abaixo do total.
 
 ## Imagens dos presentes
 
@@ -129,6 +129,19 @@ Os testes usam um servidor local que imita o TikTok; não precisam de internet.
 
 A TikTokLive é uma biblioteca não oficial, sob licença AGPL-3.0 modificada. Para distribuir o programa a outras pessoas, confira as condições dela, que em geral exigem disponibilizar o código-fonte.
 
-## Ranking de comentários
+## Rankings
 
-O botão de balões no topo abre a aba **Comentários**: quantos comentários cada pessoa fez na sua live desde que você conectou, do maior para o menor, com medalha para os três primeiros. Use **Copiar lista** para colar o resultado onde quiser. O ranking zera a cada clique em Conectar (reconexões automáticas não zeram) e não conta o chat do adversário.
+O botão de pódio no topo abre a aba **Rankings**, com três divisões:
+- **Presentes:** moedas que cada pessoa enviou para você;
+- **Comentários:** quantos comentários cada pessoa fez;
+- **Curtidas:** quantas curtidas cada pessoa deu.
+
+Os três primeiros ganham coroa ou medalha, e a coluna "Segue você?" mostra quem segue. **Copiar lista** copia o ranking em texto. Os rankings zeram a cada clique em Conectar (reconexões automáticas não zeram) e não contam a live do adversário.
+
+## Quem segue você
+
+Junto de cada comentário e presente, o TikTok informa se a pessoa segue o dono da live. O programa mostra um selo depois do nome (segue, vocês se seguem, moderador, assinante). O botão ao lado da busca do chat filtra só quem segue ou só quem não segue. O TikTok não documenta essa informação oficialmente: se ela não vier, a pessoa fica sem selo e aparece como "—" nos rankings.
+
+## Atividade e resumo da live
+
+A aba **Atividade** (ícone de pessoas) mostra novos seguidores, compartilhamentos, entradas e quantos espectadores estão assistindo agora. Em lives cheias o TikTok não avisa todas as entradas. Ao desconectar, abre o **Resumo da live**, com os números da sessão e o top 3 de cada ranking. Ele pode ser copiado como texto ou salvo como imagem.

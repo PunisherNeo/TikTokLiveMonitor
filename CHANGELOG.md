@@ -1,5 +1,15 @@
 # Novidades
 
+## 1.10.0
+
+- **Quem segue você no chat:** o TikTok manda, junto de cada comentário e presente, se a pessoa segue você. Agora aparece um selo depois do nome: pessoa com ✓ (segue), duas pessoas (vocês se seguem), escudo (moderador) e estrela (assinante). Quem não segue fica sem selo. Passe o mouse na linha para ver a explicação.
+- Novo filtro no chat (botão ao lado da busca): todas as mensagens, só de quem segue ou só de quem não segue.
+- **Rankings numa aba só** (ícone de pódio): Presentes, Comentários e Curtidas. Novo ranking de **presenteadores** (moedas que cada pessoa enviou para você, com coroa para o top 3) e coluna "Segue você?" nos três rankings.
+- **Aba Atividade** (ícone de pessoas): novos seguidores, compartilhamentos, entradas e espectadores agora (com o pico da live), com a lista de quem fez cada coisa e filtros.
+- Novos seguidores e compartilhamentos também aparecem no chat (dá para desligar nas Configurações) e podem tocar som: "Novo seguidor" e "Compartilhamento" estão no topo da aba de sons.
+- **Resumo da live** ao desconectar: duração, diamantes, comentários, curtidas, seguidores, compartilhamentos, entradas, pico de espectadores, batalhas, presente mais enviado e o top 3 de presenteadores, comentários e curtidas. Botões para copiar o texto e salvar como imagem. O texto também fica em `resumos.txt` na pasta do dia (se algo da live estiver sendo gravado). Abre a qualquer momento em Configurações > "Ver resumo desta live".
+- Nova opção ao conectar: gravar seguidores, compartilhamentos e entradas (arquivos `atividade.txt` e `atividade.jsonl`).
+
 ## 1.9.0
 
 - Nova aba **Comentários** (ícone de balões no topo): ranking de quantos comentários cada pessoa fez na sua live, com medalha para o top 3, busca, "Copiar lista" e "Zerar agora".

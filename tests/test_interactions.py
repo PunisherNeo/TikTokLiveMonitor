@@ -7,6 +7,7 @@ from datetime import datetime
 
 import fake_tiktok as fake
 import pytest
+from PySide6.QtCore import Qt
 from models.events import GiftReceived
 from services.blacklist import Blacklist
 from services.config_store import ConfigStore
@@ -53,7 +54,7 @@ def test_catalog_learn_and_merge(tmp_path):
     assert parse_gift_list(None) == [] and parse_gift_list({"gifts": "x"}) == []
     store.save_catalog()
     again = InteractionStore(tmp_path)
-    assert sorted(again.catalog) == [7, 5655] and again.catalog[5655].seen_at
+    assert sorted(again.catalog) == [-2, -1, 7, 5655] and again.catalog[5655].seen_at
 
 
 def test_audio_import_and_rules(tmp_path):
@@ -103,6 +104,7 @@ def window(app, tmp_path, server, monkeypatch):
     w = MainWindow(Monitor(history), ConfigStore(tmp_path / "config.json"), SecretStore(tmp_path / "k"), history,
                    Blacklist(tmp_path / "blacklist.json"), GoalBoard(tmp_path / "metas.json"))
     w.config.ask_history = False
+    w.config.show_summary = False
     w.played = []
     monkeypatch.setattr(w.sound_player, "play", lambda path, volume, now=False: w.played.append((path.name, volume)))
     w.resize(1400, 850)
@@ -118,11 +120,12 @@ def test_sounds_in_live(window, server, wait, tmp_path):
     assert wait(lambda: 5658 in window.interactions.catalog), window.log_view.toPlainText()  # catálogo da sala
     window.interactions_button.click()
     page = window.interactions_page
-    assert window.pages.currentWidget() is page and page.list.count() == 2
+    assert window.pages.currentWidget() is page and page.list.count() == 4     # 2 presentes + seguidor e compartilhamento
+    assert page.list.item(0).data(Qt.UserRole) < 0 and page.list.item(1).data(Qt.UserRole) < 0
     page.select(5655)
     assert page.gift_name.text() == "Rose" and not page.listen.isEnabled()
     assert page.use_audio(5655, beep(tmp_path / "rosa.wav"))
-    assert "♪" in page.list.item(0).text() and page.sound_label.text() == "Som: rosa.wav"
+    assert "♪" in page.list.item(2).text() and page.sound_label.text() == "Som: rosa.wav"
     page.rule_volume.setValue(50)
     page.volume.setValue(80)
 
@@ -150,10 +153,12 @@ def test_sounds_in_live(window, server, wait, tmp_path):
 def test_new_gift_appears_in_list(window, wait):
     window.interactions_button.click()
     page = window.interactions_page
-    assert page.list_stack.currentIndex() == 0                               # vazio no começo
+    # No começo: os dois eventos especiais e a dica de conectar numa live
+    assert page.list.count() == 3 and "Conecte numa live" in page.list.item(2).text()
+    assert "Novo seguidor" in page.list.item(0).text() and "Compartilhamento" in page.list.item(1).text()
     window.monitor.gift_sent.emit(GiftReceived(datetime.now().astimezone(), "s", "l", "Ana", "ana", 42, "Leão", 1,
                                                29999))
-    assert page.list.count() == 1 and "Leão" in page.list.item(0).text() and "29.999 moedas" in page.list.item(0).text()
+    assert page.list.count() == 3 and "Leão" in page.list.item(2).text() and "29.999 moedas" in page.list.item(2).text()
     page.search.setText("leao")
     assert page.list.count() == 1
     page.only_sound.setChecked(True)
@@ -187,7 +192,7 @@ def test_catalog_asks_with_room_and_explains_failure(window, server, wait):
     window.interactions_button.click()
     window.interactions_page.fetch_catalog.click()                  # pedir de novo durante a live
     assert wait(lambda: 1 in window.interactions.catalog)
-    assert wait(lambda: window.interactions_page.list.count() == 1)
+    assert wait(lambda: window.interactions_page.list.count() == 3)
 
 
 def test_catalog_button_when_disconnected(window, monkeypatch):

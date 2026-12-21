@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QCheckBox, QFileDialog, QFrame, QHBoxLayout, QLab
 
 from models.events import format_int
 from services.gift_images import GiftImages, image_key
-from services.interactions import InteractionStore, KnownGift
+from services.interactions import SPECIAL, InteractionStore, KnownGift
 from services.sound_player import SoundPlayer
 from ui.theme import Palette
 from ui.widgets import fold, one_line
@@ -256,20 +256,30 @@ class InteractionsPage(QFrame):
             self.list.addItem(item)
             if gift.gift_id == current:
                 self.list.setCurrentItem(item)
+        if not self.store.gift_count():
+            hint = QListWidgetItem("Conecte numa live para ver os presentes.")
+            hint.setToolTip("Ao conectar, o programa pede a lista de presentes ao TikTok.")
+            hint.setFlags(Qt.NoItemFlags)
+            hint.setForeground(QColor(self._p.muted))
+            self.list.addItem(hint)
         self.list.blockSignals(False)
-        total = len(self.store.catalog)
+        total = self.store.gift_count()
         with_sound = len(self.store.settings.rules)
         self.summary.setText(f"{total} {'presente' if total == 1 else 'presentes'} conhecidos · "
                              f"{with_sound} com som")
-        self.list_stack.setCurrentIndex(1 if total else 0)
+        self.list_stack.setCurrentIndex(1)
         self._show_selected()
 
     def _item_text(self, gift: KnownGift) -> str:
+        if gift.gift_id in SPECIAL:
+            return f"{gift.name}  ·  evento{'  ♪' if self.store.rule(gift.gift_id) else ''}"
         price = f"{format_int(gift.coins)} {'moeda' if gift.coins == 1 else 'moedas'}" if gift.coins else "preço ?"
         sound = "  ♪" if self.store.rule(gift.gift_id) else ""
         return f"{one_line(gift.name) or f'Presente #{gift.gift_id}'}  ·  {price}{sound}"
 
     def _icon(self, gift: KnownGift) -> QIcon:
+        if gift.gift_id in SPECIAL:
+            return qta.icon(SPECIAL[gift.gift_id][1], color=self._p.accent)
         key = image_key(gift.gift_id, gift.image_url)
         if key in self._icons:
             return self._icons[key]
@@ -315,7 +325,8 @@ class InteractionsPage(QFrame):
         self.gift_name.setText(one_line(gift.name) or f"Presente #{gift.gift_id}")
         price = f"{format_int(gift.coins)} moedas" if gift.coins else "preço não informado"
         seen = "já chegou numa live sua" if gift.seen_at else "do catálogo do TikTok"
-        self.gift_info.setText(f"ID {gift.gift_id} · {price} · {seen}")
+        self.gift_info.setText(SPECIAL[gift.gift_id][2] if gift.gift_id in SPECIAL
+                               else f"ID {gift.gift_id} · {price} · {seen}")
         rule = self.store.rule(gift.gift_id)
         exists = bool(rule) and self.store.path(rule).exists()
         if rule is None:

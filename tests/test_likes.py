@@ -37,6 +37,7 @@ def window(app, tmp_path, server):
     w = MainWindow(Monitor(history), ConfigStore(tmp_path / "config.json"), SecretStore(tmp_path / "k"), history,
                    Blacklist(tmp_path / "blacklist.json"), GoalBoard(tmp_path / "metas.json"))
     w.config.ask_history = False
+    w.config.show_summary = False
     w.resize(1400, 850)
     w.show()
     yield w
@@ -61,9 +62,11 @@ def test_likes_page_and_reset_on_new_connection(window, server, wait, app):
     assert wait(lambda: window.monitor.stats.likes == 5070)
     window.refresh()
     assert window.stat_likes.value.text() == "5.070"
-    window.likes_button.click()
+    window.rankings_button.click()
+    window.rankings_page.tab_buttons[window.likes_page].click()
     page = window.likes_page
-    assert window.pages.currentWidget() is page and window.likes_button.property("current")
+    assert window.pages.currentWidget() is window.rankings_page and window.rankings_button.property("current")
+    assert window.rankings_page.current() is page
     assert [[page.table.item(r, c).text() for c in range(4)] for r in range(2)] == [
         ["1", "Ana", "@ana", "45"], ["2", "Bia", "@bia", "40"]]
     assert "5.070 curtidas na live" in page.summary.text()

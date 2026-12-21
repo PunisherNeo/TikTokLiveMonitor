@@ -122,6 +122,7 @@ def window(app, tmp_path, server):
     w = MainWindow(Monitor(history), ConfigStore(tmp_path / "config.json"), SecretStore(tmp_path / "k"), history,
                    Blacklist(tmp_path / "blacklist.json"), GoalBoard(tmp_path / "metas.json"))
     w.config.ask_history = False        # a pergunta ao conectar tem testes próprios
+    w.config.show_summary = False       # o resumo ao desconectar tem testes próprios
     w.resize(1500, 900)
     w.show()
     app.processEvents()
@@ -340,7 +341,7 @@ def test_record_question_on_connect(window, app, server, wait, monkeypatch):
 
     def answer(dialog):
         asked.append(dialog.windowTitle())
-        for box in (dialog.chat, dialog.gifts, dialog.battles, dialog.goals):
+        for box in (dialog.chat, dialog.gifts, dialog.battles, dialog.activity, dialog.goals):
             box.setChecked(False)
         dialog.remember.setChecked(len(asked) == 2)
         return RecordDialog.Accepted

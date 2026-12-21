@@ -15,7 +15,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from typing import Any
 
-from models.events import BattleUpdate, ChatMessage, GiftReceived, LikeBatch, Participant
+from models.events import Activity, BattleUpdate, ChatMessage, GiftReceived, Identity, LikeBatch, Participant
 
 # Ações do evento de batalha (LinkMicBattleBattleAction da TikTokLive)
 BATTLE_STARTED = {4, 7}       # OPEN, ACCEPT
@@ -57,6 +57,8 @@ class EventProcessor:
                  on_battle: Callable[[BattleUpdate], None] | None = None,
                  on_like: Callable[[LikeBatch], None] | None = None,
                  on_gift_sent: Callable[[GiftReceived], None] | None = None,
+                 on_activity: Callable[[Activity], None] | None = None,
+                 on_viewers: Callable[[int], None] | None = None,
                  now: Callable[[], datetime] = local_now,
                  monotonic: Callable[[], float] = time.monotonic):
         self.session_id = session_id
@@ -71,6 +73,8 @@ class EventProcessor:
         self._finished: LimitedMemory = LimitedMemory(5_000)   # sequência -> quantidade já contada
         self._on_battle = on_battle or (lambda update: None)
         self._on_like = on_like
+        self._on_activity = on_activity
+        self._on_viewers = on_viewers
         # Avisado assim que um presente é enviado (no começo da sequência), para os sons de interação.
         self._on_gift_sent = on_gift_sent or (lambda gift: None)
         self._battle: BattleUpdate | None = None
@@ -160,6 +164,33 @@ class EventProcessor:
         self._on_like(LikeBatch(self._now(), nickname, username, _positive(getattr(event, "count", 0)) or 1,
                                 _positive(getattr(event, "total", 0))))
 
+    # ------------------------------------- seguidores, compartilhamentos, entradas
+    def handle_follow(self, event: Any) -> None:
+        self._activity(event, "follow")
+
+    def handle_share(self, event: Any) -> None:
+        self._activity(event, "share")
+
+    def handle_join(self, event: Any) -> None:
+        self._activity(event, "join")
+
+    def _activity(self, event: Any, kind: str) -> None:
+        event_id = _event_id(event)
+        if self._on_activity is None or self._is_duplicate(kind, event_id):
+            return
+        nickname, username, _ = _person(event)
+        if not (nickname or username):
+            return
+        self._on_activity(Activity(self._now(), self.session_id, self.live_username, kind, nickname, username,
+                                   event_id))
+
+    def handle_viewers(self, event: Any) -> None:
+        if self._on_viewers is None:
+            return
+        count = _positive(getattr(event, "total", 0)) or _positive(getattr(event, "total_user", 0))
+        if count:
+            self._on_viewers(count)
+
     # ---------------------------------------------------------------- chat
     def handle_comment(self, event: Any) -> None:
         event_id = _event_id(event)
@@ -175,6 +206,7 @@ class EventProcessor:
             timestamp=self._now(), session_id=self.session_id, live_username=self.live_username,
             nickname=nickname, username=username, message=text,
             room_id=self.room_id, event_id=event_id, tiktok_timestamp=_source_time(event),
+            identity=_identity(event),
         ))
 
     # ------------------------------------------------------------ presentes
@@ -197,6 +229,7 @@ class EventProcessor:
             gift_type=_positive(getattr(info, "type", 0)),
             to_username=_text(getattr(getattr(event, "to_user", None), "display_id", "")).lstrip("@"),
             to_user_id=_positive(getattr(getattr(event, "to_user", None), "id", 0)),
+            identity=_identity(event),
         )
         ended = bool(getattr(event, "repeat_end", 0))
         gift_type = _positive(getattr(info, "type", 0))
@@ -319,6 +352,18 @@ def _source_time(event: Any) -> datetime | None:
     if not 1_400_000_000 < seconds < 4_000_000_000:
         return None
     return datetime.fromtimestamp(seconds, timezone.utc).astimezone()
+
+
+def _identity(event: Any) -> Identity | None:
+    """O TikTok manda, junto do comentário, se a pessoa segue o dono da live."""
+    info = getattr(event, "user_identity", None)
+    if info is None:
+        return None
+    return Identity(follower=bool(getattr(info, "is_follower_of_anchor", False)),
+                    mutual=bool(getattr(info, "is_mutual_following_with_anchor", False)),
+                    moderator=bool(getattr(info, "is_moderator_of_anchor", False)),
+                    subscriber=bool(getattr(info, "is_subscriber_of_anchor", False)),
+                    gift_giver=bool(getattr(info, "is_gift_giver_of_anchor", False)))
 
 
 def _person(event: Any) -> tuple[str, str, Any]:

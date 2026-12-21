@@ -1,10 +1,10 @@
-"""Rankings da sessão atual (curtidas e comentários); zeram a cada nova conexão."""
+"""Rankings da sessão atual (presentes, comentários e curtidas); zeram a cada nova conexão."""
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
 
-from models.events import LikeBatch
+from models.events import GiftReceived, Identity, LikeBatch
 
 
 @dataclass
@@ -52,3 +52,46 @@ class LikeBoard(RankBoard):
 
 class CommentBoard(RankBoard):
     """Quantos comentários cada pessoa fez na sua live."""
+
+
+class GiftBoard(RankBoard):
+    """Quantas moedas cada pessoa enviou para você nesta live."""
+
+    def __init__(self):
+        super().__init__()
+        self.units: dict[str, int] = {}          # presente -> unidades (para o "mais enviado")
+
+    def add(self, gift: GiftReceived) -> None:
+        self.add_count(gift.username, gift.nickname, gift.diamond_total or 0, gift.timestamp)
+        label = gift.gift_label()
+        self.units[label] = self.units.get(label, 0) + gift.quantity
+
+    def most_sent(self) -> tuple[str, int] | None:
+        if not self.units:
+            return None
+        return max(self.units.items(), key=lambda item: (item[1], item[0]))
+
+    def reset(self) -> None:
+        super().reset()
+        self.units.clear()
+
+
+class FollowBook:
+    """O que se sabe, nesta sessão, sobre quem segue você (pelo selo dos comentários e por novos seguidores)."""
+
+    def __init__(self):
+        self._known: dict[str, bool] = {}
+
+    def learn(self, username: str, identity: Identity | None) -> None:
+        if username and identity is not None:
+            self._known[username.casefold()] = identity.follows
+
+    def followed(self, username: str) -> None:
+        if username:
+            self._known[username.casefold()] = True
+
+    def follows(self, username: str) -> bool | None:
+        return self._known.get(username.casefold()) if username else None
+
+    def reset(self) -> None:
+        self._known.clear()

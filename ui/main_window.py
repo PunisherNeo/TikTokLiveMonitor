@@ -11,14 +11,16 @@ from PySide6.QtGui import QAction, QDesktopServices, QGuiApplication, QIcon, QKe
 from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
                                QMainWindow, QMenu, QMessageBox, QPushButton, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
-from models.events import BattleUpdate, ChatMessage, GiftReceived, format_int, format_moment, person_label
+from models.events import (Activity, BattleRecord, BattleUpdate, ChatMessage, GiftReceived, Identity, format_int,
+                           format_moment, person_label)
 from services.blacklist import STATUS_LABELS, Blacklist
 from services.config_store import ConfigStore
 from services.goals import GoalBoard, Reached
-from services.interactions import InteractionStore
+from services.interactions import FOLLOW_ID, SHARE_ID, InteractionStore
 from services.library_sync import LibrarySyncWorker
 from services.event_processor import LimitedMemory
-from services.likes import CommentBoard, LikeBoard
+from services.likes import CommentBoard, FollowBook, GiftBoard, LikeBoard, RankBoard
+from services.summary import TOP, LiveSummary, Ranked, summary_text
 from services.sound_player import SoundPlayer
 from services.app_log import logger
 from services.updater import CheckWorker, DownloadWorker, current_executable, is_newer
@@ -32,11 +34,13 @@ from ui.battle import BattleBar, BattleHistoryDialog, load_battles
 from ui.blacklist_page import BlacklistPage
 from ui.goals_page import GoalsPage
 from ui.interactions_page import InteractionsPage
-from ui.likes_page import CommentsPage, LikesPage
+from ui.activity_page import ActivityPage, activity_line
+from ui.likes_page import CommentsPage, GiftsPage, LikesPage, RankingsPage
+from ui.summary_dialog import SummaryDialog
 from ui.record_dialog import RecordChoice, RecordDialog
 from ui.update_banner import UpdateBanner
 from services.gift_images import GiftImages, image_key
-from ui.widgets import (IMAGE, GripSplitter, HistoryPanel, HistoryView, Line, StatCard, StatusDot, StayOpenMenu,
+from ui.widgets import (BADGE, IMAGE, GripSplitter, HistoryPanel, HistoryView, Line, StatCard, StatusDot, StayOpenMenu,
                         one_line)
 
 REFRESH_MS = 100
@@ -47,17 +51,48 @@ UPDATE_FIRST_MS = 5_000                   # e alguns segundos depois de abrir   
 Mark = tuple[str, str] | None     # (papel da cor do nome, explicação) para quem esteve na outra live
 
 
-def chat_line(message: ChatMessage, mark: Mark = None) -> Line:
+def badges(identity: Identity | None) -> tuple[tuple[str, str], ...]:
+    """Selos depois do nome: segue (ou vocês se seguem), moderador, assinante."""
+    if identity is None:
+        return ()
+    names = ["mutuo" if identity.mutual else "segue" if identity.follower else ""]
+    names += ["moderador" if identity.moderator else "", "assinante" if identity.subscriber else ""]
+    return tuple((name, BADGE) for name in names if name)
+
+
+def identity_tip(identity: Identity | None, host: str) -> str:
+    if identity is None:
+        return ""
+    return identity.describe(host)
+
+
+def _tip(*parts: str) -> str:
+    return "\n".join(part for part in parts if part)
+
+
+def chat_line(message: ChatMessage, mark: Mark = None, host: str = "você") -> Line:
     return Line((
         (f"[{format_moment(message.timestamp)}] ", "time"),
         (one_line(person_label(message.nickname, message.username)), mark[0] if mark else "name"),
+        *badges(message.identity),
         (f": {one_line(message.message)}", "text"),
-    ), tooltip=mark[1] if mark else "", nickname=message.nickname, username=message.username,
-        message=message.message, live_username=message.live_username)
+    ), tooltip=_tip(mark[1] if mark else "", identity_tip(message.identity, host)), nickname=message.nickname,
+        username=message.username, message=message.message, live_username=message.live_username,
+        follows=message.identity.follows if message.identity else None, kind="chat")
 
 
-def gift_line(gift: GiftReceived, mark: Mark = None) -> Line:
+def social_line(activity: Activity) -> Line:
+    """Novo seguidor ou compartilhamento, no meio do chat."""
+    line = activity_line(activity)
+    return Line(line.parts, tooltip="Também aparece na aba Atividade", nickname=line.nickname,
+                username=line.username, message=line.message, live_username=line.live_username,
+                follows=True if activity.kind == "follow" else None, kind=activity.kind)
+
+
+def gift_line(gift: GiftReceived, mark: Mark = None, host: str = "você") -> Line:
     details = [mark[1]] if mark else []
+    if gift.identity is not None:
+        details.append(identity_tip(gift.identity, host))
     if gift.gift_id:
         details.append(f"ID do presente: {gift.gift_id}")
     if gift.diamond_unit_price is not None:
@@ -67,13 +102,15 @@ def gift_line(gift: GiftReceived, mark: Mark = None) -> Line:
     return Line((
         (f"[{format_moment(gift.timestamp)}] ", "time"),
         (one_line(person_label(gift.nickname, gift.username)), mark[0] if mark else "name"),
+        *badges(gift.identity),
         (": enviou ", "text"),
         *icon,
         (f"{one_line(gift.gift_label())} × {format_int(gift.quantity)}", "strong"),
         (" — ", "text"),
         (gift.coins_text(), "muted" if gift.diamond_total is None else "diamond"),
     ), tooltip="\n".join(details), nickname=gift.nickname, username=gift.username,
-        message=f"enviou {gift.gift_label()} × {format_int(gift.quantity)}", live_username=gift.live_username)
+        message=f"enviou {gift.gift_label()} × {format_int(gift.quantity)}", live_username=gift.live_username,
+        follows=gift.identity.follows if gift.identity else None, kind="gift")
 
 
 def goal_text(reached: Reached) -> str:
@@ -117,6 +154,13 @@ class MainWindow(QMainWindow):
         self._crossed = LimitedMemory(5_000)  # presentes que chegaram pela outra live (para marcar na linha)
         self.likes = LikeBoard()
         self.comments = CommentBoard()
+        self.gifters = GiftBoard()
+        self.follow_book = FollowBook()
+        self._session_battles: list[BattleRecord] = []
+        self._session_start: datetime | None = None
+        self._session_end: datetime | None = None
+        self._was_connected = False
+        self.summary_dialog: SummaryDialog | None = None
         self._likes_tick = 0
         self.gift_images = GiftImages(store.path.parent / "cache" / "presentes", self)
         self.interactions = InteractionStore(store.path.parent / "interacoes")
@@ -226,10 +270,17 @@ class MainWindow(QMainWindow):
         self.pages.addWidget(self.blacklist_page)
         self.goals_page = GoalsPage(self.goals, self._p, self.monitor.log.emit)
         self.pages.addWidget(self.goals_page)
-        self.likes_page = LikesPage(self.likes, self._p, self.monitor.log.emit, lambda: self.monitor.stats.likes)
-        self.pages.addWidget(self.likes_page)
-        self.comments_page = CommentsPage(self.comments, self._p, self.monitor.log.emit)
-        self.pages.addWidget(self.comments_page)
+        follows = self.follow_book.follows
+        self.gifts_page = GiftsPage(self.gifters, self._p, self.monitor.log.emit, follows)
+        self.comments_page = CommentsPage(self.comments, self._p, self.monitor.log.emit, follows)
+        self.likes_page = LikesPage(self.likes, self._p, self.monitor.log.emit, lambda: self.monitor.stats.likes,
+                                    follows)
+        self.ranking_pages = (self.gifts_page, self.comments_page, self.likes_page)
+        self.rankings_page = RankingsPage(list(self.ranking_pages), self._p)
+        self.pages.addWidget(self.rankings_page)
+        self.activity_page = ActivityPage(self._p)
+        self.activity_page.view.person_actions = lambda menu, line: self._person_actions(menu, line)
+        self.pages.addWidget(self.activity_page)
         self.interactions_page = InteractionsPage(self.interactions, self.sound_player, self.gift_images, self._p,
                                                   self.monitor.log.emit)
         self.pages.addWidget(self.interactions_page)
@@ -279,16 +330,16 @@ class MainWindow(QMainWindow):
         self.goals_button = QPushButton()
         self.goals_button.setObjectName("toggle")
         self.goals_button.setCheckable(True)
-        self.comments_button = QPushButton()
-        self.comments_button.setObjectName("toggle")
-        self.comments_button.setCheckable(True)
-        self.comments_button.setToolTip("Ranking de comentários desta live")
-        self.comments_button.setAccessibleName("Ranking de comentários")
-        self.likes_button = QPushButton()
-        self.likes_button.setObjectName("toggle")
-        self.likes_button.setCheckable(True)
-        self.likes_button.setToolTip("Ranking de curtidas desta live")
-        self.likes_button.setAccessibleName("Ranking de curtidas")
+        self.rankings_button = QPushButton()
+        self.rankings_button.setObjectName("toggle")
+        self.rankings_button.setCheckable(True)
+        self.rankings_button.setToolTip("Rankings desta live: presentes, comentários e curtidas")
+        self.rankings_button.setAccessibleName("Rankings")
+        self.activity_button = QPushButton()
+        self.activity_button.setObjectName("toggle")
+        self.activity_button.setCheckable(True)
+        self.activity_button.setToolTip("Atividade: novos seguidores, compartilhamentos e entradas")
+        self.activity_button.setAccessibleName("Atividade")
         self.interactions_button = QPushButton()
         self.interactions_button.setObjectName("toggle")
         self.interactions_button.setCheckable(True)
@@ -316,15 +367,15 @@ class MainWindow(QMainWindow):
         row.addWidget(self.status_dot)
         row.addLayout(status)
         row.addStretch(1)
-        for button in (self.battle_button, self.goals_button, self.likes_button, self.comments_button,
+        for button in (self.battle_button, self.goals_button, self.rankings_button, self.activity_button,
                        self.interactions_button,
                        self.blacklist_button):
             # Clicar não deixa o foco do teclado no botão: o contorno azul fica só para a aba aberta.
             button.setFocusPolicy(Qt.TabFocus)
         row.addWidget(self.battle_button)
         row.addWidget(self.goals_button)
-        row.addWidget(self.likes_button)
-        row.addWidget(self.comments_button)
+        row.addWidget(self.rankings_button)
+        row.addWidget(self.activity_button)
         row.addWidget(self.interactions_button)
         row.addWidget(self.blacklist_button)
         row.addWidget(self.folder_button)
@@ -355,7 +406,11 @@ class MainWindow(QMainWindow):
             setattr(p.view, "auto_scroll", value) for p in (self.gift_panel, self.rival_gifts)])
         self.ask_action = option("Perguntar o que gravar ao conectar", "ask_history", self._set_ask_history)
         option("Procurar atualizações automaticamente", "check_updates", self._set_check_updates)
+        option("Mostrar o resumo da live ao desconectar", "show_summary", lambda value: None)
+        option("Mostrar novos seguidores e compartilhamentos no chat", "social_in_chat", lambda value: None)
         menu.addSeparator()
+        self.summary_action = menu.addAction("Ver resumo desta live")
+        self.summary_action.triggered.connect(lambda: self.show_summary())
         menu.addAction("Chave da Euler Stream (opcional)…").triggered.connect(self._edit_key)
         menu.addAction("Verificar atualizações agora").triggered.connect(lambda: self.check_updates(manual=True))
         version = menu.addAction(f"Versão {VERSION}")
@@ -416,14 +471,16 @@ class MainWindow(QMainWindow):
         self.folder_button.clicked.connect(self.open_history_folder)
         self.theme_button.clicked.connect(self._toggle_theme)
         self._page_buttons = {self.blacklist_button: self.blacklist_page, self.goals_button: self.goals_page,
-                              self.likes_button: self.likes_page, self.comments_button: self.comments_page,
+                              self.rankings_button: self.rankings_page, self.activity_button: self.activity_page,
                               self.interactions_button: self.interactions_page}
         for button in self._page_buttons:
             button.toggled.connect(lambda checked, b=button: self._show_page(b, checked))
         self.blacklist_page.back_requested.connect(lambda: self.blacklist_button.setChecked(False))
         self.goals_page.back_requested.connect(lambda: self.goals_button.setChecked(False))
-        self.likes_page.back_requested.connect(lambda: self.likes_button.setChecked(False))
-        self.comments_page.back_requested.connect(lambda: self.comments_button.setChecked(False))
+        self.rankings_page.back_requested.connect(lambda: self.rankings_button.setChecked(False))
+        self.activity_page.back_requested.connect(lambda: self.activity_button.setChecked(False))
+        self.monitor.activity_received.connect(self._my_activity)
+        self.monitor.battle_saved.connect(self._session_battles.append)
         self.interactions_page.back_requested.connect(lambda: self.interactions_button.setChecked(False))
         self.monitor.gift_sent.connect(self._gift_sent)
         self.monitor.gift_catalog.connect(self._gift_catalog)
@@ -485,7 +542,7 @@ class MainWindow(QMainWindow):
             if choice is None:
                 return                                   # cancelou na pergunta
             self._recording = choice
-            self.monitor.set_saving(choice.chat, choice.gifts, choice.battles)
+            self.monitor.set_saving(choice.chat, choice.gifts, choice.battles, choice.activity)
             # Adversário: chat e presentes dele só são gravados junto com as batalhas.
             self.rival.set_saving(choice.battles and choice.chat, choice.battles and choice.gifts, False)
         if self.monitor.start(self.user_input.text()):
@@ -500,7 +557,7 @@ class MainWindow(QMainWindow):
         key = username.casefold()
         saved = self.config.history_choices.get(key)
         if saved is None:
-            choice = RecordChoice() if self.config.save_history else RecordChoice(False, False, False)
+            choice = RecordChoice() if self.config.save_history else RecordChoice(False, False, False, activity=False)
         else:
             choice = RecordChoice.from_dict(saved)
         if self.config.ask_history and choice.ask:
@@ -519,15 +576,30 @@ class MainWindow(QMainWindow):
     def _gift_sent(self, gift: GiftReceived) -> None:
         if self.interactions.learn(gift):
             self.interactions_page.catalog_changed()
+        self._play_sound(gift.gift_id, gift.gift_label())
+
+    def _play_sound(self, rule_id: int | None, label: str) -> None:
         settings = self.interactions.settings
-        rule = self.interactions.rule(gift.gift_id)
+        rule = self.interactions.rule(rule_id)
         if not (rule and rule.enabled and settings.enabled and self._recording.sounds):
             return
         path = self.interactions.path(rule)
         if not path.exists():
-            self._sound_failed(f"o áudio {path.name} de {gift.gift_label()} não foi encontrado")
+            self._sound_failed(f"o áudio {path.name} de {label} não foi encontrado")
             return
         self.sound_player.play(path, settings.volume / 100 * rule.volume / 100)
+
+    def _my_activity(self, activity: Activity) -> None:
+        self.activity_page.add(activity)
+        if activity.kind == "follow":
+            self.follow_book.followed(activity.username)
+            for page in self.ranking_pages:
+                page.mark_dirty()
+        if activity.kind in ("follow", "share"):
+            if self.config.social_in_chat:
+                self._chat_buffer.append(social_line(activity))
+            self._play_sound(FOLLOW_ID if activity.kind == "follow" else SHARE_ID,
+                             "novo seguidor" if activity.kind == "follow" else "compartilhamento")
 
     def _request_catalog(self) -> None:
         if self.monitor.request_catalog():
@@ -554,10 +626,17 @@ class MainWindow(QMainWindow):
 
     def _session_started(self, username: str) -> None:
         self.refresh()
-        for board, page in ((self.likes, self.likes_page), (self.comments, self.comments_page)):
+        for board, page in ((self.likes, self.likes_page), (self.comments, self.comments_page),
+                            (self.gifters, self.gifts_page)):
             board.reset()                        # nova conexão: rankings do zero
             page.mark_dirty()
             page.refresh_if_needed()
+        self.follow_book.reset()
+        self._session_battles.clear()
+        self._session_start = datetime.now().astimezone()
+        self._session_end = None
+        self._was_connected = False
+        self.activity_page.new_session(username, self._session_start)
         divider = Line(((f"── Nova sessão: @{username}, {datetime.now():%d/%m/%Y %H:%M} ──", "muted"),))
         self.monitor.log.emit("info" if self._recording.chat or self._recording.gifts else "warning",
                               f"@{username}: {self._recording.summary()}"
@@ -568,6 +647,12 @@ class MainWindow(QMainWindow):
 
     def _show_state(self, state: str, username: str, room_id: str) -> None:
         self._countdown_timer.stop()
+        previous = self._state[0]
+        if state == CONNECTED:
+            self._was_connected = True
+        elif state == DISCONNECTED and previous != DISCONNECTED and self._was_connected:
+            self._session_end = datetime.now().astimezone()
+            QTimer.singleShot(0, self._live_finished)
         color, text, button, style, icon = {
             CONNECTED: (self._p.ok, "Conectado", "Desconectar", "stop", "mdi6.power"),
             CONNECTING: (self._p.warn, "Conectando…", "Cancelar", "stop", "mdi6.close"),
@@ -631,10 +716,12 @@ class MainWindow(QMainWindow):
             self.stat_units.value.setText(format_int(stats.gift_units))
             self.stat_messages.value.setText(format_int(stats.messages))
             self.stat_likes.value.setText(format_int(stats.likes))
+            self.activity_page.show_stats(stats)
         self.goals_page.refresh_if_needed()
-        if self._likes_tick % 5 == 0:             # ranking de curtidas: no máximo 2 vezes por segundo
-            self.likes_page.refresh_if_needed()
-            self.comments_page.refresh_if_needed()
+        self.activity_page.flush()
+        if self._likes_tick % 5 == 0:             # rankings: no máximo 2 vezes por segundo
+            for page in self.ranking_pages:
+                page.refresh_if_needed()
         self._likes_tick += 1
         if self.rival.active or self.rival.username:
             stats = self.rival.stats
@@ -712,7 +799,7 @@ class MainWindow(QMainWindow):
             page = self._page_buttons[button]
             if page is self.goals_page:
                 self.goals_page.reload()
-            elif page in (self.likes_page, self.comments_page):
+            elif page is self.rankings_page:
                 page.reload()
             self.pages.setCurrentWidget(page)
         elif self.pages.currentWidget() is self._page_buttons[button]:
@@ -744,12 +831,16 @@ class MainWindow(QMainWindow):
     # ----------------------------------------------------- eventos da live
     def _my_chat(self, message: ChatMessage) -> None:
         self.comments.add_count(message.username, message.nickname, 1, message.timestamp)
+        self.follow_book.learn(message.username, message.identity)
         self.comments_page.mark_dirty()
         self._remember(self._my_seen, message.username)
         self._chat_buffer.append(chat_line(message, self._mark_mine(message.username)))
 
     def _my_gift(self, gift: GiftReceived) -> None:
         self._remember(self._my_seen, gift.username)
+        self.gifters.add(gift)
+        self.follow_book.learn(gift.username, gift.identity)
+        self.gifts_page.mark_dirty()
         crossed = (gift.event_id or id(gift)) in self._crossed
         mark = ("rival", "Enviado da live do adversário para você") if crossed else self._mark_mine(gift.username)
         self._gift_buffer.append(gift_line(gift, mark))
@@ -788,14 +879,15 @@ class MainWindow(QMainWindow):
 
     def _rival_message(self, message: ChatMessage) -> None:
         self._rival_seen[message.username.casefold()] = self.rival.username
-        self._rival_chat_buffer.append(chat_line(message, self._mark_rival(message.username)))
+        self._rival_chat_buffer.append(chat_line(message, self._mark_rival(message.username),
+                                                 f"@{self.rival.username}"))
 
     def _rival_gift(self, gift: GiftReceived) -> None:
         if gift.username:
             self._rival_seen[gift.username.casefold()] = self.rival.username
         crossed = (gift.event_id or id(gift)) in self._crossed
         mark = ("ally", "Enviado da sua live para o adversário") if crossed else self._mark_rival(gift.username)
-        self._rival_gift_buffer.append(gift_line(gift, mark))
+        self._rival_gift_buffer.append(gift_line(gift, mark, f"@{self.rival.username}"))
 
     @staticmethod
     def _remember(seen: set[str], username: str) -> None:
@@ -915,13 +1007,67 @@ class MainWindow(QMainWindow):
                 button.style().polish(button)
         self._update_blacklist_button()
         self._update_goals_button()
-        color = self._p.accent if self.pages.currentWidget() is self.likes_page else self._p.text
-        self.likes_button.setIcon(qta.icon("mdi6.heart-outline", color=color))
-        color = self._p.accent if self.pages.currentWidget() is self.comments_page else self._p.text
-        self.comments_button.setIcon(qta.icon("mdi6.comment-text-multiple-outline", color=color))
+        self._update_page_icons()
         color = self._p.accent if self.pages.currentWidget() is self.interactions_page else self._p.text
         self.interactions_button.setIcon(qta.icon("mdi6.music-note-outline", color=color))
         self._update_battle_button()
+
+    def _update_page_icons(self) -> None:
+        current = self.pages.currentWidget()
+        for button, page, icon in ((self.rankings_button, self.rankings_page, "mdi6.podium"),
+                                   (self.activity_button, self.activity_page, "mdi6.account-group-outline")):
+            button.setIcon(qta.icon(icon, color=self._p.accent if current is page else self._p.text))
+
+    # --------------------------------------------------------- resumo da live
+    def _live_finished(self) -> None:
+        summary = self.build_summary()
+        if summary is None:
+            return
+        self._save_summary(summary)
+        if self.config.show_summary:
+            self.show_summary(summary)
+
+    def build_summary(self) -> LiveSummary | None:
+        if self._session_start is None or not self.monitor.username:
+            return None
+        live_now = self.monitor.active
+        end = datetime.now().astimezone() if live_now or self._session_end is None else self._session_end
+
+        def top(board: RankBoard) -> list[Ranked]:
+            return [Ranked(p.nickname, p.username, p.likes) for p in board.ranking()[:TOP] if p.likes > 0]
+
+        results = [record.result for record in self._session_battles]
+        from dataclasses import replace as copy
+        return LiveSummary(self.monitor.username, self._session_start, end, live_now, copy(self.monitor.stats),
+                           top(self.gifters), top(self.comments), top(self.likes),
+                           results.count("vitoria"), results.count("derrota"), results.count("empate"),
+                           self.gifters.most_sent())
+
+    def show_summary(self, summary: LiveSummary | None = None) -> None:
+        summary = summary or self.build_summary()
+        if summary is None:
+            self._info("Resumo da live", "Conecte numa live primeiro: o resumo mostra os números desde que "
+                                         "você conectou.")
+            return
+        if self.summary_dialog is not None:
+            self.summary_dialog.close()
+        self.summary_dialog = SummaryDialog(summary, self._p, self.monitor.log.emit, self)
+        self.summary_dialog.setAttribute(Qt.WA_DeleteOnClose)
+        self.summary_dialog.destroyed.connect(lambda: setattr(self, "summary_dialog", None))
+        self.summary_dialog.show()
+
+    def _save_summary(self, summary: LiveSummary) -> None:
+        """Guarda o texto do resumo junto do histórico do dia (se algo desta live está sendo gravado)."""
+        r = self._recording
+        if not (r.chat or r.gifts or r.battles or r.activity):
+            return
+        path = self.history_root / summary.started.date().isoformat() / "resumos.txt"
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with open(path, "a", encoding="utf-8", newline="\n") as file:
+                file.write(summary_text(summary) + "\n\n" + "─" * 40 + "\n\n")
+        except OSError as ex:
+            self.monitor.log.emit("warning", f"Não foi possível gravar o resumo da live ({ex.strerror or ex}).")
 
     def _update_battle_button(self) -> None:
         mode = self.battle_button.isChecked()
@@ -1074,7 +1220,7 @@ class MainWindow(QMainWindow):
     # -------------------------------------------------------- configurações
     def _recording_short(self) -> str:
         r = self._recording
-        return "gravando" if (r.chat or r.gifts or r.battles) else "sem gravar"
+        return "gravando" if (r.chat or r.gifts or r.battles or r.activity) else "sem gravar"
 
     def _set_ask_history(self, enabled: bool) -> None:
         if enabled:                       # volta a perguntar também nas lives marcadas "não perguntar"
@@ -1151,17 +1297,13 @@ class MainWindow(QMainWindow):
         self._update_blacklist_button()
         self._update_goals_button()
         self._update_battle_button()
-        liked = self.pages.currentWidget() is self.likes_page
-        self.likes_button.setIcon(qta.icon("mdi6.heart-outline", color=p.accent if liked else p.text))
-        talked = self.pages.currentWidget() is self.comments_page
-        self.comments_button.setIcon(qta.icon("mdi6.comment-text-multiple-outline",
-                                              color=p.accent if talked else p.text))
+        self._update_page_icons()
         sounds = self.pages.currentWidget() is self.interactions_page
         self.interactions_button.setIcon(qta.icon("mdi6.music-note-outline", color=p.accent if sounds else p.text))
         self.blacklist_page.set_palette(p)
         self.goals_page.set_palette(p)
-        self.likes_page.set_palette(p)
-        self.comments_page.set_palette(p)
+        self.rankings_page.set_palette(p)
+        self.activity_page.set_palette(p)
         self.interactions_page.set_palette(p)
         self.battle_bar.set_palette(p)
         self.update_banner.set_palette(p)

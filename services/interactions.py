@@ -25,6 +25,11 @@ AUDIO_TYPES = (".mp3", ".wav", ".ogg", ".flac", ".opus")
 MY_AUDIOS = "Meus áudios"
 DEFAULT_AUDIOS = "Padrão"
 MAX_AUDIO_BYTES = 20_000_000
+# Eventos que não são presentes, mas também podem tocar som (ficam no topo da lista).
+FOLLOW_ID = -1
+SHARE_ID = -2
+SPECIAL = {FOLLOW_ID: ("Novo seguidor", "mdi6.account-plus", "Toca quando alguém começa a seguir você."),
+           SHARE_ID: ("Compartilhamento", "mdi6.share-variant", "Toca quando alguém compartilha a sua live.")}
 
 
 @dataclass
@@ -75,6 +80,8 @@ class InteractionStore:
         self.catalog: dict[int, KnownGift] = {}
         self._load()
         self._move_old_uploads()
+        for gift_id, (name, _icon, _help) in SPECIAL.items():
+            self.catalog[gift_id] = KnownGift(gift_id, name)
 
     # ------------------------------------------------------------ arquivos
     def _load(self) -> None:
@@ -92,7 +99,8 @@ class InteractionStore:
             for item in raw or []:
                 gift = KnownGift(int(item["gift_id"]), str(item.get("name") or ""), item.get("coins"),
                                  item.get("image_url"), str(item.get("seen_at") or ""))
-                self.catalog[gift.gift_id] = gift
+                if gift.gift_id > 0:
+                    self.catalog[gift.gift_id] = gift
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as ex:
             self.warning = f"Configuração das interações ilegível ({ex}); começando do zero."
 
@@ -140,7 +148,12 @@ class InteractionStore:
         _write_json(self.folder / "interacoes.json", data)
 
     def save_catalog(self) -> None:
-        _write_json(self.folder / "presentes_catalogo.json", [asdict(g) for g in self.catalog.values()])
+        _write_json(self.folder / "presentes_catalogo.json",
+                    [asdict(g) for g in self.catalog.values() if g.gift_id > 0])
+
+    def gift_count(self) -> int:
+        """Presentes de verdade no catálogo (sem os eventos especiais)."""
+        return sum(1 for g in self.catalog.values() if g.gift_id > 0)
 
     # ------------------------------------------------------------ catálogo
     def learn(self, gift: GiftReceived) -> bool:
@@ -180,10 +193,10 @@ class InteractionStore:
         return new
 
     def gifts(self) -> list[KnownGift]:
-        """Com som primeiro; depois do mais barato ao mais caro."""
+        """Eventos especiais no topo; depois os com som; depois do mais barato ao mais caro."""
         return sorted(self.catalog.values(),
-                      key=lambda g: (str(g.gift_id) not in self.settings.rules, g.coins or 10**9,
-                                     g.name.casefold()))
+                      key=lambda g: (g.gift_id > 0, -g.gift_id if g.gift_id < 0 else 0,
+                                     str(g.gift_id) not in self.settings.rules, g.coins or 10**9, g.name.casefold()))
 
     # ---------------------------------------------------------------- sons
     def rule(self, gift_id: int | None) -> SoundRule | None:

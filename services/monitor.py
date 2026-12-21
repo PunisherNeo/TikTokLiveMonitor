@@ -8,7 +8,7 @@ from PySide6.QtCore import QObject, Signal
 
 import re
 
-from models.events import BattleRecord, BattleUpdate, ChatMessage, GiftReceived, SessionStats
+from models.events import Activity, BattleRecord, BattleUpdate, ChatMessage, GiftReceived, SessionStats
 from services.app_log import logger
 from services.event_processor import EventProcessor, LimitedMemory
 from services.history_storage import HistoryStorage
@@ -30,6 +30,7 @@ class Monitor(QObject):
     gift_catalog = Signal(object)          # presentes disponíveis na sala
     foreign_gift = Signal(object)          # presente que chegou aqui, mas é para outro criador (batalha)
     battle_saved = Signal(object)          # BattleRecord
+    activity_received = Signal(object)     # Activity (seguiu, compartilhou, entrou)
     stats_changed = Signal()
     log = Signal(str, str)
     # Emitidos na thread de conexão e entregues na thread da interface.
@@ -38,10 +39,12 @@ class Monitor(QObject):
     _battle = Signal(object)
     _like = Signal(object)
     _sent = Signal(object)
+    _activity = Signal(object)
+    _viewers = Signal(int)
 
     def __init__(self, history_root: Path, parent=None, opponent: bool = False):
         super().__init__(parent)
-        self.save_chat = self.save_gifts = self.save_battles = True
+        self.save_chat = self.save_gifts = self.save_battles = self.save_activity = True
         self.auto_reconnect = False
         self.sign_api_key = ""
         self.stats = SessionStats()
@@ -61,13 +64,18 @@ class Monitor(QObject):
         self._battle.connect(self._handle_battle)
         self._like.connect(self._handle_like)
         self._sent.connect(self._handle_sent)
+        self._activity.connect(self._handle_activity)
+        self._viewers.connect(self._handle_viewers)
+        self._followers: set[str] = set()        # quem já foi contado como novo seguidor nesta sessão
         # Outros criadores da batalha: presentes para eles não contam aqui (vão para o painel deles).
         self.other_hosts: set[str] = set()       # @ em minúsculas
         self.other_host_ids: set[int] = set()
         self._counted = LimitedMemory(20_000)    # presentes já contados (o mesmo pode vir pelas duas lives)
 
-    def set_saving(self, chat: bool, gifts: bool, battles: bool) -> None:
+    def set_saving(self, chat: bool, gifts: bool, battles: bool, activity: bool | None = None) -> None:
         self.save_chat, self.save_gifts, self.save_battles = chat, gifts, battles
+        if activity is not None:
+            self.save_activity = activity
 
     @property
     def active(self) -> bool:
@@ -82,13 +90,16 @@ class Monitor(QObject):
             return False
         self.username = username
         self.stats = SessionStats()
+        self._followers.clear()
         self.session_id = session_id = f"{datetime.now():%Y%m%d-%H%M%S}-{username}"
         if self.opponent:
             self.storage.subfolder = "adversarios/" + re.sub(r"[^\w.-]", "_", username)
         processor = EventProcessor(session_id, username, self._sink_chat, self._sink_gift, self._seen_ids,
                                    on_battle=None if self.opponent else self._battle.emit,
                                    on_like=None if self.opponent else self._like.emit,
-                                   on_gift_sent=None if self.opponent else self._sent.emit)
+                                   on_gift_sent=None if self.opponent else self._sent.emit,
+                                   on_activity=None if self.opponent else self._activity.emit,
+                                   on_viewers=None if self.opponent else self._viewers.emit)
         worker = LiveWorker(username, processor, self.auto_reconnect, self.sign_api_key, room_id)
         worker.state_changed.connect(self._handle_state)
         worker.retry_scheduled.connect(self.retry_scheduled)
@@ -170,6 +181,26 @@ class Monitor(QObject):
         self.gift_received.emit(gift)
         self.stats_changed.emit()
         return True
+
+    def _handle_activity(self, activity: Activity) -> None:
+        if activity.kind == "follow":
+            key = (activity.username or activity.nickname).casefold()
+            if key in self._followers:
+                return                     # deixou de seguir e seguiu de novo: conta uma vez só
+            self._followers.add(key)
+            self.stats.follows += 1
+        elif activity.kind == "share":
+            self.stats.shares += 1
+        else:
+            self.stats.joins += 1
+        if self.save_activity:
+            self.storage.save(activity)
+        self.activity_received.emit(activity)
+        self.stats_changed.emit()
+
+    def _handle_viewers(self, count: int) -> None:
+        self.stats.set_viewers(count)
+        self.stats_changed.emit()
 
     def _handle_like(self, batch) -> None:
         self.stats.add_like(batch)

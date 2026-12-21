@@ -39,6 +39,38 @@ def _iso(moment: datetime | None) -> str | None:
 
 
 @dataclass(frozen=True, slots=True)
+class Identity:
+    """Relação de quem comentou com o dono da live, como o TikTok informa no próprio comentário."""
+    follower: bool = False
+    mutual: bool = False             # vocês se seguem
+    moderator: bool = False
+    subscriber: bool = False         # assinante / super fã
+    gift_giver: bool = False         # já enviou presente para o criador alguma vez
+
+    @property
+    def follows(self) -> bool:
+        return self.follower or self.mutual
+
+    def describe(self, host: str = "você") -> str:
+        """Ex.: "Segue você · Moderador"."""
+        if self.mutual:
+            parts = ["Vocês se seguem" if host == "você" else f"Segue {host} (mútuo)"]
+        elif self.follower:
+            parts = [f"Segue {host}"]
+        else:
+            parts = [f"Não segue {host}"]
+        if self.moderator:
+            parts.append("Moderador")
+        if self.subscriber:
+            parts.append("Assinante")
+        return " · ".join(parts)
+
+    def to_record(self) -> dict[str, bool]:
+        return {"segue": self.follows, "mutuo": self.mutual, "moderador": self.moderator,
+                "assinante": self.subscriber}
+
+
+@dataclass(frozen=True, slots=True)
 class ChatMessage:
     FILE = "chat"
     timestamp: datetime          # horário local, com fuso
@@ -50,6 +82,7 @@ class ChatMessage:
     room_id: str | None = None
     event_id: str | None = None
     tiktok_timestamp: datetime | None = None
+    identity: Identity | None = None     # None: o TikTok não informou
 
     def display_text(self) -> str:
         who = person_label(self.nickname, self.username)
@@ -66,6 +99,7 @@ class ChatMessage:
             "room_id": self.room_id,
             "event_id": self.event_id,
             "tiktok_timestamp": _iso(self.tiktok_timestamp),
+            "identidade": self.identity.to_record() if self.identity else None,
         }
 
 
@@ -88,6 +122,7 @@ class GiftReceived:
     gift_type: int | None = None     # 1 = presente que forma sequência
     to_username: str = ""            # para quem foi, quando o TikTok informa (batalhas: pode ser o adversário)
     to_user_id: int | None = None
+    identity: Identity | None = None
 
     @property
     def diamond_total(self) -> int | None:
@@ -124,6 +159,7 @@ class GiftReceived:
             "diamond_unit_price": self.diamond_unit_price,
             "diamond_total": self.diamond_total,
             "gift_image_url": self.image_url,
+            "identidade": self.identity.to_record() if self.identity else None,
             "room_id": self.room_id,
             "event_id": self.event_id,
             "tiktok_timestamp": _iso(self.tiktok_timestamp),
@@ -253,6 +289,34 @@ class LikeBatch:
     room_total: int | None       # total de curtidas da live, segundo o TikTok
 
 
+ACTIVITY_TEXT = {"follow": "começou a seguir você", "share": "compartilhou a live", "join": "entrou na live"}
+
+
+@dataclass(frozen=True, slots=True)
+class Activity:
+    """Alguém seguiu, compartilhou a live ou entrou nela."""
+    FILE = "atividade"
+    timestamp: datetime
+    session_id: str
+    live_username: str
+    kind: str                    # "follow", "share" ou "join"
+    nickname: str
+    username: str
+    event_id: str | None = None
+
+    def action_text(self) -> str:
+        return ACTIVITY_TEXT.get(self.kind, self.kind)
+
+    def display_text(self) -> str:
+        who = person_label(self.nickname, self.username)
+        return single_line(f"[{format_moment(self.timestamp)}] {who} {self.action_text()}")
+
+    def to_record(self) -> dict[str, Any]:
+        return {"timestamp": _iso(self.timestamp), "session_id": self.session_id,
+                "live_username": self.live_username, "tipo": self.kind, "nickname": self.nickname,
+                "username": self.username, "event_id": self.event_id}
+
+
 @dataclass(slots=True)
 class SessionStats:
     """Contadores da sessão atual."""
@@ -261,6 +325,15 @@ class SessionStats:
     gift_units: int = 0
     messages: int = 0
     likes: int = 0               # total da live informado pelo TikTok (ou a soma, se ele não informar)
+    follows: int = 0             # pessoas diferentes que começaram a seguir
+    shares: int = 0
+    joins: int = 0               # avisos de entrada (o TikTok não avisa todas em lives cheias)
+    viewers: int = 0             # espectadores agora, segundo o TikTok
+    peak_viewers: int = 0
+
+    def set_viewers(self, count: int) -> None:
+        self.viewers = count
+        self.peak_viewers = max(self.peak_viewers, count)
 
     def add_like(self, batch: LikeBatch) -> None:
         if batch.room_total:

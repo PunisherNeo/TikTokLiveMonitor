@@ -15,6 +15,7 @@ def window(app, tmp_path, server):
     w = MainWindow(Monitor(history), ConfigStore(tmp_path / "config.json"), SecretStore(tmp_path / "k"), history,
                    Blacklist(tmp_path / "blacklist.json"), GoalBoard(tmp_path / "metas.json"))
     w.config.ask_history = False
+    w.config.show_summary = False
     w.resize(1400, 850)
     w.show()
     yield w
@@ -33,9 +34,10 @@ def test_comment_ranking(window, server, wait, app):
     server.send(*[fake.comment(u, n, f"oi {i}") for i, (u, n) in enumerate(chats)])
     server.send(fake.comment("rival_fan", "Fã", "do outro lado"), room=fake.ROOM2)
     assert wait(lambda: window.monitor.stats.messages == 13)
-    window.comments_button.click()
+    window.rankings_button.click()
+    window.rankings_page.tab_buttons[window.comments_page].click()
     page = window.comments_page
-    assert window.pages.currentWidget() is page and window.comments_button.property("current")
+    assert window.pages.currentWidget() is window.rankings_page and window.rankings_page.current() is page
     assert rows(page) == [["1", "Ana", "@ana", "5"], ["2", "Caio", "@caio", "4"], ["3", "Bia", "@bia", "3"],
                           ["4", "Dani", "@dani", "1"]]
     assert page.table.horizontalHeaderItem(3).text() == "Comentários"
@@ -56,7 +58,8 @@ def test_comment_ranking(window, server, wait, app):
 
 
 def test_likes_page_still_says_likes(window):
-    window.likes_button.click()
+    window.rankings_button.click()
+    window.rankings_page.tab_buttons[window.likes_page].click()
     page = window.likes_page
     assert page.table.horizontalHeaderItem(3).text() == "Curtidas"
     assert "curtida" in page.note.text()
