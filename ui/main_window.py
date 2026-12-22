@@ -170,6 +170,11 @@ class MainWindow(QMainWindow):
         self.interactions = InteractionStore(store.path.parent / "interacoes")
         self.sound_player = SoundPlayer(self)
         self.tts = TtsWorker(store.path.parent / "voz", self)
+        if store.config.tts_voice:                       # vozes que saíram do programa
+            voice = self.tts.current_key(store.config.tts_voice)
+            if voice != store.config.tts_voice:
+                store.config.tts_voice = voice
+                store.save()
         self._tts_dropped = False
         self._sound_problems: set[str] = set()
         self.restart_path: str | None = None      # main.py abre esta versão nova ao fechar

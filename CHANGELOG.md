@@ -1,5 +1,11 @@
 # Novidades
 
+## 1.15.0
+
+- A lista de vozes da leitura do chat agora tem **só português do Brasil**: saíram as vozes do Windows em inglês e outros idiomas e as de Portugal (Tugão, Dii e Miro de Portugal).
+- As vozes Kokoro compactadas (com chiado) saíram. Dora, Alex e Santa ficam só na versão de alta qualidade. Quem usava uma compactada passa para a mesma voz em alta qualidade, se já a tiver baixado; senão, é só escolher uma voz de novo.
+- Os arquivos já baixados das vozes que saíram são apagados, para liberar espaço.
+
 ## 1.14.0
 
 - **Vozes Kokoro em alta qualidade:** Dora, Alex e Santa agora têm também a versão "(alta qualidade)", com o modelo completo, bem mais limpa e sem boa parte do chiado de fundo. O download é de 350 MB para as três (o leitor é aproveitado se você já tem as vozes Kokoro). As versões compactadas continuam disponíveis.

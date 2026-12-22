@@ -140,7 +140,7 @@ class TtsPage(QFrame):
         left_box.setFixedWidth(470)
 
         # ---- vozes (direita)
-        voices_title = QLabel("Vozes")
+        voices_title = QLabel("Vozes em português do Brasil")
         voices_title.setObjectName("statLabel")
         self.voice_list = QListWidget()
         self.voice_list.setAccessibleName("Vozes disponíveis")
@@ -210,11 +210,9 @@ class TtsPage(QFrame):
     # ------------------------------------------------------------ vozes
     def reload(self) -> None:
         selected = self.selected_key()
-        rank = {"Português (Brasil)": 0, "Português (Portugal)": 1}
-        # Por idioma; as de uso não comercial por último; depois Piper, Kokoro e Windows.
+        # As de uso não comercial por último; antes, Piper, Kokoro e Windows.
         self._voices = sorted(self.worker.voices(),
-                              key=lambda v: (rank.get(v.language, 2), not v.commercial, KIND_ORDER[v.kind],
-                                             v.name.casefold()))
+                              key=lambda v: (not v.commercial, KIND_ORDER[v.kind], v.name.casefold()))
         self.voice_list.blockSignals(True)
         self.voice_list.clear()
         for voice in self._voices:
@@ -230,7 +228,7 @@ class TtsPage(QFrame):
         self._update_labels()
 
     def _item_text(self, voice: Voice) -> str:
-        parts = [voice.name, voice.language]
+        parts = [voice.name]
         if voice.gender:
             parts.append(voice.gender)
         parts.append(KIND_TEXT[voice.kind])
@@ -248,10 +246,7 @@ class TtsPage(QFrame):
             return "Voz que já vem instalada no Windows. Funciona sem internet."
         if voice.kind == "kokoro":
             text = ("Voz neural Kokoro (licença Apache 2.0, uso comercial permitido), lida pelo sherpa-onnx. "
-                    + ("Modelo completo: som mais limpo, download maior. " if voice.key.startswith("kokoro-hq:") else
-                       "Modelo compactado: download menor, com um leve chiado; a versão \"alta qualidade\" é mais "
-                       "limpa. ")
-                    + "As três vozes vêm num pacote só")
+                    "As três vozes vêm num pacote só")
             text += ", já baixado: funciona sem internet." if voice.installed else \
                 (f" ({voice.detail.split(' ')[0]} MB) e depois funcionam sem internet. Não há amostra online: "
                  "a prévia funciona depois de baixar.")
@@ -311,7 +306,7 @@ class TtsPage(QFrame):
 
     def _start_kokoro(self, voice: Voice) -> None:
         for other in self._voices:
-            if other.key.split(":")[0] == voice.key.split(":")[0]:
+            if other.kind == "kokoro":
                 self._busy[other.key] = 0
 
     def download_selected(self) -> None:
@@ -370,7 +365,7 @@ class TtsPage(QFrame):
     # ------------------------------------------------------------ eventos do trabalhador
     def _progress(self, key: str, pct: int) -> None:
         if key.startswith("kokoro"):                   # um pacote só: a porcentagem vale para as três
-            for other in [k for k in self._busy if k.split(":")[0] == key.split(":")[0]]:
+            for other in [k for k in self._busy if k.startswith("kokoro")]:
                 self._busy[other] = pct
                 self._refresh_item(other)
         if key in self._busy:
