@@ -22,6 +22,10 @@ FAKE_PIPER = """import io, json, sys, wave
 args = sys.argv
 assert "--json-input" in args and "--model" in args
 model = args[args.index("--model") + 1]
+with open(model + ".json", encoding="utf-8") as config:      # como o piper.exe: um símbolo, uma letra
+    for key in json.load(config).get("phoneme_id_map", {}):
+        if len(key) != 1:
+            sys.exit(f'[piper] [error] "{key}" is not a single codepoint')
 open(model, "rb").close()
 for line in io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8"):     # o Piper lê UTF-8
     job = json.loads(line)
@@ -51,7 +55,7 @@ def fake_downloads(monkeypatch):
     # As vozes de mentira passam na conferência (no programa vale o md5 oficial).
     import hashlib
     fake_md5 = hashlib.md5(FAKE_MODEL).hexdigest()
-    monkeypatch.setattr(tts, "PIPER_VOICES", tuple(tts.replace(v, md5=fake_md5) for v in tts.PIPER_VOICES))
+    monkeypatch.setattr(tts, "PIPER_VOICES", tuple(tts.replace(v, md5=fake_md5, sha256="") for v in tts.PIPER_VOICES))
     # O "piper" daqui é um script Python que se comporta como o piper.exe no modo --json-input.
     monkeypatch.setattr(tts.PiperStore, "command",
                         lambda self: [sys.executable, str(self.runtime / "fake_piper.py")])
@@ -386,3 +390,20 @@ def test_page_kokoro_and_non_commercial(window, fake_kokoro, wait, monkeypatch):
     page.select("piper:pt_BR-helena-medium")
     page.download.click()
     assert asked == ["Dii"]                                      # Helena é MIT: não pergunta
+
+
+def test_piper_config_with_double_symbols(tmp_path, fake_downloads):
+    """A voz Helena vem com "aɪ", "oʊ"… na configuração, e o piper.exe fecha com isso."""
+    store = tts.PiperStore(tmp_path / "José" / "voz")
+    helena = tts.piper_voice("piper:pt_BR-helena-medium")
+    install_fake(store, helena)
+    config = store.voices / "pt_BR-helena-medium.onnx.json"
+    config.write_text(json.dumps({"phoneme_id_map": {"a": [1], "\u0303": [2], "aɪ": [161], "oʊ": [165]}}), "utf-8")
+    target = store.folder / "fala.wav"
+    store.synth(helena, "Olá", 1.0, target)                      # voz já baixada: conserta sozinha
+    assert target.exists()
+    assert list(json.loads(config.read_text("utf-8"))["phoneme_id_map"]) == ["a", "\u0303"]
+    store.stop()
+    (store.runtime / "fake_piper.py").write_text("import sys; print('[x] [error] deu ruim', file=sys.stderr); sys.exit(3)")
+    with pytest.raises(tts.TtsError, match="código 0x3: deu ruim"):
+        store.synth(helena, "oi", 1.0, store.folder / "b.wav")

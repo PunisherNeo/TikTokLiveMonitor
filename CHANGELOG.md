@@ -1,5 +1,12 @@
 # Novidades
 
+## 1.13.2
+
+- **Correção da voz Helena** ("o leitor de vozes parou de responder"): a configuração dela tem símbolos que o leitor Piper não aceita. O programa agora ajusta isso sozinho, inclusive na voz já baixada.
+- Os leitores Piper e Kokoro funcionam em qualquer pasta, mesmo quando o nome de usuário do Windows tem acento.
+- Os leitores usam as bibliotecas Visual C++ do Windows quando instaladas (a 1.13.1 dava preferência às do programa, que podem ser mais antigas).
+- Se um leitor de vozes parar, a mensagem mostra o código e o motivo.
+
 ## 1.13.1
 
 - **Correção das vozes Kokoro (Dora, Alex e Santa):** a prévia e a leitura falhavam com qualquer frase com acento ("Olá" já bastava), porque o Windows entregava o texto ao leitor numa codificação que ele não entende. Não é preciso baixar o pacote de novo.

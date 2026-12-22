@@ -406,7 +406,8 @@ class PiperStore:
         length = round(1.0 / max(0.5, min(2.0, speed)), 2)
         with self._lock:
             process = self._process(voice, length)
-            line = json.dumps({"text": text, "output_file": _short(target)}, ensure_ascii=False)
+            line = json.dumps({"text": text, "output_file": _from(self.runtime, target)},
+                              ensure_ascii=False)
             try:
                 process.stdin.write((line + "\n").encode("utf-8"))
                 process.stdin.flush()
@@ -416,9 +417,21 @@ class PiperStore:
                 raise TtsError(f"o leitor de vozes parou ({ex})") from ex
             if not answer:
                 self._drop(voice, length)
-                raise TtsError("o leitor de vozes parou de responder")
+                raise TtsError(f"o leitor de vozes parou de responder ({self._why(process)})")
         if not target.exists():
             raise TtsError("o leitor de vozes não gerou o áudio")
+
+    def _why(self, process: subprocess.Popen) -> str:
+        """Código de saída e a última mensagem do leitor, para o usuário poder mandar."""
+        code = process.poll()
+        text = "sem código" if code is None else f"código {code & 0xFFFFFFFF:#x}"
+        try:
+            lines = (self.folder / "piper.log").read_text("utf-8", "replace").strip().splitlines()
+        except OSError:
+            lines = []
+        logger.warning("Piper parou (%s): %s", text, lines[-5:])
+        errors = [line.split("] ")[-1] for line in lines if "[error]" in line or "what()" in line]
+        return f"{text}: {errors[-1][:120]}" if errors else text
 
     def _process(self, voice: PiperVoice, length: float) -> subprocess.Popen:
         key = (voice.key, length)
@@ -429,11 +442,16 @@ class PiperStore:
             self._drop_key(other)
         flags = subprocess.CREATE_NO_WINDOW if WINDOWS else 0
         _add_runtime_dlls(self.runtime)
-        process = subprocess.Popen(
-            [*self.command(), "--model", _short(self.model(voice)), "--json-input", "--quiet",
-             "--length_scale", str(length)],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=str(self.runtime),
-            creationflags=flags)
+        try:
+            _fix_piper_config(Path(f"{self.model(voice)}.json"))
+        except (OSError, ValueError) as ex:
+            raise TtsError(f"a configuração da voz {voice.label} está danificada; remova e baixe de novo") from ex
+        with open(self.folder / "piper.log", "wb") as log:
+            process = subprocess.Popen(
+                [*self.command(), "--model", _from(self.runtime, self.model(voice)), "--json-input",
+                 "--espeak_data", "espeak-ng-data", "--length_scale", str(length)],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, cwd=str(self.runtime),
+                creationflags=flags)
         self._processes[key] = process
         return process
 
@@ -514,11 +532,12 @@ class KokoroStore:
         length = round(1.0 / max(0.5, min(2.0, speed)), 2)
         text = text.lstrip("-") or text                 # "-" no começo viraria uma opção do leitor
         m = self.model
-        command = [*self.command(), f"--kokoro-model={_short(m / 'model.int8.onnx')}",
-                   f"--kokoro-voices={_short(m / 'voices.bin')}", f"--kokoro-tokens={_short(m / 'tokens.txt')}",
-                   f"--kokoro-data-dir={_short(m / 'espeak-ng-data')}", "--kokoro-lang=pt-br",
+        command = [*self.command(), f"--kokoro-model={_from(self.runtime, m / 'model.int8.onnx')}",
+                   f"--kokoro-voices={_from(self.runtime, m / 'voices.bin')}",
+                   f"--kokoro-tokens={_from(self.runtime, m / 'tokens.txt')}",
+                   f"--kokoro-data-dir={_from(self.runtime, m / 'espeak-ng-data')}", "--kokoro-lang=pt-br",
                    f"--kokoro-length-scale={length}", f"--num-threads={max(1, min(4, (os.cpu_count() or 2) - 1))}",
-                   f"--sid={voice.sid}", f"--output-filename={_short(target)}", _utf8_argument(text)]
+                   f"--sid={voice.sid}", f"--output-filename={_from(self.runtime, target)}", _utf8_argument(text)]
         _add_runtime_dlls(self.runtime)
         try:
             result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -583,18 +602,47 @@ RUNTIME_DLLS = ("msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime
 
 
 def _add_runtime_dlls(folder: Path) -> None:
-    """Põe as bibliotecas do Visual C++ (que vêm com o nosso programa) ao lado do leitor de vozes,
-    para funcionar também em PCs que não as têm instaladas."""
+    """Põe as bibliotecas do Visual C++ ao lado do leitor de vozes.
+
+    Valem as do Windows, quando instaladas (são as mais novas); senão, as que vêm com o nosso programa.
+    Ao lado do leitor elas têm prioridade sobre as da pasta temporária do nosso .exe."""
     if not WINDOWS:
         return
     import PySide6
-    source = Path(PySide6.__file__).parent
+    sources = (Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32", Path(PySide6.__file__).parent)
     for name in RUNTIME_DLLS:
-        if not (folder / name).exists() and (source / name).exists():
-            try:
-                shutil.copyfile(source / name, folder / name)
-            except OSError as ex:
-                logger.info("Não foi possível copiar %s: %r", name, ex)
+        source = next((s / name for s in sources if (s / name).exists()), None)
+        target = folder / name
+        try:
+            if source is None or (target.exists() and target.stat().st_size == source.stat().st_size
+                                  and int(target.stat().st_mtime) == int(source.stat().st_mtime)):
+                continue
+            shutil.copyfile(source, target)
+            stat = source.stat()
+            os.utime(target, (stat.st_atime, stat.st_mtime))
+        except OSError as ex:                         # em uso por um leitor aberto: fica a que está
+            logger.info("Não foi possível copiar %s: %r", name, ex)
+
+
+def _fix_piper_config(path: Path) -> None:
+    """Tira da configuração os símbolos de mais de uma letra ("aɪ"): o piper.exe fecha ao encontrá-los.
+    Ele converte letra por letra, então nunca os usaria (a voz Helena vem assim)."""
+    config = json.loads(path.read_text(encoding="utf-8"))
+    symbols = config.get("phoneme_id_map") or {}
+    kept = {key: ids for key, ids in symbols.items() if len(key) == 1}
+    if len(kept) != len(symbols):
+        config["phoneme_id_map"] = kept
+        temporary = path.with_name(path.name + ".part")
+        temporary.write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
+        os.replace(temporary, path)
+
+
+def _from(folder: Path, path: Path) -> str:
+    """Caminho relativo à pasta do leitor: não passa pelo nome do usuário, que pode ter acento."""
+    try:
+        return os.path.relpath(path, folder)
+    except ValueError:                                # outro disco
+        return _short(path)
 
 
 def _short(path: Path) -> str:
