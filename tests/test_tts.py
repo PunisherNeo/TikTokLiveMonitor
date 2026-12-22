@@ -277,7 +277,7 @@ if sys.platform == "win32":          # o leitor de verdade recebe os bytes ANSI 
     raw = text.encode("mbcs", "replace")
     assert raw in ctypes.windll.kernel32.GetCommandLineA()
     text = raw.decode("utf-8")
-assert opts["kokoro-lang"] == "pt-br" and opts["kokoro-model"].endswith("model.int8.onnx")
+assert opts["kokoro-lang"] == "pt-br" and opts["kokoro-model"].endswith(("model.int8.onnx", "model.onnx"))
 for name in ("kokoro-model", "kokoro-voices", "kokoro-tokens"):
     open(opts[name], "rb").close()
 with wave.open(opts["output-filename"], "wb") as out:
@@ -312,8 +312,9 @@ def fake_kokoro(monkeypatch):
                     top + "lib/sherpa-onnx-c-api.dll": b"dll", top + "lib/fake_sherpa.py": FAKE_SHERPA.encode(),
                     top + "include/x.h": b"h"}
         else:
-            top = "kokoro-int8-multi-lang-v1_0/"
-            data = {top + "model.int8.onnx": b"m", top + "voices.bin": b"v", top + "tokens.txt": b"t",
+            full = url == tts.KOKORO_PACKS[1].url
+            top = "kokoro-multi-lang-v1_0/" if full else "kokoro-int8-multi-lang-v1_0/"
+            data = {top + ("model.onnx" if full else "model.int8.onnx"): b"m", top + "voices.bin": b"v", top + "tokens.txt": b"t",
                     top + "espeak-ng-data/pt_dict": b"pt", top + "dict/jieba.utf8": b"zh",
                     top + "lexicon-zh.txt": b"zh", top + "date-zh.fst": b"zh", top + "LICENSE": b"Apache"}
         target.write_bytes(_tar(data))
@@ -407,3 +408,38 @@ def test_piper_config_with_double_symbols(tmp_path, fake_downloads):
     (store.runtime / "fake_piper.py").write_text("import sys; print('[x] [error] deu ruim', file=sys.stderr); sys.exit(3)")
     with pytest.raises(tts.TtsError, match="código 0x3: deu ruim"):
         store.synth(helena, "oi", 1.0, store.folder / "b.wav")
+
+
+def test_kokoro_high_quality_pack(tmp_path, fake_kokoro):
+    small = tts.KokoroStore(tmp_path / "voz")
+    full = tts.KokoroStore(tmp_path / "voz", tts.KOKORO_PACKS[1])
+    assert "371 MB" in full.list()[0].detail and full.list()[0].name == "Dora (alta qualidade)"
+    small.install(lambda pct: None)
+    assert "350 MB" in full.list()[0].detail and not full.installed()       # o leitor já veio com o outro
+    seen = []
+    full.install(seen.append)
+    assert [url for url, _ in fake_kokoro].count(tts.SHERPA_URL) == 1       # não baixa o leitor de novo
+    assert full.installed() and small.installed() and seen[-1] == 100 and seen == sorted(seen)
+    (full.folder / "fake_sherpa.py").write_text(FAKE_SHERPA, "utf-8")
+    full.synth(tts.kokoro_voice("kokoro-hq:pf_dora"), "Olá", 1.0, tmp_path / "hq.wav")
+    assert (tmp_path / "hq.wav").exists()
+    small.remove()                                                           # tirar um não estraga o outro
+    assert full.installed() and not small.installed()
+    full.remove()
+    assert not full.folder.exists()
+    assert tts.kokoro_voice("piper:pt_BR-faber-medium") is None
+
+
+def test_worker_uses_chosen_kokoro_pack(app, tmp_path, fake_kokoro, wait):
+    worker = tts.TtsWorker(tmp_path / "voz")
+    installed, ready = [], []
+    worker.installed.connect(installed.append)
+    worker.ready.connect(lambda path, volume, tag: ready.append(path))
+    worker.install("kokoro-hq:pm_alex")
+    assert wait(lambda: len(installed) == 3)
+    assert installed == ["kokoro-hq:pf_dora", "kokoro-hq:pm_alex", "kokoro-hq:pm_santa"]
+    assert worker.kokoro_hq.installed() and not worker.kokoro.installed()
+    (worker.kokoro.folder / "fake_sherpa.py").write_text(FAKE_SHERPA, "utf-8")
+    worker.speak("kokoro-hq:pm_alex", "oi", 1.0, 1.0)
+    assert wait(lambda: ready)
+    worker.shutdown()

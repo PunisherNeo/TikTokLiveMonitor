@@ -8,7 +8,8 @@ leitor (piper.exe, ~22 MB) do GitHub e cada voz (~60 MB) do Hugging Face, só qu
 o usuário pede. Além das oficiais, há vozes da comunidade no mesmo formato.
 
 Vozes Kokoro (Kokoro-82M, licença Apache 2.0) pelo leitor sherpa-onnx (Apache 2.0):
-um pacote só (~150 MB, do GitHub do sherpa-onnx) com as três vozes em português.
+as três vozes em português vêm juntas, num modelo compactado (~130 MB) ou completo
+(~350 MB, som mais limpo), do GitHub do sherpa-onnx.
 
 Tudo aqui é sem interface: a geração do áudio roda numa thread (TtsWorker) e
 devolve um WAV pronto para o tocador de sons.
@@ -150,7 +151,29 @@ SHERPA_URL = ("https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.23/
 SHERPA_SHA256 = "cff9ce91e5dde019d0dd37f7a2fa5b07ded7c920d9c7a78985ca3fa0ede69676"
 KOKORO_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2"
 KOKORO_SHA256 = "72c347230107ef8a31098ec4d468a605244beef5f1ed00db97efa13518800653"
-KOKORO_MB = 153                       # leitor (21 MB) + vozes (132 MB)
+SHERPA_MB = 21
+
+
+@dataclass(frozen=True)
+class KokoroPack:
+    """Um modelo Kokoro com as três vozes. O leitor (sherpa-onnx) é o mesmo para os dois."""
+    prefix: str              # começo da chave das vozes: "kokoro:pf_dora"
+    folder: str
+    model_file: str
+    url: str
+    sha256: str
+    size_mb: int
+    suffix: str = ""         # depois do nome da voz
+
+
+KOKORO_PACKS = (
+    # Compactado (int8): download menor, com um leve chiado.
+    KokoroPack("kokoro", "modelo", "model.int8.onnx", KOKORO_URL, KOKORO_SHA256, 132),
+    # Completo: som mais limpo.
+    KokoroPack("kokoro-hq", "modelo-completo", "model.onnx",
+               "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2",
+               "60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4", 350, " (alta qualidade)"),
+)
 
 
 @dataclass(frozen=True)
@@ -477,10 +500,11 @@ class PiperStore:
 class KokoroStore:
     """Leitor sherpa-onnx e o pacote Kokoro, em <dados>/voz/kokoro/."""
 
-    def __init__(self, folder: Path):
+    def __init__(self, folder: Path, pack: KokoroPack = KOKORO_PACKS[0]):
+        self.pack = pack
         self.folder = folder / "kokoro"
         self.runtime = self.folder / "sherpa"
-        self.model = self.folder / "modelo"
+        self.model = self.folder / pack.folder
 
     def executable(self) -> Path:
         return self.runtime / ("sherpa-onnx-offline-tts.exe" if WINDOWS else "sherpa-onnx-offline-tts")
@@ -488,43 +512,57 @@ class KokoroStore:
     def command(self) -> list[str]:
         return [_short(self.executable())]
 
+    def key(self, voice: KokoroVoice) -> str:
+        return f"{self.pack.prefix}:{voice.speaker}"
+
+    def keys(self) -> list[str]:
+        return [self.key(voice) for voice in KOKORO_VOICES]
+
     def installed(self) -> bool:
-        return self.executable().exists() and (self.model / "model.int8.onnx").exists() and \
+        return self.executable().exists() and (self.model / self.pack.model_file).exists() and \
             (self.model / "voices.bin").exists() and (self.model / "espeak-ng-data").is_dir()
 
     def list(self) -> list[Voice]:
         ready = self.installed()
-        detail = "" if ready else f"{KOKORO_MB} MB para baixar (3 vozes)"
-        return [Voice(v.key, v.label, "kokoro", "Português (Brasil)", ready, detail, v.gender, "Apache 2.0",
+        size = self.pack.size_mb + (0 if self.executable().exists() else SHERPA_MB)
+        detail = "" if ready else f"{size} MB para baixar (3 vozes)"
+        return [Voice(self.key(v), v.label + self.pack.suffix, "kokoro", "Português (Brasil)", ready, detail, v.gender, "Apache 2.0",
                       "Kokoro-82M") for v in KOKORO_VOICES]
 
     def install(self, progress: Callable[[int], None]) -> None:
         self.folder.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=self.folder) as temporary:
             work = Path(temporary)
-            runtime = _download_file(SHERPA_URL, work / "sherpa.tar.bz2", SHERPA_SHA256,
-                                     lambda pct: progress(pct * 15 // 100))
-            model = _download_file(KOKORO_URL, work / "kokoro.tar.bz2", KOKORO_SHA256,
-                                   lambda pct: progress(15 + pct * 80 // 100))
-            # Leitor: o .exe e as DLLs (de bin/ e lib/) juntos numa pasta só.
-            new_runtime = work / "sherpa"
-            wanted = self.executable().name
-            _extract(runtime, new_runtime, keep=lambda rel: rel.name == wanted or rel.suffix.lower() == ".dll",
-                     flatten=True)
+            ready, start = [], 0
+            if not self.executable().exists():             # o outro pacote Kokoro já pode tê-lo trazido
+                start = 15
+                runtime = _download_file(SHERPA_URL, work / "sherpa.tar.bz2", SHERPA_SHA256,
+                                         lambda pct: progress(pct * 15 // 100))
+                # Leitor: o .exe e as DLLs (de bin/ e lib/) juntos numa pasta só.
+                new_runtime = work / "sherpa"
+                wanted = self.executable().name
+                _extract(runtime, new_runtime, keep=lambda rel: rel.name == wanted or rel.suffix.lower() == ".dll",
+                         flatten=True)
+                ready.append((self.runtime, new_runtime, wanted))
+            model = _download_file(self.pack.url, work / "kokoro.tar.bz2", self.pack.sha256,
+                                   lambda pct: progress(start + pct * (95 - start) // 100))
             # Vozes: o modelo, as vozes e os dados do espeak (o que é do chinês fica de fora).
             new_model = work / "modelo"
             _extract(model, new_model, keep=lambda rel: not (rel.parts[0] == "dict" or rel.name.endswith(".fst")
                                                              or rel.name == "lexicon-zh.txt"))
+            ready.append((self.model, new_model, self.pack.model_file))
             progress(98)
-            if not (new_runtime / self.executable().name).exists() or not (new_model / "model.int8.onnx").exists():
+            if not all((source / needed).exists() for _target, source, needed in ready):
                 raise TtsError("o pacote Kokoro veio incompleto; tente de novo")
-            for target, source in ((self.runtime, new_runtime), (self.model, new_model)):
+            for target, source, _needed in ready:
                 shutil.rmtree(target, ignore_errors=True)
                 source.rename(target)
         progress(100)
 
     def remove(self) -> None:
-        shutil.rmtree(self.folder, ignore_errors=True)
+        shutil.rmtree(self.model, ignore_errors=True)
+        if not any((self.folder / pack.folder).exists() for pack in KOKORO_PACKS):
+            shutil.rmtree(self.folder, ignore_errors=True)     # nenhum pacote sobrou: o leitor sai também
 
     def synth(self, voice: KokoroVoice, text: str, speed: float, target: Path) -> None:
         if not self.installed():
@@ -532,7 +570,7 @@ class KokoroStore:
         length = round(1.0 / max(0.5, min(2.0, speed)), 2)
         text = text.lstrip("-") or text                 # "-" no começo viraria uma opção do leitor
         m = self.model
-        command = [*self.command(), f"--kokoro-model={_from(self.runtime, m / 'model.int8.onnx')}",
+        command = [*self.command(), f"--kokoro-model={_from(self.runtime, m / self.pack.model_file)}",
                    f"--kokoro-voices={_from(self.runtime, m / 'voices.bin')}",
                    f"--kokoro-tokens={_from(self.runtime, m / 'tokens.txt')}",
                    f"--kokoro-data-dir={_from(self.runtime, m / 'espeak-ng-data')}", "--kokoro-lang=pt-br",
@@ -572,7 +610,10 @@ def _extract(archive: Path, target: Path, keep: Callable[[Path], bool], flatten:
 
 
 def kokoro_voice(key: str) -> KokoroVoice | None:
-    return next((voice for voice in KOKORO_VOICES if voice.key == key), None)
+    prefix, _, speaker = key.partition(":")
+    if prefix not in {pack.prefix for pack in KOKORO_PACKS}:
+        return None
+    return next((voice for voice in KOKORO_VOICES if voice.speaker == speaker), None)
 
 
 def _utf8_argument(text: str) -> str:
@@ -741,6 +782,7 @@ class TtsWorker(QThread):
         self.audio = folder / "falas"
         self.piper = PiperStore(folder)
         self.kokoro = KokoroStore(folder)
+        self.kokoro_hq = KokoroStore(folder, KOKORO_PACKS[1])
         self._jobs: queue.Queue[Job | None] = queue.Queue()
         self._pending_speech = 0
         self._count = 0
@@ -782,7 +824,8 @@ class TtsWorker(QThread):
     def voices(self) -> list[Voice]:
         if self._windows_cache is None:
             self._windows_cache = windows_voices()
-        return self._windows_cache + self.piper.list() + self.kokoro.list()
+        return self._windows_cache + self.piper.list() + self.kokoro.list() + \
+            self.kokoro_hq.list()
 
     def shutdown(self) -> None:
         self._jobs.put(None)
@@ -817,14 +860,16 @@ class TtsWorker(QThread):
                     self._pending_speech = max(0, self._pending_speech - 1)
 
     def _run(self, job: Job) -> None:
-        if job.voice.startswith("kokoro:") and job.kind in ("install", "remove"):
+        kokoro = kokoro_voice(job.voice)
+        pack = self.kokoro_hq if job.voice.startswith("kokoro-hq:") else self.kokoro
+        if kokoro is not None and job.kind in ("install", "remove"):
             if job.kind == "install":
-                if not self.kokoro.installed():
-                    self.kokoro.install(lambda pct: self.progress.emit(job.voice, pct))
+                if not pack.installed():
+                    pack.install(lambda pct: self.progress.emit(job.voice, pct))
             else:
-                self.kokoro.remove()
-            for voice in KOKORO_VOICES:                 # um pacote só para as três vozes
-                self.installed.emit(voice.key)
+                pack.remove()
+            for key in pack.keys():                     # um pacote só para as três vozes
+                self.installed.emit(key)
             return
         if job.kind == "install":
             voice = piper_voice(job.voice)
@@ -848,14 +893,13 @@ class TtsWorker(QThread):
             target.write_bytes(_download(voice.sample_url(), lambda pct: None))
             self.ready.emit(str(target), job.volume, job.tag)
             return
-        kokoro = kokoro_voice(job.voice)
-        if job.kind == "preview" and kokoro is not None and not self.kokoro.installed():
+        if job.kind == "preview" and kokoro is not None and not pack.installed():
             raise TtsError("as vozes Kokoro não têm amostra online: baixe o pacote para ouvir a prévia")
         target = self._new_file(".wav")
         if voice is not None:
             self.piper.synth(voice, job.text, job.speed, target)
         elif kokoro is not None:
-            self.kokoro.synth(kokoro, job.text, job.speed, target)
+            pack.synth(kokoro, job.text, job.speed, target)
         elif job.voice.startswith("win:"):
             if not WINDOWS:
                 raise TtsError("vozes do Windows só funcionam no Windows")

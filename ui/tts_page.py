@@ -248,7 +248,10 @@ class TtsPage(QFrame):
             return "Voz que já vem instalada no Windows. Funciona sem internet."
         if voice.kind == "kokoro":
             text = ("Voz neural Kokoro (licença Apache 2.0, uso comercial permitido), lida pelo sherpa-onnx. "
-                    "As três vozes Kokoro vêm num pacote só")
+                    + ("Modelo completo: som mais limpo, download maior. " if voice.key.startswith("kokoro-hq:") else
+                       "Modelo compactado: download menor, com um leve chiado; a versão \"alta qualidade\" é mais "
+                       "limpa. ")
+                    + "As três vozes vêm num pacote só")
             text += ", já baixado: funciona sem internet." if voice.installed else \
                 (f" ({voice.detail.split(' ')[0]} MB) e depois funcionam sem internet. Não há amostra online: "
                  "a prévia funciona depois de baixar.")
@@ -308,7 +311,7 @@ class TtsPage(QFrame):
 
     def _start_kokoro(self, voice: Voice) -> None:
         for other in self._voices:
-            if other.kind == "kokoro":
+            if other.key.split(":")[0] == voice.key.split(":")[0]:
                 self._busy[other.key] = 0
 
     def download_selected(self) -> None:
@@ -366,8 +369,8 @@ class TtsPage(QFrame):
 
     # ------------------------------------------------------------ eventos do trabalhador
     def _progress(self, key: str, pct: int) -> None:
-        if key.startswith("kokoro:"):                  # um pacote só: a porcentagem vale para as três
-            for other in [k for k in self._busy if k.startswith("kokoro:")]:
+        if key.startswith("kokoro"):                   # um pacote só: a porcentagem vale para as três
+            for other in [k for k in self._busy if k.split(":")[0] == key.split(":")[0]]:
                 self._busy[other] = pct
                 self._refresh_item(other)
         if key in self._busy:

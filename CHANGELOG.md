@@ -1,5 +1,9 @@
 # Novidades
 
+## 1.14.0
+
+- **Vozes Kokoro em alta qualidade:** Dora, Alex e Santa agora têm também a versão "(alta qualidade)", com o modelo completo, bem mais limpa e sem boa parte do chiado de fundo. O download é de 350 MB para as três (o leitor é aproveitado se você já tem as vozes Kokoro). As versões compactadas continuam disponíveis.
+
 ## 1.13.2
 
 - **Correção da voz Helena** ("o leitor de vozes parou de responder"): a configuração dela tem símbolos que o leitor Piper não aceita. O programa agora ajusta isso sozinho, inclusive na voz já baixada.
