@@ -26,15 +26,28 @@ class Config:
     skipped_update: str = ""           # versão em que o usuário clicou "Depois"
     show_summary: bool = True          # abrir o resumo da live ao desconectar
     social_in_chat: bool = True        # mostrar novos seguidores e compartilhamentos no chat
+    # Leitura do chat em voz alta
+    tts_enabled: bool = False
+    tts_prefix: str = "!"              # só mensagens que começam com isso ("" = todas)
+    tts_read_name: bool = True         # "Ana disse: …"
+    tts_voice: str = ""                # "win:Microsoft Maria…" ou "piper:pt_BR-faber-medium"
+    tts_speed: int = 100               # % da velocidade normal
+    tts_volume: int = 80
+    tts_max_chars: int = 150
+    tts_skip_blocked: bool = True      # não ler quem está como "Banido" na lista de alerta
     splitter_panels: list[int] = field(default_factory=list)
     splitter_log: list[int] = field(default_factory=list)
 
 
-def _valid(default, value) -> bool:
+RANGES = {"tts_speed": (50, 200), "tts_volume": (0, 100), "tts_max_chars": (20, 500)}
+
+
+def _valid(default, value, name: str = "") -> bool:
     if isinstance(default, bool):
         return isinstance(value, bool)
     if isinstance(default, int):
-        return isinstance(value, int) and not isinstance(value, bool) and 200 <= value <= 20000
+        low, high = RANGES.get(name, (200, 20000))
+        return isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
     if isinstance(default, dict):
         return isinstance(value, dict) and all(isinstance(k, str) and isinstance(v, dict) for k, v in value.items())
     if isinstance(default, list):
@@ -65,7 +78,7 @@ class ConfigStore:
                 pass
             return config
         for item in fields(Config):
-            if item.name in raw and _valid(getattr(config, item.name), raw[item.name]):
+            if item.name in raw and _valid(getattr(config, item.name), raw[item.name], item.name):
                 setattr(config, item.name, raw[item.name])
         if config.theme not in ("dark", "light"):
             config.theme = "dark"

@@ -19,7 +19,8 @@ a = Analysis(
     pathex=["."],
     datas=[("assets/icon.ico", "assets")] + collect_data_files("qtawesome"),
     hiddenimports=collect_submodules("TikTokLive") + collect_submodules("TikTokLiveProto")
-    + collect_submodules("EulerApiSdk.api.tik_tok_live") + ["websockets.legacy.client", "python_socks"],
+    + collect_submodules("EulerApiSdk.api.tik_tok_live") + ["websockets.legacy.client", "python_socks"]
+    + collect_submodules("comtypes"),
     excludes=["tkinter", "pytest", "IPython", "numpy", "PIL", "setuptools", "pkg_resources", "PySide6.QtQml", "PySide6.QtQuick",
               "PySide6.QtTest", "PySide6.QtSql", "PySide6.QtOpenGL", "PySide6.QtOpenGLWidgets"],
 )

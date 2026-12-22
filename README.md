@@ -149,3 +149,13 @@ A aba **Atividade** (ícone de pessoas) mostra novos seguidores, compartilhament
 Na aba de sons, **Repetir pela quantidade** faz o som tocar uma vez para cada unidade do presente (5 rosas = 5 vezes, até 30 por envio). Desligado, toca uma vez por envio.
 
 Os resumos ficam em `resumos.txt` e `resumos.jsonl`, na pasta de cada dia, quando algo da live está sendo gravado. Para ver os resumos anteriores, use o botão **Resumos anteriores** (na aba Atividade ou na janela do resumo) ou Configurações > "Resumos das lives anteriores…" Para apagar um resumo de teste, selecione-o na lista e clique em **Apagar** (ou tecle Delete).
+
+## Leitura do chat em voz alta
+
+Na aba de sons, o botão **Leitura do chat** abre as opções. Marque "Ler o chat em voz alta" e escolha um prefixo (padrão `!`): só as mensagens que começam com ele são lidas (`!boa noite` vira "Ana disse: boa noite"). Com o prefixo vazio, todas as mensagens são lidas.
+
+Vozes disponíveis:
+- **Vozes do Windows:** as que já vêm instaladas no computador (ex.: Maria, Daniel). Para ter mais, instale o pacote de voz do idioma em Configurações do Windows > Hora e idioma > Fala.
+- **Vozes neurais Piper** ([rhasspy/piper](https://github.com/rhasspy/piper), licença MIT): Cadu, Edresson, Faber e Jeff (português do Brasil) e Tugão (Portugal). O programa baixa o leitor (22 MB, do GitHub) e cada voz (cerca de 63 MB, do Hugging Face) só quando você pede, em `%LOCALAPPDATA%\TikTokLiveMonitor\voz`. Depois funcionam sem internet.
+
+"Ouvir prévia" toca uma amostra antes de baixar ou escolher a voz.

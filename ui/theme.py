@@ -87,6 +87,10 @@ QPushButton#chip:checked:focus {{ border-style: dashed; }}
 QPushButton#primary {{ background: {p.accent}; border-color: {p.accent}; color: {p.on_accent}; font-weight: 600; }}
 QPushButton#primary:hover {{ background: {p.accent_hover}; border-color: {p.accent_hover}; }}
 QPushButton#primary:focus {{ border-color: {p.text}; }}
+QPushButton#primary:disabled {{ background: {p.hover}; border-color: {p.border}; color: {p.muted}; }}
+QProgressBar {{ background: {p.hover}; border: 1px solid {p.border}; border-radius: 6px; color: {p.text};
+                text-align: center; min-height: 14px; max-height: 16px; }}
+QProgressBar::chunk {{ background: {p.accent}; border-radius: 5px; }}
 QPushButton#stop {{ border-color: {p.error}; color: {p.error}; font-weight: 600; }}
 QPushButton#stop:disabled {{ border-color: {p.border}; color: {p.muted}; }}
 QPushButton#jump {{ background: {p.accent}; border: none; color: {p.on_accent}; font-weight: 600;

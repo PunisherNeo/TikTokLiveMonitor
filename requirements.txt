@@ -5,3 +5,4 @@ QtAwesome==1.4.2
 websockets==17.4
 betterproto2==0.9.1
 pygame-ce==2.5.8
+comtypes==1.4.11; sys_platform == "win32"   # vozes do Windows (SAPI) na leitura em voz alta

@@ -1,5 +1,13 @@
 # Novidades
 
+## 1.12.0
+
+- **Leitura do chat em voz alta** (aba de sons > botão "Leitura do chat"): lê as mensagens da sua live que começam com um prefixo (padrão `!`, ex.: `!boa noite`); com o prefixo vazio, lê todas. Opções: falar o nome de quem escreveu ("Ana disse: …"), velocidade, volume, tamanho máximo e não ler quem está na lista de alerta. Links, emojis e "kkkkkkk" longos são limpos antes de falar.
+- **Vozes:** as do Windows que já vêm instaladas (ex.: Maria, Daniel) e as vozes neurais gratuitas do projeto Piper (licença MIT) em português: Cadu, Edresson, Faber, Jeff (Brasil) e Tugão (Portugal). As vozes Piper são baixadas com um clique (cerca de 63 MB cada, mais o leitor de 22 MB na primeira vez) e depois funcionam sem internet.
+- **Prévia antes de escolher:** "Ouvir prévia" toca a amostra oficial de cada voz Piper antes de baixar, e uma frase de exemplo nas vozes já instaladas. Também dá para testar a voz escolhida com qualquer frase.
+- "Parar leitura" interrompe a fala e esquece as mensagens que estavam esperando; num chat muito rápido, as mensagens a mais não são lidas (no máximo 6 esperando).
+- Só o chat da sua live é lido (o do adversário não), e nada é lido quando você escolheu não tocar sons ao conectar.
+
 ## 1.11.0
 
 - **Repetir o som pela quantidade** (aba de sons, "Como tocar"): ligado, o som de um presente toca uma vez para cada unidade enviada (5 rosas = 5 vezes), um depois do outro. Num combo, toca a cada toque, assim que chega. Até 30 vezes por envio. Desligado (padrão), continua tocando uma vez por envio.

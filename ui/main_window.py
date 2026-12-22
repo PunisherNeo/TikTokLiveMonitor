@@ -13,7 +13,8 @@ from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFrame, 
 
 from models.events import (Activity, BattleRecord, BattleUpdate, ChatMessage, GiftReceived, Identity, format_int,
                            format_moment, person_label)
-from services.blacklist import STATUS_LABELS, Blacklist
+from services.blacklist import RESOLVED, STATUS_LABELS, Blacklist
+from services.tts import TtsWorker, speech_for
 from services.config_store import ConfigStore
 from services.goals import GoalBoard, Reached
 from services.interactions import FOLLOW_ID, SHARE_ID, InteractionStore
@@ -34,6 +35,7 @@ from ui.battle import BattleBar, BattleHistoryDialog, load_battles
 from ui.blacklist_page import BlacklistPage
 from ui.goals_page import GoalsPage
 from ui.interactions_page import InteractionsPage
+from ui.tts_page import TtsPage
 from ui.activity_page import ActivityPage, activity_line
 from ui.likes_page import CommentsPage, GiftsPage, LikesPage, RankingsPage
 from ui.summary_dialog import SummaryDialog
@@ -167,6 +169,8 @@ class MainWindow(QMainWindow):
         self.gift_images = GiftImages(store.path.parent / "cache" / "presentes", self)
         self.interactions = InteractionStore(store.path.parent / "interacoes")
         self.sound_player = SoundPlayer(self)
+        self.tts = TtsWorker(store.path.parent / "voz", self)
+        self._tts_dropped = False
         self._sound_problems: set[str] = set()
         self.restart_path: str | None = None      # main.py abre esta versão nova ao fechar
         self._release = None
@@ -286,6 +290,8 @@ class MainWindow(QMainWindow):
         self.interactions_page = InteractionsPage(self.interactions, self.sound_player, self.gift_images, self._p,
                                                   self.monitor.log.emit)
         self.pages.addWidget(self.interactions_page)
+        self.tts_page = TtsPage(self.store, self.tts, self._p, self.monitor.log.emit)
+        self.pages.addWidget(self.tts_page)
         self.update_banner = UpdateBanner(self._p)
         layout.insertWidget(1, self.update_banner)
         self.battle_bar = BattleBar(self._p)
@@ -486,6 +492,12 @@ class MainWindow(QMainWindow):
         self.activity_page.history_requested.connect(self.show_summary_history)
         self.monitor.battle_saved.connect(self._session_battles.append)
         self.interactions_page.back_requested.connect(lambda: self.interactions_button.setChecked(False))
+        self.interactions_page.tts_requested.connect(lambda: self._open_subpage(self.tts_page))
+        self.tts_page.sounds_requested.connect(lambda: self._open_subpage(self.interactions_page))
+        self.tts_page.back_requested.connect(lambda: self.interactions_button.setChecked(False))
+        self.tts_page.stop_requested.connect(self.stop_reading)
+        self.tts.ready.connect(self._speech_ready)
+        self.tts.failed.connect(self._speech_failed)
         self.monitor.gift_sent.connect(self._gift_sent)
         self.monitor.gift_units.connect(self._gift_units)
         self.monitor.gift_catalog.connect(self._gift_catalog)
@@ -625,10 +637,37 @@ class MainWindow(QMainWindow):
                               f"Lista de presentes do TikTok: {len(gifts)} presentes"
                               + (f", {new} novos nas interações." if new else ", nenhum novo."))
 
-    def _sound_failed(self, message: str) -> None:
+    # ------------------------------------------------------- leitura em voz alta
+    def _read_aloud(self, message: ChatMessage) -> None:
+        c = self.config
+        if not (c.tts_enabled and c.tts_voice and self._recording.sounds):
+            return
+        if c.tts_skip_blocked:
+            entry = self.blacklist.get(message.username)
+            if entry is not None and entry.status != RESOLVED:
+                return
+        text = speech_for(message.message, message.nickname, c.tts_prefix, c.tts_read_name, c.tts_max_chars)
+        if text is None:
+            return
+        if not self.tts.speak(c.tts_voice, text, c.tts_speed / 100, c.tts_volume / 100) and not self._tts_dropped:
+            self._tts_dropped = True
+            self.monitor.log.emit("info", "Leitura em voz alta: muitas mensagens de uma vez, algumas não serão lidas.")
+
+    def _speech_ready(self, path: str, volume: float, tag: str) -> None:
+        self.sound_player.play(Path(path), volume, now=(tag == "preview"))
+
+    def _speech_failed(self, message: str, tag: str) -> None:
+        if tag == "chat":
+            self._sound_failed(message, "Leitura em voz alta")
+
+    def stop_reading(self) -> None:
+        self.tts.clear_speech()
+        self.sound_player.stop_all()
+
+    def _sound_failed(self, message: str, what: str = "Som de interação") -> None:
         if message not in self._sound_problems:          # avisa uma vez de cada problema
             self._sound_problems.add(message)
-            self.monitor.log.emit("warning", f"Som de interação: {message}.")
+            self.monitor.log.emit("warning", f"{what}: {message}.")
 
     def _my_like(self, batch) -> None:
         self.likes.add(batch)
@@ -812,7 +851,7 @@ class MainWindow(QMainWindow):
             elif page is self.rankings_page:
                 page.reload()
             self.pages.setCurrentWidget(page)
-        elif self.pages.currentWidget() is self._page_buttons[button]:
+        elif self.pages.currentWidget() in self._pages_of(button):
             self.pages.setCurrentWidget(self.body)
         self.battle_bar.setVisible(self.battle_button.isChecked() and self.pages.currentWidget() is self.body)
         self._update_tab_buttons()
@@ -840,6 +879,7 @@ class MainWindow(QMainWindow):
 
     # ----------------------------------------------------- eventos da live
     def _my_chat(self, message: ChatMessage) -> None:
+        self._read_aloud(message)
         self.comments.add_count(message.username, message.nickname, 1, message.timestamp)
         self.follow_book.learn(message.username, message.identity)
         self.comments_page.mark_dirty()
@@ -1009,7 +1049,7 @@ class MainWindow(QMainWindow):
         """Destaca só o botão da tela que está aberta."""
         on_monitor = self.pages.currentWidget() is self.body
         current = {self.battle_button: self.battle_button.isChecked() and on_monitor,
-                   **{button: self.pages.currentWidget() is page for button, page in self._page_buttons.items()}}
+                   **{button: self.pages.currentWidget() in self._pages_of(button) for button in self._page_buttons}}
         for button, active in current.items():
             if button.property("current") != active:
                 button.setProperty("current", active)
@@ -1018,9 +1058,22 @@ class MainWindow(QMainWindow):
         self._update_blacklist_button()
         self._update_goals_button()
         self._update_page_icons()
-        color = self._p.accent if self.pages.currentWidget() is self.interactions_page else self._p.text
+        color = self._p.accent if self.pages.currentWidget() in self._pages_of(self.interactions_button) \
+            else self._p.text
         self.interactions_button.setIcon(qta.icon("mdi6.music-note-outline", color=color))
         self._update_battle_button()
+
+    def _pages_of(self, button: QPushButton) -> tuple:
+        """Telas que pertencem a um botão do topo (a de sons tem também a leitura do chat)."""
+        if button is self.interactions_button:
+            return self.interactions_page, self.tts_page
+        return (self._page_buttons[button],)
+
+    def _open_subpage(self, page) -> None:
+        self.pages.setCurrentWidget(page)
+        if page is self.tts_page:
+            self.tts_page.reload()
+        self._update_tab_buttons()
 
     def _update_page_icons(self) -> None:
         current = self.pages.currentWidget()
@@ -1321,13 +1374,14 @@ class MainWindow(QMainWindow):
         self._update_goals_button()
         self._update_battle_button()
         self._update_page_icons()
-        sounds = self.pages.currentWidget() is self.interactions_page
+        sounds = self.pages.currentWidget() in self._pages_of(self.interactions_button)
         self.interactions_button.setIcon(qta.icon("mdi6.music-note-outline", color=p.accent if sounds else p.text))
         self.blacklist_page.set_palette(p)
         self.goals_page.set_palette(p)
         self.rankings_page.set_palette(p)
         self.activity_page.set_palette(p)
         self.interactions_page.set_palette(p)
+        self.tts_page.set_palette(p)
         self.battle_bar.set_palette(p)
         self.update_banner.set_palette(p)
         self.battle_bar.show_battle(self._battle, self.monitor.username)
@@ -1416,6 +1470,7 @@ class MainWindow(QMainWindow):
         self._refresh_timer.stop()
         self.goals_page.flush()
         self.interactions_page.flush()
+        self.tts.shutdown()
         self.sound_player.shutdown()
         self.gift_images.shutdown()
         for worker in (self._library_worker, self._update_worker):

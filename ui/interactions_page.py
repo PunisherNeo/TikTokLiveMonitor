@@ -29,6 +29,7 @@ def _slider(value: int) -> QSlider:
 
 class InteractionsPage(QFrame):
     back_requested = Signal()
+    tts_requested = Signal()                     # abrir "Leitura do chat em voz alta"
     sync_requested = Signal()
     catalog_requested = Signal()
 
@@ -53,10 +54,13 @@ class InteractionsPage(QFrame):
         self.summary = QLabel()
         self.summary.setObjectName("muted")
         self.back = QPushButton("Voltar ao monitor")
+        self.tts_button = QPushButton("Leitura do chat")
+        self.tts_button.setToolTip("Ler em voz alta as mensagens do chat que começam com um prefixo")
         top = QHBoxLayout()
         top.setSpacing(12)
         top.addWidget(title)
         top.addWidget(self.summary, 1)
+        top.addWidget(self.tts_button)
         top.addWidget(self.back)
 
         settings = store.settings
@@ -221,6 +225,7 @@ class InteractionsPage(QFrame):
         layout.addLayout(body, 1)
 
         self.back.clicked.connect(self.back_requested)
+        self.tts_button.clicked.connect(self.tts_requested)
         self.enabled.toggled.connect(self._settings_changed)
         self.overlap.toggled.connect(self._settings_changed)
         self.repeat.toggled.connect(self._settings_changed)
@@ -476,6 +481,7 @@ class InteractionsPage(QFrame):
     def set_palette(self, palette: Palette) -> None:
         self._p = palette
         self.back.setIcon(qta.icon("mdi6.arrow-left", color=palette.accent))
+        self.tts_button.setIcon(qta.icon("mdi6.account-voice", color=palette.accent))
         self._search_icon.setIcon(qta.icon("mdi6.magnify", color=palette.muted))
         self.upload.setIcon(qta.icon("mdi6.upload", color=palette.on_accent))
         self.from_library.setIcon(qta.icon("mdi6.music-box-multiple-outline", color=palette.accent))
