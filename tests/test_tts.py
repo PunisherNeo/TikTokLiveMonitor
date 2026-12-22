@@ -33,6 +33,9 @@ for line in io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8"):     # o Piper 
     print(job["output_file"], flush=True)
 """
 
+FAKE_MODEL = b"m" * 1_500_000
+
+
 def fake_runtime_zip() -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
@@ -45,6 +48,10 @@ def fake_runtime_zip() -> bytes:
 
 @pytest.fixture
 def fake_downloads(monkeypatch):
+    # As vozes de mentira passam na conferência (no programa vale o md5 oficial).
+    import hashlib
+    fake_md5 = hashlib.md5(FAKE_MODEL).hexdigest()
+    monkeypatch.setattr(tts, "PIPER_VOICES", tuple(tts.replace(v, md5=fake_md5) for v in tts.PIPER_VOICES))
     # O "piper" daqui é um script Python que se comporta como o piper.exe no modo --json-input.
     monkeypatch.setattr(tts.PiperStore, "command",
                         lambda self: [sys.executable, str(self.runtime / "fake_piper.py")])
@@ -59,7 +66,7 @@ def fake_downloads(monkeypatch):
         if url.endswith(".onnx.json"):
             return json.dumps({"audio": {"sample_rate": 22050}}).encode()
         if url.endswith(".onnx"):
-            return b"m" * 1_500_000
+            return FAKE_MODEL
         if url.endswith(".mp3"):
             return b"ID3amostra"
         raise tts.TtsError("não encontrado")
@@ -183,7 +190,11 @@ def test_page_choose_preview_download_and_read_chat(window, server, wait):
     keys = [page.voice_list.item(r).data(0x0100) for r in range(page.voice_list.count())]
     piper_keys = [key for key in keys if key.startswith("piper:")]          # no Windows há também as dele
     assert piper_keys == ["piper:pt_BR-cadu-medium", "piper:pt_BR-edresson-low", "piper:pt_BR-faber-medium",
-                          "piper:pt_BR-jeff-medium", "piper:pt_PT-tugão-medium"]
+                          "piper:pt_BR-helena-medium", "piper:pt_BR-jeff-medium",
+                          "piper:pt_BR-dii-medium", "piper:pt_BR-miro-medium",     # uso não comercial: por último
+                          "piper:pt_PT-tugão-medium", "piper:pt_PT-dii-medium", "piper:pt_PT-miro-medium"]
+    assert [k for k in keys if k.startswith("kokoro:")] == ["kokoro:pm_alex", "kokoro:pf_dora", "kokoro:pm_santa"]
+    assert keys.index("kokoro:pm_alex") < keys.index("piper:pt_BR-dii-medium")
     assert keys[0] == "piper:pt_BR-cadu-medium" and "63 MB para baixar" in page.voice_list.item(0).text()
     assert keys.index("piper:pt_PT-tugão-medium") > keys.index("piper:pt_BR-jeff-medium")
     assert "Escolha uma voz" in page.status.text() or "desligada" in page.status.text()
@@ -243,3 +254,129 @@ def test_reading_respects_no_sounds_choice(window, server, wait, tmp_path):
     window._recording.sounds = True
     window._my_chat(ChatMessage(datetime.now().astimezone(), "s", "l", "Ana", "ana", "oi"))
     assert wait(lambda: window.played)
+
+
+def test_corrupted_voice_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(tts, "_download", lambda url, progress: b"{}" if url.endswith(".json") else b"x" * 2_000_000)
+    store = tts.PiperStore(tmp_path / "voz")
+    with pytest.raises(tts.TtsError, match="corrompido"):
+        store.install(tts.PIPER_VOICES[0], lambda pct: None)
+    assert not store.installed(tts.PIPER_VOICES[0])
+
+
+FAKE_SHERPA = """import sys, wave
+opts = dict(a[2:].split("=", 1) for a in sys.argv[1:] if a.startswith("--"))
+text = [a for a in sys.argv[1:] if not a.startswith("--")][-1]
+assert opts["kokoro-lang"] == "pt-br" and opts["kokoro-model"].endswith("model.int8.onnx")
+for name in ("kokoro-model", "kokoro-voices", "kokoro-tokens"):
+    open(opts[name], "rb").close()
+with wave.open(opts["output-filename"], "wb") as out:
+    out.setnchannels(1); out.setsampwidth(2); out.setframerate(24000); out.writeframes(b"\\0\\0" * 2400)
+with open(opts["output-filename"] + ".txt", "w", encoding="utf-8") as note:
+    note.write(f"{text}|{opts['sid']}|{opts['kokoro-length-scale']}")
+"""
+
+
+def _tar(entries: dict) -> bytes:
+    import tarfile
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:bz2") as tar:
+        for name, data in entries.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    return buffer.getvalue()
+
+
+@pytest.fixture
+def fake_kokoro(monkeypatch):
+    calls = []
+
+    def download_file(url, target, sha256, progress):
+        calls.append((url, sha256))
+        progress(100)
+        if url == tts.SHERPA_URL:
+            top = "sherpa-onnx-v1.12.23-win-x64-shared/"
+            data = {top + "bin/sherpa-onnx-offline-tts.exe": b"exe", top + "bin/sherpa-onnx-offline-tts": b"bin",
+                    top + "bin/sherpa-onnx-offline-zeroshot-tts.exe": b"x", top + "bin/onnxruntime.dll": b"dll",
+                    top + "lib/sherpa-onnx-c-api.dll": b"dll", top + "lib/fake_sherpa.py": FAKE_SHERPA.encode(),
+                    top + "include/x.h": b"h"}
+        else:
+            top = "kokoro-int8-multi-lang-v1_0/"
+            data = {top + "model.int8.onnx": b"m", top + "voices.bin": b"v", top + "tokens.txt": b"t",
+                    top + "espeak-ng-data/pt_dict": b"pt", top + "dict/jieba.utf8": b"zh",
+                    top + "lexicon-zh.txt": b"zh", top + "date-zh.fst": b"zh", top + "LICENSE": b"Apache"}
+        target.write_bytes(_tar(data))
+        return target
+    monkeypatch.setattr(tts, "_download_file", download_file)
+    # .py não é extraído (só .exe e .dll): o teste põe o leitor de mentira depois
+    monkeypatch.setattr(tts.KokoroStore, "command",
+                        lambda self: [sys.executable, str(self.folder / "fake_sherpa.py")])
+    return calls
+
+
+def test_kokoro_store(tmp_path, fake_kokoro):
+    store = tts.KokoroStore(tmp_path / "voz")
+    assert not store.installed() and [v.installed for v in store.list()] == [False] * 3
+    assert "153 MB" in store.list()[0].detail and "3 vozes" in store.list()[0].detail and store.list()[0].license == "Apache 2.0"
+    store.install(lambda pct: None)
+    assert [url for url, _ in fake_kokoro] == [tts.SHERPA_URL, tts.KOKORO_URL]
+    assert all(sha for _, sha in fake_kokoro)                                  # sempre conferidos
+    assert store.installed()
+    names = sorted(p.name for p in store.runtime.iterdir())
+    assert names == sorted(["onnxruntime.dll", "sherpa-onnx-c-api.dll", store.executable().name])  # só o leitor
+    assert (store.model / "espeak-ng-data" / "pt_dict").exists() and not (store.model / "dict").exists()
+    assert not (store.model / "lexicon-zh.txt").exists() and not (store.model / "date-zh.fst").exists()
+    (store.folder / "fake_sherpa.py").write_text(FAKE_SHERPA, "utf-8")
+    target = tmp_path / "dora.wav"
+    store.synth(tts.kokoro_voice("kokoro:pf_dora"), "--Olá, tudo bem?", 0.8, target)
+    assert target.exists() and (tmp_path / "dora.wav.txt").read_text("utf-8") == "Olá, tudo bem?|42|1.25"
+    store.synth(tts.kokoro_voice("kokoro:pm_santa"), "oi", 1.0, tmp_path / "santa.wav")
+    assert (tmp_path / "santa.wav.txt").read_text("utf-8").split("|")[1] == "44"
+    store.remove()
+    assert not store.installed()
+
+
+def test_community_voices_checked_and_listed(tmp_path, monkeypatch):
+    helena = tts.piper_voice("piper:pt_BR-helena-medium")
+    assert helena.url(".onnx") == ("https://huggingface.co/brunodbarros/piper-tts-pt_BR-helena-medium/resolve/"
+                                   "6788f423a3b8af669f19b7155b5070df3d35c00e/pt_BR-helena-medium.onnx")
+    assert helena.url(".onnx.json").endswith("/pt_BR-helena-medium.onnx.json")
+    assert helena.sample_url().endswith("/sample.wav") and helena.commercial and helena.gender == "feminina"
+    dii = tts.piper_voice("piper:pt_PT-dii-medium")
+    assert not dii.commercial and "/OpenVoiceOS/pipertts_pt-PT_dii/" in dii.url(".onnx")
+    monkeypatch.setattr(tts, "_download", lambda url, progress: b"{}" if url.endswith(".json") else b"y" * 2_000_000)
+    with pytest.raises(tts.TtsError, match="corrompido"):                     # sha256 do Hugging Face
+        tts.PiperStore(tmp_path / "voz").install(helena, lambda pct: None)
+    voices = {v.key: v for v in tts.PiperStore(tmp_path / "voz").list()}
+    assert voices["piper:pt_BR-miro-medium"].license.startswith("CC BY-NC-ND")
+    assert voices["piper:pt_BR-faber-medium"].source == "Piper (oficial)"
+
+
+def test_page_kokoro_and_non_commercial(window, fake_kokoro, wait, monkeypatch):
+    window.interactions_button.click()
+    window.interactions_page.tts_button.click()
+    page = window.tts_page
+    page.select("kokoro:pf_dora")
+    assert not page.preview.isEnabled() and "amostra" in page.preview.toolTip()  # sem amostra antes de baixar
+    assert "Apache 2.0" in page.voice_info.text() and "feminina" in page.voice_list.currentItem().text()
+    page.use.click()                                            # baixa o pacote e passa a usar a Dora
+    assert wait(lambda: window.config.tts_voice == "kokoro:pf_dora")
+    (window.tts.kokoro.folder / "fake_sherpa.py").write_text(FAKE_SHERPA, "utf-8")
+    items = {page.voice_list.item(r).data(0x0100): page.voice_list.item(r).text()
+             for r in range(page.voice_list.count())}
+    assert all("para baixar" not in items[k] for k in ("kokoro:pf_dora", "kokoro:pm_alex", "kokoro:pm_santa"))
+    assert page.preview.isEnabled()
+    page.preview.click()
+    assert wait(lambda: window.played and window.played[-1][0] == ".wav")
+
+    asked = []
+    monkeypatch.setattr(page, "confirm_non_commercial", lambda voice: asked.append(voice.name) or False)
+    page.select("piper:pt_BR-dii-medium")
+    assert "uso não comercial" in page.voice_list.currentItem().text()
+    assert "não permite uso comercial" in page.voice_info.text()
+    page.download.click()
+    assert asked == ["Dii"] and "piper:pt_BR-dii-medium" not in page._busy   # cancelou: não baixa
+    page.select("piper:pt_BR-helena-medium")
+    page.download.click()
+    assert asked == ["Dii"]                                      # Helena é MIT: não pergunta

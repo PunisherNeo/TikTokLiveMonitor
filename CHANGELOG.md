@@ -1,5 +1,15 @@
 # Novidades
 
+## 1.13.0
+
+- **Mais vozes em português** na leitura do chat:
+  - **Helena** (feminina, Brasil): voz neural da comunidade no formato do Piper, licença MIT.
+  - **Kokoro: Dora** (feminina), **Alex** e **Santa** (masculinas), Brasil: vozes neurais do Kokoro-82M (licença Apache 2.0), lidas pelo sherpa-onnx (Apache 2.0). Vêm num pacote só de 153 MB (leitor + vozes), baixado do GitHub do sherpa-onnx. Não há amostra online: a prévia funciona depois de baixar.
+  - **Dii** (feminina) e **Miro** (masculina), Brasil e Portugal, do OpenVoiceOS: licença CC BY-NC-ND 4.0, **só uso não comercial**. Ficam no fim da lista, marcadas "uso não comercial", e o programa pede confirmação antes de baixar.
+- A lista de vozes mostra o gênero, o tipo (Piper, Kokoro ou Windows) e a licença de cada voz.
+- Todo download de voz é conferido (md5 das vozes oficiais do Piper; sha256 das vozes da comunidade e dos pacotes do Kokoro): se vier corrompido, o programa avisa e não usa.
+- Barras de rolagem horizontais seguem o tema (antes ficavam brancas no tema escuro).
+
 ## 1.12.0
 
 - **Leitura do chat em voz alta** (aba de sons > botão "Leitura do chat"): lê as mensagens da sua live que começam com um prefixo (padrão `!`, ex.: `!boa noite`); com o prefixo vazio, lê todas. Opções: falar o nome de quem escreveu ("Ana disse: …"), velocidade, volume, tamanho máximo e não ler quem está na lista de alerta. Links, emojis e "kkkkkkk" longos são limpos antes de falar.

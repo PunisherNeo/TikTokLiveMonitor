@@ -5,13 +5,16 @@ import qtawesome as qta
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-                               QListWidgetItem, QProgressBar, QPushButton, QSlider, QSpinBox, QVBoxLayout)
+                               QListWidgetItem, QMessageBox, QProgressBar, QPushButton, QSlider, QSpinBox,
+                               QVBoxLayout)
 
 from services.config_store import ConfigStore
 from services.tts import TtsWorker, Voice, piper_voice
 from ui.theme import Palette
 
-KIND_TEXT = {"windows": "voz do Windows", "piper": "voz neural"}
+KIND_TEXT = {"windows": "voz do Windows", "piper": "voz neural (Piper)", "kokoro": "voz neural (Kokoro)"}
+KIND_ORDER = {"piper": 0, "kokoro": 1, "windows": 2}
+ICONS = {"windows": "mdi6.microsoft-windows", "piper": "mdi6.waveform", "kokoro": "mdi6.creation"}
 
 
 def _slider(low: int, high: int, value: int) -> QSlider:
@@ -141,6 +144,8 @@ class TtsPage(QFrame):
         voices_title.setObjectName("statLabel")
         self.voice_list = QListWidget()
         self.voice_list.setAccessibleName("Vozes disponíveis")
+        self.voice_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.voice_list.setTextElideMode(Qt.ElideRight)              # texto longo termina em "…"
         self.voice_info = QLabel()
         self.voice_info.setObjectName("muted")
         self.voice_info.setWordWrap(True)
@@ -205,15 +210,16 @@ class TtsPage(QFrame):
     def reload(self) -> None:
         selected = self.selected_key()
         rank = {"Português (Brasil)": 0, "Português (Portugal)": 1}
+        # Por idioma; as de uso não comercial por último; depois Piper, Kokoro e Windows.
         self._voices = sorted(self.worker.voices(),
-                              key=lambda v: (rank.get(v.language, 2), v.kind != "piper", v.name.casefold()))
+                              key=lambda v: (rank.get(v.language, 2), not v.commercial, KIND_ORDER[v.kind],
+                                             v.name.casefold()))
         self.voice_list.blockSignals(True)
         self.voice_list.clear()
         for voice in self._voices:
             item = QListWidgetItem(self._item_text(voice))
             item.setData(Qt.UserRole, voice.key)
-            item.setIcon(qta.icon("mdi6.microsoft-windows" if voice.kind == "windows" else "mdi6.waveform",
-                                  color=self._p.accent if voice.installed else self._p.muted))
+            item.setIcon(qta.icon(ICONS[voice.kind], color=self._p.accent if voice.installed else self._p.muted))
             if not voice.installed:
                 item.setForeground(QColor(self._p.muted))
             item.setToolTip(self._describe(voice))
@@ -223,7 +229,12 @@ class TtsPage(QFrame):
         self._update_labels()
 
     def _item_text(self, voice: Voice) -> str:
-        parts = [voice.name, voice.language, KIND_TEXT[voice.kind]]
+        parts = [voice.name, voice.language]
+        if voice.gender:
+            parts.append(voice.gender)
+        parts.append(KIND_TEXT[voice.kind])
+        if not voice.commercial:
+            parts.append("uso não comercial")
         if voice.key in self._busy:
             parts.append(f"baixando {self._busy[voice.key]}%")
         elif voice.detail:
@@ -234,11 +245,24 @@ class TtsPage(QFrame):
     def _describe(self, voice: Voice) -> str:
         if voice.kind == "windows":
             return "Voz que já vem instalada no Windows. Funciona sem internet."
+        if voice.kind == "kokoro":
+            text = ("Voz neural Kokoro (licença Apache 2.0, uso comercial permitido), lida pelo sherpa-onnx. "
+                    "As três vozes Kokoro vêm num pacote só")
+            text += ", já baixado: funciona sem internet." if voice.installed else \
+                (f" ({voice.detail.split(' ')[0]} MB) e depois funcionam sem internet. Não há amostra online: "
+                 "a prévia funciona depois de baixar.")
+            return text
+        if voice.source.startswith("Piper"):
+            text = "Voz neural oficial do projeto Piper (licença MIT, uso comercial permitido)."
+        else:
+            text = f"Voz neural da comunidade ({voice.source}), no formato do Piper. Licença {voice.license}."
+        if not voice.commercial:
+            text += (" Atenção: essa licença não permite uso comercial (por exemplo, em lives que recebem "
+                     "presentes) nem modificar a voz.")
         if voice.installed:
-            return "Voz neural do projeto Piper (licença MIT), já baixada: funciona sem internet."
-        return ("Voz neural do projeto Piper (licença MIT), mais natural. É baixada uma vez "
-                f"({voice.detail.split(' ')[0]} MB) e depois funciona sem internet. "
-                "\"Ouvir prévia\" toca a amostra oficial antes de baixar.")
+            return text + " Já baixada: funciona sem internet."
+        return text + (f" É baixada uma vez ({voice.detail.split(' ')[0]} MB) e depois funciona sem internet. "
+                       "\"Ouvir prévia\" toca a amostra publicada antes de baixar.")
 
     def voice(self, key: str | None = None) -> Voice | None:
         key = key or self.selected_key()
@@ -252,16 +276,19 @@ class TtsPage(QFrame):
         for row in range(self.voice_list.count()):
             if self.voice_list.item(row).data(Qt.UserRole) == key:
                 self.voice_list.setCurrentRow(row)
+                self.voice_list.scrollToItem(self.voice_list.item(row))
                 break
         self._update_buttons()
 
     def _update_buttons(self) -> None:
         voice = self.voice()
         busy = voice is not None and voice.key in self._busy
-        self.preview.setEnabled(voice is not None)
-        self.download.setVisible(voice is not None and voice.kind == "piper" and not voice.installed)
+        self.preview.setEnabled(voice is not None and (voice.installed or voice.has_sample))
+        self.preview.setToolTip("" if self.preview.isEnabled() or voice is None else
+                                "Esta voz não tem amostra online: baixe para ouvir")
+        self.download.setVisible(voice is not None and voice.kind != "windows" and not voice.installed)
         self.download.setEnabled(not busy)
-        self.remove.setVisible(voice is not None and voice.kind == "piper" and voice.installed)
+        self.remove.setVisible(voice is not None and voice.kind != "windows" and voice.installed)
         self.use.setEnabled(voice is not None and not busy and voice.key != self.store.config.tts_voice)
         self.use.setText("Baixar e usar esta voz" if voice is not None and not voice.installed else "Usar esta voz")
         self.voice_info.setText(self._describe(voice) if voice else "")
@@ -277,11 +304,20 @@ class TtsPage(QFrame):
             self.worker.preview(voice.key, self.speed.value() / 100, self.volume.value() / 100, voice.name)
             self._status(f"Preparando a prévia da voz {voice.name}…")
 
+    def _start_kokoro(self, voice: Voice) -> None:
+        for other in self._voices:
+            if other.kind == "kokoro":
+                self._busy[other.key] = 0
+
     def download_selected(self) -> None:
         voice = self.voice()
         if voice is None or voice.installed or voice.key in self._busy:
             return
+        if not voice.commercial and not self.confirm_non_commercial(voice):
+            return
         self._busy[voice.key] = 0
+        if voice.kind == "kokoro":
+            self._start_kokoro(voice)
         self.worker.install(voice.key)
         self._status(f"Baixando a voz {voice.name}…")
         self._refresh_item(voice.key)
@@ -289,8 +325,20 @@ class TtsPage(QFrame):
 
     def remove_selected(self) -> None:
         voice = self.voice()
-        if voice is not None and voice.kind == "piper" and voice.installed:
+        if voice is not None and voice.kind != "windows" and voice.installed:
             self.worker.remove(voice.key)
+
+    def confirm_non_commercial(self, voice: Voice) -> bool:
+        box = QMessageBox(QMessageBox.Warning, "Voz de uso não comercial",
+                          f"A voz {voice.name} ({voice.source}) tem a licença {voice.license.split(':')[0]}, "
+                          "que não permite uso comercial.", parent=self)
+        box.setInformativeText("Lives que recebem presentes do TikTok podem contar como uso comercial. "
+                               "Baixar mesmo assim?")
+        yes = box.addButton("Baixar", QMessageBox.AcceptRole)
+        cancel = box.addButton("Cancelar", QMessageBox.RejectRole)
+        box.setDefaultButton(cancel)
+        box.exec()
+        return box.clickedButton() is yes
 
     def use_selected(self) -> None:
         voice = self.voice()
@@ -316,6 +364,10 @@ class TtsPage(QFrame):
 
     # ------------------------------------------------------------ eventos do trabalhador
     def _progress(self, key: str, pct: int) -> None:
+        if key.startswith("kokoro:"):                  # um pacote só: a porcentagem vale para as três
+            for other in [k for k in self._busy if k.startswith("kokoro:")]:
+                self._busy[other] = pct
+                self._refresh_item(other)
         if key in self._busy:
             self._busy[key] = pct
             self._refresh_item(key)

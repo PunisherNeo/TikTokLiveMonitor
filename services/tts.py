@@ -1,17 +1,21 @@
-"""Leitura em voz alta: vozes do Windows (SAPI) e vozes neurais Piper (baixadas sob demanda).
+"""Leitura em voz alta: vozes do Windows, vozes Piper e vozes Kokoro (baixadas sob demanda).
 
 Vozes do Windows: as que já vêm instaladas (Maria, Daniel…), pelas duas listas do
 sistema (a clássica e a "OneCore" do Windows 10/11).
 
 Vozes Piper (https://github.com/rhasspy/piper, licença MIT): o programa baixa o
-leitor (piper.exe, ~22 MB) do GitHub e cada voz (~60 MB) do Hugging Face, só
-quando o usuário pede. Cada voz tem uma amostra para ouvir antes de baixar.
+leitor (piper.exe, ~22 MB) do GitHub e cada voz (~60 MB) do Hugging Face, só quando
+o usuário pede. Além das oficiais, há vozes da comunidade no mesmo formato.
+
+Vozes Kokoro (Kokoro-82M, licença Apache 2.0) pelo leitor sherpa-onnx (Apache 2.0):
+um pacote só (~150 MB, do GitHub do sherpa-onnx) com as três vozes em português.
 
 Tudo aqui é sem interface: a geração do áudio roda numa thread (TtsWorker) e
 devolve um WAV pronto para o tocador de sons.
 """
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
@@ -20,11 +24,13 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
+import tempfile
 import threading
 import time
 import unicodedata
 import zipfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable
 
@@ -35,18 +41,29 @@ from services.app_log import logger
 PIPER_ZIP_URL = "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip"
 PIPER_ZIP_SIZE = 22_477_236
 VOICES_URL = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0"
+HF = "https://huggingface.co"
 SAMPLE_TEXT = "Olá! Eu sou a voz {name}. É assim que eu vou ler as mensagens do chat da sua live."
 KEEP_AUDIO_FILES = 40
 WINDOWS = sys.platform == "win32"
+LANGUAGES = {"pt_BR": "Português (Brasil)", "pt_PT": "Português (Portugal)"}
+NON_COMMERCIAL = "CC BY-NC-ND 4.0: só uso não comercial"
 
 
 @dataclass(frozen=True)
 class PiperVoice:
-    name: str            # "faber"
+    name: str            # identificador: "faber", "helena", "dii"…
     language: str        # "pt_BR"
     quality: str         # "medium"
-    label: str           # "Faber (masculina)"
+    label: str           # nome mostrado
     size_mb: int
+    md5: str = ""        # conferência do download (vozes oficiais: md5 do voices.json)
+    gender: str = "masculina"
+    sha256: str = ""     # conferência do download (vozes da comunidade: sha256 do Hugging Face)
+    base_url: str = ""   # vozes da comunidade: pasta no Hugging Face (com a versão fixada)
+    model_file: str = "" # vozes da comunidade: nome do modelo lá, sem o ".onnx"
+    sample_file: str = ""
+    license: str = "MIT"
+    source: str = "Piper (oficial)"
 
     @property
     def key(self) -> str:
@@ -63,36 +80,99 @@ class PiperVoice:
         return plain
 
     def url(self, suffix: str) -> str:
+        if self.base_url:
+            return f"{self.base_url}/{self.model_file}{suffix}"
         family = self.language.split("_")[0]
         return f"{VOICES_URL}/{family}/{self.language}/{self.name}/{self.quality}/{self.file_stem}{suffix}"
 
     def sample_url(self) -> str:
+        if self.base_url:
+            return f"{self.base_url}/{self.sample_file}"
         family = self.language.split("_")[0]
         return f"{VOICES_URL}/{family}/{self.language}/{self.name}/{self.quality}/samples/speaker_0.mp3"
 
+    @property
+    def commercial(self) -> bool:
+        return "não comercial" not in self.license
 
-# As vozes em português da lista oficial do Piper (VOICES.md).
+
+def _community(name, language, label, gender, repo, revision, model_file, sha256, license="MIT", source=""):
+    return PiperVoice(name, language, "medium", label, 64, gender=gender, sha256=sha256,
+                      base_url=f"{HF}/{repo}/resolve/{revision}", model_file=model_file.removesuffix(".onnx"),
+                      sample_file="sample.wav",
+                      license=license, source=source or repo.split("/")[0])
+
+
+_OVOS = "OpenVoiceOS"
 PIPER_VOICES = (
-    PiperVoice("faber", "pt_BR", "medium", "Faber", 63),
-    PiperVoice("cadu", "pt_BR", "medium", "Cadu", 63),
-    PiperVoice("jeff", "pt_BR", "medium", "Jeff", 63),
-    PiperVoice("edresson", "pt_BR", "low", "Edresson", 63),
-    PiperVoice("tugão", "pt_PT", "medium", "Tugão (Portugal)", 63),
+    # Oficiais (lista VOICES.md do Piper, versão 1.0.0 das vozes)
+    PiperVoice("faber", "pt_BR", "medium", "Faber", 63, "e0724a2f07965f6523d2a1e96b488a4c"),
+    PiperVoice("cadu", "pt_BR", "medium", "Cadu", 63, "6f3a6e23694c9088e3696a15191af2cc"),
+    PiperVoice("jeff", "pt_BR", "medium", "Jeff", 63, "dfb93e9da48638f9efa6b63fdb0b7030"),
+    PiperVoice("edresson", "pt_BR", "low", "Edresson", 63, "53e365c040dd07890fe1855b64c7cc58"),
+    PiperVoice("tugão", "pt_PT", "medium", "Tugão", 63, "0642048511ffe36c3b519520614b53f4"),
+    # Comunidade, no formato do Piper
+    _community("helena", "pt_BR", "Helena", "feminina", "brunodbarros/piper-tts-pt_BR-helena-medium",
+               "6788f423a3b8af669f19b7155b5070df3d35c00e", "pt_BR-helena-medium.onnx",
+               "4b0c1da4abe96fdecbf3c581d4f14d6411fdc0600838b824453680387b36a5e4", source="brunodbarros"),
+    _community("dii", "pt_BR", "Dii", "feminina", "OpenVoiceOS/pipertts_pt-BR_dii",
+               "f44c9fc612d6e27a847b57bb042c1ef67f07cd2e", "dii_pt-BR.onnx",
+               "fb15a447ba7482b922e1d2fefea71c1031f760e72be24cce7794e26fe11d086b", NON_COMMERCIAL, _OVOS),
+    _community("miro", "pt_BR", "Miro", "masculina", "OpenVoiceOS/pipertts_pt-BR_miro",
+               "bb3c79a323d3538b528df60508343cfdf37f3def", "miro_pt-BR.onnx",
+               "93855939fec66c91342f6461b398a0975969824cdefb28378df6bfd92652c5a1", NON_COMMERCIAL, _OVOS),
+    _community("dii", "pt_PT", "Dii", "feminina", "OpenVoiceOS/pipertts_pt-PT_dii",
+               "a02b66da9005ee419aed7c69dff2a822b98db926", "dii_pt-PT.onnx",
+               "1cfdb672fd9ff00aa76ae7c7a5d032bf85c2d7b48b596997383b0131acc522d2", NON_COMMERCIAL, _OVOS),
+    _community("miro", "pt_PT", "Miro", "masculina", "OpenVoiceOS/pipertts_pt-PT_miro",
+               "ffbb4e1a78c1e59a4c1cd9404a27a85261717e80", "miro_pt-PT.onnx",
+               "b7d03d4e5c51a321983b74fd5564f0ee986e17b2dc4e05cda834f9a14a149e7c", NON_COMMERCIAL, _OVOS),
 )
 
 
 @dataclass(frozen=True)
+class KokoroVoice:
+    speaker: str         # "pf_dora"
+    sid: int             # número da voz no voices.bin do sherpa-onnx (Kokoro v1.0)
+    label: str
+    gender: str
+
+    @property
+    def key(self) -> str:
+        return f"kokoro:{self.speaker}"
+
+
+KOKORO_VOICES = (KokoroVoice("pf_dora", 42, "Dora", "feminina"),
+                 KokoroVoice("pm_alex", 43, "Alex", "masculina"),
+                 KokoroVoice("pm_santa", 44, "Santa", "masculina"))
+SHERPA_URL = ("https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.23/"
+              "sherpa-onnx-v1.12.23-win-x64-shared.tar.bz2")
+SHERPA_SHA256 = "cff9ce91e5dde019d0dd37f7a2fa5b07ded7c920d9c7a78985ca3fa0ede69676"
+KOKORO_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2"
+KOKORO_SHA256 = "72c347230107ef8a31098ec4d468a605244beef5f1ed00db97efa13518800653"
+KOKORO_MB = 153                       # leitor (21 MB) + vozes (132 MB)
+
+
+@dataclass(frozen=True)
 class Voice:
-    key: str                 # "win:<id do sistema>" ou "piper:<voz>"
+    key: str                 # "win:<id do sistema>", "piper:<voz>" ou "kokoro:<voz>"
     name: str
-    kind: str                # "windows" ou "piper"
+    kind: str                # "windows", "piper" ou "kokoro"
     language: str            # "Português (Brasil)", "Inglês"…
     installed: bool
     detail: str = ""         # ex.: "63 MB para baixar"
+    gender: str = ""
+    license: str = ""
+    source: str = ""
+    has_sample: bool = False # dá para ouvir uma amostra antes de baixar
 
     @property
     def portuguese(self) -> bool:
         return self.language.startswith("Português")
+
+    @property
+    def commercial(self) -> bool:
+        return "não comercial" not in self.license
 
 
 class TtsError(Exception):
@@ -259,9 +339,9 @@ class PiperStore:
         result = []
         for voice in PIPER_VOICES:
             ready = self.installed(voice)
-            language = "Português (Brasil)" if voice.language == "pt_BR" else "Português (Portugal)"
-            result.append(Voice(voice.key, voice.label, "piper", language, ready,
-                                "" if ready else f"{voice.size_mb} MB para baixar"))
+            result.append(Voice(voice.key, voice.label, "piper", LANGUAGES[voice.language], ready,
+                                "" if ready else f"{voice.size_mb} MB para baixar", voice.gender, voice.license,
+                                voice.source, has_sample=True))
         return result
 
     # ---- downloads
@@ -302,6 +382,9 @@ class PiperStore:
         model = _download(voice.url(".onnx"), progress)
         if len(model) < 1_000_000:
             raise TtsError(f"a voz {voice.label} veio incompleta; tente de novo")
+        if (voice.md5 and hashlib.md5(model).hexdigest() != voice.md5) or \
+                (voice.sha256 and hashlib.sha256(model).hexdigest() != voice.sha256):
+            raise TtsError(f"a voz {voice.label} veio diferente da publicada (download corrompido); tente de novo")
         self.voices.mkdir(parents=True, exist_ok=True)
         target = self.model(voice)
         for path, data in ((Path(f"{target}.json"), config), (target, model)):
@@ -372,6 +455,104 @@ class PiperStore:
                 self._drop_key(key)
 
 
+class KokoroStore:
+    """Leitor sherpa-onnx e o pacote Kokoro, em <dados>/voz/kokoro/."""
+
+    def __init__(self, folder: Path):
+        self.folder = folder / "kokoro"
+        self.runtime = self.folder / "sherpa"
+        self.model = self.folder / "modelo"
+
+    def executable(self) -> Path:
+        return self.runtime / ("sherpa-onnx-offline-tts.exe" if WINDOWS else "sherpa-onnx-offline-tts")
+
+    def command(self) -> list[str]:
+        return [_short(self.executable())]
+
+    def installed(self) -> bool:
+        return self.executable().exists() and (self.model / "model.int8.onnx").exists() and \
+            (self.model / "voices.bin").exists() and (self.model / "espeak-ng-data").is_dir()
+
+    def list(self) -> list[Voice]:
+        ready = self.installed()
+        detail = "" if ready else f"{KOKORO_MB} MB para baixar (3 vozes)"
+        return [Voice(v.key, v.label, "kokoro", "Português (Brasil)", ready, detail, v.gender, "Apache 2.0",
+                      "Kokoro-82M") for v in KOKORO_VOICES]
+
+    def install(self, progress: Callable[[int], None]) -> None:
+        self.folder.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=self.folder) as temporary:
+            work = Path(temporary)
+            runtime = _download_file(SHERPA_URL, work / "sherpa.tar.bz2", SHERPA_SHA256,
+                                     lambda pct: progress(pct * 15 // 100))
+            model = _download_file(KOKORO_URL, work / "kokoro.tar.bz2", KOKORO_SHA256,
+                                   lambda pct: progress(15 + pct * 80 // 100))
+            # Leitor: o .exe e as DLLs (de bin/ e lib/) juntos numa pasta só.
+            new_runtime = work / "sherpa"
+            wanted = self.executable().name
+            _extract(runtime, new_runtime, keep=lambda rel: rel.name == wanted or rel.suffix.lower() == ".dll",
+                     flatten=True)
+            # Vozes: o modelo, as vozes e os dados do espeak (o que é do chinês fica de fora).
+            new_model = work / "modelo"
+            _extract(model, new_model, keep=lambda rel: not (rel.parts[0] == "dict" or rel.name.endswith(".fst")
+                                                             or rel.name == "lexicon-zh.txt"))
+            progress(98)
+            if not (new_runtime / self.executable().name).exists() or not (new_model / "model.int8.onnx").exists():
+                raise TtsError("o pacote Kokoro veio incompleto; tente de novo")
+            for target, source in ((self.runtime, new_runtime), (self.model, new_model)):
+                shutil.rmtree(target, ignore_errors=True)
+                source.rename(target)
+        progress(100)
+
+    def remove(self) -> None:
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+    def synth(self, voice: KokoroVoice, text: str, speed: float, target: Path) -> None:
+        if not self.installed():
+            raise TtsError("as vozes Kokoro não estão baixadas")
+        length = round(1.0 / max(0.5, min(2.0, speed)), 2)
+        text = text.lstrip("-") or text                 # "-" no começo viraria uma opção do leitor
+        m = self.model
+        command = [*self.command(), f"--kokoro-model={_short(m / 'model.int8.onnx')}",
+                   f"--kokoro-voices={_short(m / 'voices.bin')}", f"--kokoro-tokens={_short(m / 'tokens.txt')}",
+                   f"--kokoro-data-dir={_short(m / 'espeak-ng-data')}", "--kokoro-lang=pt-br",
+                   f"--kokoro-length-scale={length}", "--num-threads=2", f"--sid={voice.sid}",
+                   f"--output-filename={_short(target)}", text]
+        try:
+            result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.PIPE, timeout=60, cwd=str(self.runtime),
+                                    creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0)
+        except subprocess.TimeoutExpired as ex:
+            raise TtsError("a voz Kokoro demorou demais para falar") from ex
+        except OSError as ex:
+            raise TtsError(f"não foi possível abrir o leitor Kokoro ({ex})") from ex
+        if result.returncode != 0 or not target.exists():
+            detail = result.stderr.decode("utf-8", "replace").strip().splitlines()[-1:] if result.stderr else []
+            logger.warning("Kokoro falhou (%s): %s", result.returncode, detail)
+            raise TtsError("a voz Kokoro não conseguiu falar")
+
+
+def _extract(archive: Path, target: Path, keep: Callable[[Path], bool], flatten: bool = False) -> None:
+    """Extrai um .tar.bz2 sem a pasta de cima, com segurança (nada fora de `target`)."""
+    target.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(archive, "r:bz2") as tar:
+        for member in tar:
+            parts = Path(member.name).parts
+            if len(parts) < 2 or ".." in parts or member.name.startswith(("/", "\\")):
+                continue
+            relative = Path(*parts[1:])
+            if not member.isfile() or not keep(relative):
+                continue
+            destination = target / (relative.name if flatten else relative)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            with tar.extractfile(member) as source, open(destination, "wb") as out:
+                shutil.copyfileobj(source, out)
+
+
+def kokoro_voice(key: str) -> KokoroVoice | None:
+    return next((voice for voice in KOKORO_VOICES if voice.key == key), None)
+
+
 def _short(path: Path) -> str:
     """Caminho curto do Windows (sem acentos): o piper.exe não abre "C:\\Users\\José\\…".
 
@@ -388,6 +569,36 @@ def _short(path: Path) -> str:
 
 def piper_voice(key: str) -> PiperVoice | None:
     return next((voice for voice in PIPER_VOICES if voice.key == key), None)
+
+
+def _download_file(url: str, target: Path, sha256: str, progress: Callable[[int], None]) -> Path:
+    """Baixa direto para o disco (pacotes grandes) e confere o sha256."""
+    import httpx
+    digest = hashlib.sha256()
+    try:
+        with httpx.Client(follow_redirects=True, timeout=httpx.Timeout(30.0, read=60.0),
+                          headers={"User-Agent": "TikTokLiveMonitor"}) as client:
+            with client.stream("GET", url) as response:
+                if response.status_code == 404:
+                    raise TtsError("o arquivo não foi encontrado no servidor das vozes")
+                response.raise_for_status()
+                total = int(response.headers.get("content-length") or 0)
+                received, last = 0, -1
+                with open(target, "wb") as out:
+                    for chunk in response.iter_bytes(512 * 1024):
+                        out.write(chunk)
+                        digest.update(chunk)
+                        received += len(chunk)
+                        if total:
+                            pct = min(100, received * 100 // total)
+                            if pct != last:
+                                progress(pct)
+                                last = pct
+    except httpx.HTTPError as ex:
+        raise TtsError(f"não foi possível baixar ({type(ex).__name__}); confira a internet") from ex
+    if sha256 and digest.hexdigest() != sha256:
+        raise TtsError("o download veio diferente do publicado (corrompido); tente de novo")
+    return target
 
 
 def _download(url: str, progress: Callable[[int], None]) -> bytes:
@@ -439,6 +650,7 @@ class TtsWorker(QThread):
         self.folder = folder
         self.audio = folder / "falas"
         self.piper = PiperStore(folder)
+        self.kokoro = KokoroStore(folder)
         self._jobs: queue.Queue[Job | None] = queue.Queue()
         self._pending_speech = 0
         self._count = 0
@@ -480,7 +692,7 @@ class TtsWorker(QThread):
     def voices(self) -> list[Voice]:
         if self._windows_cache is None:
             self._windows_cache = windows_voices()
-        return self._windows_cache + self.piper.list()
+        return self._windows_cache + self.piper.list() + self.kokoro.list()
 
     def shutdown(self) -> None:
         self._jobs.put(None)
@@ -515,6 +727,15 @@ class TtsWorker(QThread):
                     self._pending_speech = max(0, self._pending_speech - 1)
 
     def _run(self, job: Job) -> None:
+        if job.voice.startswith("kokoro:") and job.kind in ("install", "remove"):
+            if job.kind == "install":
+                if not self.kokoro.installed():
+                    self.kokoro.install(lambda pct: self.progress.emit(job.voice, pct))
+            else:
+                self.kokoro.remove()
+            for voice in KOKORO_VOICES:                 # um pacote só para as três vozes
+                self.installed.emit(voice.key)
+            return
         if job.kind == "install":
             voice = piper_voice(job.voice)
             if voice is None:
@@ -537,9 +758,14 @@ class TtsWorker(QThread):
             target.write_bytes(_download(voice.sample_url(), lambda pct: None))
             self.ready.emit(str(target), job.volume, job.tag)
             return
+        kokoro = kokoro_voice(job.voice)
+        if job.kind == "preview" and kokoro is not None and not self.kokoro.installed():
+            raise TtsError("as vozes Kokoro não têm amostra online: baixe o pacote para ouvir a prévia")
         target = self._new_file(".wav")
         if voice is not None:
             self.piper.synth(voice, job.text, job.speed, target)
+        elif kokoro is not None:
+            self.kokoro.synth(kokoro, job.text, job.speed, target)
         elif job.voice.startswith("win:"):
             if not WINDOWS:
                 raise TtsError("vozes do Windows só funcionam no Windows")
