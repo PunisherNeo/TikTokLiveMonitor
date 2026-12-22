@@ -554,17 +554,15 @@ def kokoro_voice(key: str) -> KokoroVoice | None:
 
 
 def _short(path: Path) -> str:
-    """Caminho curto do Windows (sem acentos): o piper.exe não abre "C:\\Users\\José\\…".
-
-    O arquivo de saída ainda não existe, então encurta a pasta e junta o nome."""
+    """Caminho com as pastas no formato curto do Windows (sem acentos): o piper.exe e o leitor
+    Kokoro não abrem "C:\\Users\\José\\…". O nome do arquivo fica como está (os nossos não têm acento)."""
     if not WINDOWS:
         return str(path)
     import ctypes
-    folder, name = (path, "") if path.exists() else (path.parent, path.name)
     buffer = ctypes.create_unicode_buffer(1024)
-    size = ctypes.windll.kernel32.GetShortPathNameW(str(folder), buffer, 1024)
-    short = buffer.value if 0 < size < 1024 else str(folder)
-    return str(Path(short) / name) if name else short
+    size = ctypes.windll.kernel32.GetShortPathNameW(str(path.parent), buffer, 1024)
+    folder = buffer.value if 0 < size < 1024 else str(path.parent)
+    return str(Path(folder) / path.name)
 
 
 def piper_voice(key: str) -> PiperVoice | None:
