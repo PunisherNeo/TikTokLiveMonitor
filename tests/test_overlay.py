@@ -1,0 +1,187 @@
+"""Overlay para OBS / LIVE Studio: servidor local, alertas, top e meta."""
+import json
+import socket
+import threading
+from datetime import datetime
+
+import fake_tiktok as fake
+import httpx
+import pytest
+from PySide6.QtGui import QGuiApplication
+
+from models.events import GiftReceived, SessionStats
+from services.blacklist import Blacklist
+from services.config_store import Config, ConfigStore
+from services.goals import GoalBoard
+from services.likes import GiftBoard
+from services.monitor import Monitor
+from services.overlay import OverlayServer, build_state, gift_alert
+from services.secret_store import SecretStore
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class Listener:
+    """Faz o papel do OBS: lê os eventos da página."""
+    def __init__(self, port):
+        self.events, self.error = [], None
+        self._url = f"http://127.0.0.1:{port}/eventos"
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
+        try:
+            with httpx.stream("GET", self._url, timeout=20) as response:
+                name = ""
+                for line in response.iter_lines():
+                    if line.startswith("event: "):
+                        name = line[7:]
+                    elif line.startswith("data: "):
+                        self.events.append((name, json.loads(line[6:])))
+        except httpx.HTTPError as ex:
+            self.error = ex
+
+    def last(self, kind):
+        return next((data for name, data in reversed(self.events) if name == kind), None)
+
+    def all(self, kind):
+        return [data for name, data in self.events if name == kind]
+
+
+def gift(name="Ana", gift_name="Rosa", count=1, price=1, image=None, gift_type=1):
+    return GiftReceived(datetime.now().astimezone(), "s", "l", name, name.lower(), 5655, gift_name, count, price,
+                        image_url=image, gift_type=gift_type)
+
+
+def test_server_pages_and_protection(wait):
+    server = OverlayServer()
+    port = free_port()
+    server.start(port)
+    base = f"http://127.0.0.1:{port}"
+    for view in ("alerta", "top", "meta", "tudo"):
+        page = httpx.get(f"{base}/{view}")
+        assert page.status_code == 200 and "EventSource" in page.text
+    assert "default-src 'none'" in page.headers["content-security-policy"]
+    assert httpx.get(f"{base}/config.json").status_code == 404
+    assert httpx.get(f"{base}/../main.py").status_code == 404
+    assert httpx.get(f"{base}/top", headers={"Host": f"site-malicioso.com:{port}"}).status_code == 403
+    with pytest.raises(OSError):                                    # porta ocupada: avisa em vez de dividir
+        OverlayServer().start(port)
+    server.set_state({"a": 1})
+    listener = Listener(port)
+    assert wait(lambda: listener.last("estado") == {"a": 1})      # quem chega depois recebe o estado atual
+    server.alert({"user": "linha\nquebrada"})
+    assert wait(lambda: listener.last("alerta") == {"user": "linha\nquebrada"})
+    server.set_state({"a": 1})                                      # igual: não reenvia
+    server.set_state({"a": 2})
+    assert wait(lambda: listener.last("estado") == {"a": 2}) and len(listener.all("estado")) == 2
+    server.stop()
+    assert wait(lambda: server.clients() == 0)
+    with pytest.raises(httpx.HTTPError):
+        httpx.get(f"{base}/top", timeout=2)
+    server.start(port)                                              # liga de novo na mesma porta
+    assert httpx.get(f"{base}/top").status_code == 200
+    server.stop()
+
+
+def test_state_top_and_goal():
+    config, stats, board = Config(), SessionStats(), GiftBoard()
+    config.overlay_goal_target = 100
+    now = datetime.now().astimezone()
+    for index, coins in enumerate((50, 300, 20, 90)):
+        board.add_count(f"p{index}", "" if index == 1 else f"Pessoa {index}", coins, now)
+    stats.diamonds, stats.follows = 460, 7
+    state = build_state(config, stats, board)
+    assert state["top"] == [{"name": "@p1", "coins": 300}, {"name": "Pessoa 3", "coins": 90},
+                            {"name": "Pessoa 0", "coins": 50}]
+    assert state["goal"] == {"title": "Meta de moedas", "value": 460, "target": 100, "laps": 0}
+    config.overlay_goal_repeat = True
+    assert build_state(config, stats, board)["goal"] == {"title": "Meta de moedas", "value": 460, "target": 500,
+                                                         "laps": 4}
+    config.overlay_goal_kind, config.overlay_goal_title, config.overlay_color = "follows", " Rumo aos 100 ", "red;}"
+    state = build_state(config, stats, board)
+    assert state["goal"]["value"] == 7 and state["goal"]["title"] == "Rumo aos 100" and state["color"] == "#22D3EE"
+    assert gift_alert(gift(image="http://inseguro/x.png"))["image"] == ""
+    assert gift_alert(gift(image="https://p16.tiktok/x.png"))["image"] == "https://p16.tiktok/x.png"
+
+
+@pytest.fixture
+def window(app, tmp_path, server):
+    from ui.main_window import MainWindow
+    history = tmp_path / "historico_live"
+    store = ConfigStore(tmp_path / "config.json")
+    store.config.overlay_port = free_port()
+    w = MainWindow(Monitor(history), store, SecretStore(tmp_path / "k"), history,
+                   Blacklist(tmp_path / "blacklist.json"), GoalBoard(tmp_path / "metas.json"))
+    w.config.ask_history = False
+    w.config.show_summary = False
+    w.resize(1200, 800)
+    w.show()
+    yield w
+    w.close()
+
+
+def test_overlay_follows_the_live(window, server, wait):
+    window.open_overlay_page()
+    page = window.overlay_page
+    assert window.pages.currentWidget() is page and window.interactions_button.isChecked()
+    assert not window.overlay.running and not page.copy_buttons["top"].isEnabled()       # desligado por padrão
+    page.enabled.setChecked(True)
+    assert window.overlay.running and "Ligado" in page.status.text()
+    assert page.link_labels["alerta"].text().endswith("800 × 300")
+    page.top_count.setValue(5)
+    assert page.link_labels["top"].text().endswith("500 × 360")
+    page.copy_buttons["alerta"].click()
+    assert QGuiApplication.clipboard().text() == f"http://localhost:{window.config.overlay_port}/alerta"
+    page.min_coins.setValue(3)
+    page.goal_target.setValue(200)
+    page.goal_kind.setCurrentIndex(page.goal_kind.findData("diamonds"))
+    listener = Listener(window.config.overlay_port)
+    assert wait(lambda: listener.last("estado") is not None)
+    assert listener.last("estado")["goal"]["target"] == 200
+
+    window.user_input.setText("live_exemplo")
+    window.connect_button.click()
+    assert wait(lambda: window.monitor.state == "connected")
+    for n in range(1, 6):                                           # combo de 5 rosas: alerta a partir de 3
+        server.send(fake.gift("ana", "Ana", count=n, end=int(n == 5), group=9))
+    server.send(fake.follow("bia", "Bia"), fake.share("caio", "Caio"),
+                fake.gift("rival", "Rival", gift_type=2, price=500, name="Coroa"), )
+    server.send(fake.gift("fora", "Fora", gift_type=2, price=900, name="Leão"), room=fake.ROOM2)
+    assert wait(lambda: len(listener.all("alerta")) == 5)
+    alerts = listener.all("alerta")
+    assert [(a["user"], a["count"]) for a in alerts if a.get("gift") == "Rose" or a.get("combo")] == \
+        [("Ana", 3), ("Ana", 4), ("Ana", 5)]
+    assert {"kind": "follow", "user": "Bia", "text": "começou a seguir!"} in alerts
+    assert not any(a["user"] in ("Caio", "Fora") for a in alerts)   # compartilhamento desligado; outra live
+    assert wait(lambda: listener.last("estado")["goal"]["value"] == 505)
+    assert listener.last("estado")["top"] == [{"name": "Rival", "coins": 500}, {"name": "Ana", "coins": 5}]
+
+    page.test.click()                                               # exemplo, e depois volta ao de verdade
+    assert wait(lambda: listener.last("estado")["top"][0]["name"] == "Ana"
+                and listener.last("estado")["goal"]["value"] == 130)
+    window._end_overlay_example()
+    assert wait(lambda: listener.last("estado")["goal"]["value"] == 505)
+
+    old = window.config.overlay_port
+    page.port.setValue(free_port())
+    assert wait(lambda: window.overlay.running and window.overlay.port == page.port.value() != old)
+    page.enabled.setChecked(False)
+    assert not window.overlay.running
+    again = ConfigStore(window.store.path).config
+    assert (again.overlay_alert_min, again.overlay_goal_target, again.overlay_enabled) == (3, 200, False)
+    page.back.click()
+    assert window.pages.currentWidget() is window.body
+
+
+def test_port_in_use_is_explained(window):
+    with socket.socket() as busy:
+        busy.bind(("127.0.0.1", 0))
+        busy.listen()
+        window.config.overlay_port = busy.getsockname()[1]
+        window.config.overlay_enabled = True
+        window.overlay_page.apply_server()
+        assert not window.overlay.running and "já está em uso" in window.overlay_page.status.text()

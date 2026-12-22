@@ -1,5 +1,15 @@
 # Novidades
 
+## 1.16.0
+
+- **Overlay da live** para OBS e TikTok LIVE Studio (aba de sons > "Overlay da live", ou Configurações): links para colar como fonte de navegador, com fundo transparente:
+  - **Alerta** animado de presentes, com a imagem do presente; nos combos a quantidade sobe no mesmo alerta. Também avisa novos seguidores e, se quiser, compartilhamentos. Dá para definir o valor mínimo em moedas e o tempo na tela.
+  - **Top presenteadores** da live, de 1 a 10 pessoas.
+  - **Barra de meta** de moedas, novos seguidores, curtidas ou comentários, com título próprio e a opção de começar a próxima meta ao bater.
+  - **Tudo junto** numa fonte só, para a tela em pé da live.
+- "Mostrar exemplo" exibe dados de mentira por alguns segundos para posicionar as peças. A cor de destaque pode ser escolhida.
+- O overlay vem desligado e só funciona no próprio computador (ninguém da rede acessa).
+
 ## 1.15.0
 
 - A lista de vozes da leitura do chat agora tem **só português do Brasil**: saíram as vozes do Windows em inglês e outros idiomas e as de Portugal (Tugão, Dii e Miro de Portugal).

@@ -162,3 +162,16 @@ Vozes disponíveis:
 - **Vozes Kokoro:** Dora (feminina), Alex e Santa (masculinas), do [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (licença Apache 2.0), lidas pelo [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0). Um pacote só de 371 MB com as três vozes e o leitor, do GitHub do sherpa-onnx.
 
 "Ouvir prévia" toca a amostra publicada antes de baixar (as vozes Kokoro não têm amostra online: a prévia funciona depois de baixar). Todo download é conferido pela soma de verificação publicada.
+
+## Overlay para OBS / TikTok LIVE Studio
+
+Na aba de sons, o botão **Overlay da live** (ou Configurações > "Overlay da live…") liga uma página local com peças para a sua cena, de fundo transparente:
+
+| Peça | Link | Tamanho sugerido |
+|---|---|---|
+| Alerta de presentes e novos seguidores | `http://localhost:8777/alerta` | 800 × 300 |
+| Top presenteadores | `http://localhost:8777/top` | 500 × 256 (3 pessoas) |
+| Barra de meta (moedas, seguidores, curtidas ou comentários) | `http://localhost:8777/meta` | 800 × 130 |
+| Tudo junto | `http://localhost:8777/tudo` | 1080 × 1920 |
+
+No OBS, adicione uma fonte **Navegador** e cole o link. No TikTok LIVE Studio, use a fonte **Link**. "Mostrar exemplo" exibe dados de mentira por 15 segundos para posicionar as peças. Abra o programa antes do OBS; se ele for reaberto depois, as peças reconectam sozinhas. O servidor só aceita conexões do próprio computador.

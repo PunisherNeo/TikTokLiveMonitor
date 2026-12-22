@@ -35,11 +35,26 @@ class Config:
     tts_volume: int = 80
     tts_max_chars: int = 150
     tts_skip_blocked: bool = True      # não ler quem está como "Banido" na lista de alerta
+    # Overlay para OBS / TikTok LIVE Studio
+    overlay_enabled: bool = False
+    overlay_port: int = 8777
+    overlay_alert_min: int = 1         # moedas do presente (ou combo) para mostrar o alerta
+    overlay_alert_seconds: int = 5
+    overlay_alert_follow: bool = True
+    overlay_alert_share: bool = False
+    overlay_top_count: int = 3
+    overlay_goal_kind: str = "diamonds"
+    overlay_goal_target: int = 1000
+    overlay_goal_title: str = ""       # vazio: "Meta de moedas", conforme o que conta
+    overlay_goal_repeat: bool = False
+    overlay_color: str = "#22D3EE"
     splitter_panels: list[int] = field(default_factory=list)
     splitter_log: list[int] = field(default_factory=list)
 
 
-RANGES = {"tts_speed": (50, 200), "tts_volume": (0, 100), "tts_max_chars": (20, 500)}
+RANGES = {"tts_speed": (50, 200), "tts_volume": (0, 100), "tts_max_chars": (20, 500),
+          "overlay_port": (1024, 65535), "overlay_alert_min": (1, 50000), "overlay_alert_seconds": (2, 20),
+          "overlay_top_count": (1, 10), "overlay_goal_target": (1, 100_000_000)}
 
 
 def _valid(default, value, name: str = "") -> bool:

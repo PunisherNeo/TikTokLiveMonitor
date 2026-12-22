@@ -40,7 +40,7 @@ def palette(name: str) -> Palette:
     return LIGHT if name == "light" else DARK
 
 
-def stylesheet(p: Palette, check_image: str = "") -> str:
+def stylesheet(p: Palette, check_image: str = "", arrow_image: str = "") -> str:
     return f"""
 * {{ font-family: "Segoe UI", "Noto Sans", sans-serif; font-size: 10pt; color: {p.text}; }}
 QMainWindow, QDialog, QWidget#root {{ background: {p.background}; }}
@@ -58,6 +58,12 @@ QLineEdit:focus {{ border-color: {p.accent}; }}
 QSpinBox {{ background: {p.field}; border: 1px solid {p.border_strong}; border-radius: 8px; padding: 6px 8px; }}
 QSpinBox:focus {{ border-color: {p.accent}; }}
 QSpinBox::up-button, QSpinBox::down-button {{ width: 18px; border: none; background: transparent; }}
+QComboBox {{ background: {p.field}; border: 1px solid {p.border_strong}; border-radius: 8px; padding: 6px 10px; }}
+QComboBox::drop-down {{ border: none; background: transparent; width: 26px; }}
+QComboBox::down-arrow {{ image: url("{arrow_image}"); width: 16px; height: 16px; }}
+QComboBox:focus {{ border-color: {p.accent}; }}
+QComboBox QAbstractItemView {{ background: {p.card}; border: 1px solid {p.border_strong}; outline: none;
+    selection-background-color: {p.selection}; selection-color: {p.text}; }}
 QCheckBox {{ spacing: 8px; }}
 QCheckBox::indicator {{ width: 16px; height: 16px; border: 1px solid {p.border_strong}; border-radius: 4px;
     background: {p.field}; }}

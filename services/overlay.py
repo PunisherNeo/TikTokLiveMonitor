@@ -1,0 +1,200 @@
+"""Overlay para OBS / TikTok LIVE Studio: um servidor local que mostra alertas, top e meta.
+
+Só escuta em 127.0.0.1 (este computador) e só entrega leitura: ninguém da rede acessa e
+a página não consegue mudar nada no programa. As novidades vão por Server-Sent Events.
+"""
+from __future__ import annotations
+
+import json
+import queue
+import re
+import socket
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+
+from models.events import Activity, GiftReceived, SessionStats, single_line
+from services.app_log import logger
+from services.gift_images import _safe_url
+from services.likes import RankBoard
+from services.overlay_page import PAGE
+
+VIEWS = ("alerta", "top", "meta", "tudo")
+MAX_CLIENTS = 24
+KEEP_ALIVE = 15
+GOAL_KINDS = {"diamonds": "Moedas", "follows": "Novos seguidores", "likes": "Curtidas", "messages": "Comentários"}
+DEFAULT_COLOR = "#22D3EE"
+_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def valid_color(text: str) -> str:
+    return text if _COLOR.match(text or "") else DEFAULT_COLOR
+
+
+# ------------------------------------------------------------------ o que mostrar
+def build_state(config, stats: SessionStats, gifters: RankBoard) -> dict[str, Any]:
+    value = int(getattr(stats, config.overlay_goal_kind, 0) if config.overlay_goal_kind in GOAL_KINDS
+                else stats.diamonds)
+    step = max(1, config.overlay_goal_target)
+    laps = value // step if config.overlay_goal_repeat else 0
+    title = config.overlay_goal_title.strip() or "Meta de " + GOAL_KINDS.get(config.overlay_goal_kind, "Moedas").lower()
+    return {
+        "color": valid_color(config.overlay_color), "seconds": config.overlay_alert_seconds,
+        "top_title": "Top presenteadores",
+        "top": [{"name": single_line(p.nickname or "@" + p.username), "coins": p.likes}
+                for p in gifters.ranking()[:config.overlay_top_count] if p.likes > 0],
+        "goal": {"title": title, "value": value, "target": step * (laps + 1), "laps": laps},
+    }
+
+
+def gift_alert(gift: GiftReceived) -> dict[str, Any]:
+    return {"kind": "gift", "user": single_line(gift.nickname or "@" + gift.username), "gift": gift.gift_label(),
+            "count": gift.quantity, "combo": gift.gift_type == 1, "coins": gift.diamond_total or 0,
+            "image": gift.image_url if _safe_url(gift.image_url) else ""}
+
+
+def activity_alert(activity: Activity) -> dict[str, Any]:
+    text = "começou a seguir!" if activity.kind == "follow" else "compartilhou a live!"
+    return {"kind": activity.kind, "user": single_line(activity.nickname or "@" + activity.username), "text": text}
+
+
+# ---------------------------------------------------------------------- servidor
+class _Server(ThreadingHTTPServer):
+    daemon_threads = True
+    # No Windows, "reuse" deixaria dois programas na mesma porta sem erro.
+    allow_reuse_address = sys.platform != "win32"
+
+    def server_bind(self) -> None:
+        if sys.platform == "win32":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+    def handle_error(self, request, client_address) -> None:
+        logger.debug("Overlay: conexão encerrada", exc_info=True)      # o OBS fechou a fonte: normal
+
+
+class OverlayServer:
+    def __init__(self):
+        self._server: _Server | None = None
+        self._clients: set[queue.Queue] = set()
+        self._lock = threading.Lock()
+        self._state = ""
+        self.port = 0
+
+    @property
+    def running(self) -> bool:
+        return self._server is not None
+
+    def clients(self) -> int:
+        with self._lock:
+            return len(self._clients)
+
+    def url(self, view: str) -> str:
+        return f"http://localhost:{self.port}/{view}"
+
+    def start(self, port: int) -> None:
+        """Abre a porta; OSError se ela já estiver em uso."""
+        self.stop()
+        server = _Server(("127.0.0.1", port), self._handler())
+        self._server, self.port = server, server.server_address[1]
+        threading.Thread(target=server.serve_forever, args=(0.2,), name="overlay", daemon=True).start()
+
+    def stop(self) -> None:
+        server, self._server = self._server, None
+        if server is None:
+            return
+        with self._lock:
+            for client in self._clients:
+                client.put(None)
+        server.shutdown()
+        server.server_close()
+
+    def set_state(self, state: dict[str, Any]) -> None:
+        text = json.dumps(state, ensure_ascii=False)
+        if text != self._state:
+            self._state = text
+            self._send("estado", text)
+
+    def alert(self, data: dict[str, Any]) -> None:
+        self._send("alerta", json.dumps(data, ensure_ascii=False))
+
+    def _send(self, event: str, data: str) -> None:
+        message = f"event: {event}\ndata: {data}\n\n".encode("utf-8")      # o JSON não tem quebras de linha
+        with self._lock:
+            for client in self._clients:
+                if client.qsize() < 200:                 # fonte travada: não acumula sem fim
+                    client.put(message)
+
+    def _join(self) -> queue.Queue | None:
+        with self._lock:
+            if len(self._clients) >= MAX_CLIENTS:
+                return None
+            client: queue.Queue = queue.Queue()
+            if self._state:
+                client.put(f"event: estado\ndata: {self._state}\n\n".encode("utf-8"))
+            self._clients.add(client)
+            return client
+
+    def _leave(self, client: queue.Queue) -> None:
+        with self._lock:
+            self._clients.discard(client)
+
+    def _handler(self):
+        overlay = self
+
+        class Handler(BaseHTTPRequestHandler):
+            timeout = 30
+
+            def do_GET(self) -> None:
+                host = (self.headers.get("Host") or "").rsplit(":", 1)[0].lower()
+                if host not in ("localhost", "127.0.0.1"):          # site de fora tentando ler pelo navegador
+                    self.send_error(403)
+                    return
+                path = self.path.split("?")[0].strip("/")
+                if path == "eventos":
+                    self._events()
+                elif path in VIEWS or not path:
+                    body = PAGE.encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Content-Security-Policy",
+                                     "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+                                     "img-src https:; connect-src 'self'")
+                    self.end_headers()
+                    self.wfile.write(body)
+                else:
+                    self.send_error(404)
+
+            def _events(self) -> None:
+                client = overlay._join()
+                if client is None:
+                    self.send_error(503)
+                    return
+                try:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    self.wfile.write(b"retry: 2000\n\n")
+                    self.wfile.flush()
+                    while True:
+                        try:
+                            message = client.get(timeout=KEEP_ALIVE)
+                        except queue.Empty:
+                            message = b": ok\n\n"
+                        if message is None:
+                            return
+                        self.wfile.write(message)
+                        self.wfile.flush()
+                except OSError:
+                    pass                                             # a fonte foi fechada
+                finally:
+                    overlay._leave(client)
+
+            def log_message(self, *args) -> None:
+                pass
+
+        return Handler
