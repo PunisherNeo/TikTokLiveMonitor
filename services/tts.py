@@ -428,6 +428,7 @@ class PiperStore:
         for other in list(self._processes):            # uma voz por vez: libera memória
             self._drop_key(other)
         flags = subprocess.CREATE_NO_WINDOW if WINDOWS else 0
+        _add_runtime_dlls(self.runtime)
         process = subprocess.Popen(
             [*self.command(), "--model", _short(self.model(voice)), "--json-input", "--quiet",
              "--length_scale", str(length)],
@@ -516,11 +517,12 @@ class KokoroStore:
         command = [*self.command(), f"--kokoro-model={_short(m / 'model.int8.onnx')}",
                    f"--kokoro-voices={_short(m / 'voices.bin')}", f"--kokoro-tokens={_short(m / 'tokens.txt')}",
                    f"--kokoro-data-dir={_short(m / 'espeak-ng-data')}", "--kokoro-lang=pt-br",
-                   f"--kokoro-length-scale={length}", "--num-threads=2", f"--sid={voice.sid}",
-                   f"--output-filename={_short(target)}", text]
+                   f"--kokoro-length-scale={length}", f"--num-threads={max(1, min(4, (os.cpu_count() or 2) - 1))}",
+                   f"--sid={voice.sid}", f"--output-filename={_short(target)}", _utf8_argument(text)]
+        _add_runtime_dlls(self.runtime)
         try:
             result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                    stderr=subprocess.PIPE, timeout=60, cwd=str(self.runtime),
+                                    stderr=subprocess.PIPE, timeout=90, cwd=str(self.runtime),
                                     creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0)
         except subprocess.TimeoutExpired as ex:
             raise TtsError("a voz Kokoro demorou demais para falar") from ex
@@ -529,7 +531,8 @@ class KokoroStore:
         if result.returncode != 0 or not target.exists():
             detail = result.stderr.decode("utf-8", "replace").strip().splitlines()[-1:] if result.stderr else []
             logger.warning("Kokoro falhou (%s): %s", result.returncode, detail)
-            raise TtsError("a voz Kokoro não conseguiu falar")
+            code = f"código {result.returncode & 0xFFFFFFFF:#x}"
+            raise TtsError(f"a voz Kokoro não conseguiu falar ({code}{': ' + detail[0][:120] if detail else ''})")
 
 
 def _extract(archive: Path, target: Path, keep: Callable[[Path], bool], flatten: bool = False) -> None:
@@ -551,6 +554,47 @@ def _extract(archive: Path, target: Path, keep: Callable[[Path], bool], flatten:
 
 def kokoro_voice(key: str) -> KokoroVoice | None:
     return next((voice for voice in KOKORO_VOICES if voice.key == key), None)
+
+
+def _utf8_argument(text: str) -> str:
+    """Texto com acento para um programa que lê os argumentos como UTF-8 (o leitor Kokoro).
+
+    O Windows entrega os argumentos na página de código do sistema (1252 no Brasil): "Olá" chegaria
+    com bytes que não são UTF-8 e o leitor fecha. Aqui o texto vai "disfarçado", de modo que, depois
+    dessa conversão do Windows, os bytes que chegam lá são exatamente o UTF-8 do texto."""
+    if not WINDOWS:
+        return text
+    import ctypes
+    kernel32 = ctypes.windll.kernel32
+    if kernel32.GetACP() == 65001:                    # Windows já em UTF-8
+        return text
+    raw = text.encode("utf-8")
+    wide = ctypes.create_unicode_buffer(len(raw) + 1)
+    size = kernel32.MultiByteToWideChar(0, 0, raw, len(raw), wide, len(raw))
+    disguised = wide[:size]
+    back = ctypes.create_string_buffer(len(raw) * 2 + 2)
+    size = kernel32.WideCharToMultiByte(0, 0, disguised, size, back, len(back), None, None)
+    if back.raw[:size] == raw:
+        return disguised
+    return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()    # sem acentos, mas fala
+
+
+RUNTIME_DLLS = ("msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll")
+
+
+def _add_runtime_dlls(folder: Path) -> None:
+    """Põe as bibliotecas do Visual C++ (que vêm com o nosso programa) ao lado do leitor de vozes,
+    para funcionar também em PCs que não as têm instaladas."""
+    if not WINDOWS:
+        return
+    import PySide6
+    source = Path(PySide6.__file__).parent
+    for name in RUNTIME_DLLS:
+        if not (folder / name).exists() and (source / name).exists():
+            try:
+                shutil.copyfile(source / name, folder / name)
+            except OSError as ex:
+                logger.info("Não foi possível copiar %s: %r", name, ex)
 
 
 def _short(path: Path) -> str:

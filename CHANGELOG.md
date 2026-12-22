@@ -1,5 +1,11 @@
 # Novidades
 
+## 1.13.1
+
+- **Correção das vozes Kokoro (Dora, Alex e Santa):** a prévia e a leitura falhavam com qualquer frase com acento ("Olá" já bastava), porque o Windows entregava o texto ao leitor numa codificação que ele não entende. Não é preciso baixar o pacote de novo.
+- Os leitores de vozes Kokoro e Piper agora funcionam também em PCs sem as bibliotecas do Visual C++ instaladas.
+- A tela mostra quando a prévia começa a tocar e, se der erro, um código que ajuda a achar a causa.
+
 ## 1.13.0
 
 - **Mais vozes em português** na leitura do chat:

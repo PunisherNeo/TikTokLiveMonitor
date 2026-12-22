@@ -267,6 +267,12 @@ def test_corrupted_voice_is_refused(tmp_path, monkeypatch):
 FAKE_SHERPA = """import sys, wave
 opts = dict(a[2:].split("=", 1) for a in sys.argv[1:] if a.startswith("--"))
 text = [a for a in sys.argv[1:] if not a.startswith("--")][-1]
+if sys.platform == "win32":          # o leitor de verdade recebe os bytes ANSI e os lê como UTF-8
+    import ctypes
+    ctypes.windll.kernel32.GetCommandLineA.restype = ctypes.c_char_p
+    raw = text.encode("mbcs", "replace")
+    assert raw in ctypes.windll.kernel32.GetCommandLineA()
+    text = raw.decode("utf-8")
 assert opts["kokoro-lang"] == "pt-br" and opts["kokoro-model"].endswith("model.int8.onnx")
 for name in ("kokoro-model", "kokoro-voices", "kokoro-tokens"):
     open(opts[name], "rb").close()
@@ -329,8 +335,8 @@ def test_kokoro_store(tmp_path, fake_kokoro):
     assert not (store.model / "lexicon-zh.txt").exists() and not (store.model / "date-zh.fst").exists()
     (store.folder / "fake_sherpa.py").write_text(FAKE_SHERPA, "utf-8")
     target = tmp_path / "dora.wav"
-    store.synth(tts.kokoro_voice("kokoro:pf_dora"), "--Olá, tudo bem?", 0.8, target)
-    assert target.exists() and (tmp_path / "dora.wav.txt").read_text("utf-8") == "Olá, tudo bem?|42|1.25"
+    store.synth(tts.kokoro_voice("kokoro:pf_dora"), "--Olá, tudo bem? Às vezes não é ÁÍÇ", 0.8, target)
+    assert target.exists() and (tmp_path / "dora.wav.txt").read_text("utf-8") == "Olá, tudo bem? Às vezes não é ÁÍÇ|42|1.25"
     store.synth(tts.kokoro_voice("kokoro:pm_santa"), "oi", 1.0, tmp_path / "santa.wav")
     assert (tmp_path / "santa.wav.txt").read_text("utf-8").split("|")[1] == "44"
     store.remove()

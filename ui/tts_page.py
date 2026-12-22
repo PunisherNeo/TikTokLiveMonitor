@@ -202,6 +202,7 @@ class TtsPage(QFrame):
         worker.progress.connect(self._progress)
         worker.installed.connect(self._installed)
         worker.failed.connect(self._failed)
+        worker.ready.connect(self._ready)
         self.set_palette(palette)
         self._update_labels()
         self.reload()
@@ -302,7 +303,8 @@ class TtsPage(QFrame):
         voice = self.voice()
         if voice is not None:
             self.worker.preview(voice.key, self.speed.value() / 100, self.volume.value() / 100, voice.name)
-            self._status(f"Preparando a prévia da voz {voice.name}…")
+            wait = " (leva alguns segundos)" if voice.kind == "kokoro" else ""
+            self._status(f"Preparando a prévia da voz {voice.name}{wait}…")
 
     def _start_kokoro(self, voice: Voice) -> None:
         for other in self._voices:
@@ -395,6 +397,10 @@ class TtsPage(QFrame):
                 self._use_after_download = ""
                 self.select(key)
                 self.use_selected()
+
+    def _ready(self, _path: str, _volume: float, tag: str) -> None:
+        if tag == "preview":
+            self._status("Tocando a prévia.")
 
     def _failed(self, message: str, tag: str) -> None:
         if tag in self._busy:
