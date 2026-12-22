@@ -28,6 +28,7 @@ class Monitor(QObject):
     battle_changed = Signal(object)        # BattleUpdate
     like_received = Signal(object)         # LikeBatch
     gift_sent = Signal(object)             # GiftReceived, no começo da sequência (para os sons)
+    gift_units = Signal(object, int)       # GiftReceived e quantas unidades novas chegaram agora
     gift_catalog = Signal(object)          # presentes disponíveis na sala
     foreign_gift = Signal(object)          # presente que chegou aqui, mas é para outro criador (batalha)
     battle_saved = Signal(object)          # BattleRecord
@@ -40,6 +41,7 @@ class Monitor(QObject):
     _battle = Signal(object)
     _like = Signal(object)
     _sent = Signal(object)
+    _units = Signal(object, int)
     _activity = Signal(object)
     _viewers = Signal(int)
 
@@ -65,6 +67,7 @@ class Monitor(QObject):
         self._battle.connect(self._handle_battle)
         self._like.connect(self._handle_like)
         self._sent.connect(self._handle_sent)
+        self._units.connect(self._handle_units)
         self._activity.connect(self._handle_activity)
         self._viewers.connect(self._handle_viewers)
         self._followers: set[str] = set()        # quem já foi contado como novo seguidor nesta sessão
@@ -102,6 +105,7 @@ class Monitor(QObject):
                                    on_battle=None if self.opponent else self._battle.emit,
                                    on_like=None if self.opponent else self._like.emit,
                                    on_gift_sent=None if self.opponent else self._sent.emit,
+                                   on_gift_units=None if self.opponent else self._units.emit,
                                    on_activity=None if self.opponent else self._activity.emit,
                                    on_viewers=None if self.opponent else self._viewers.emit)
         worker = LiveWorker(username, processor, self.auto_reconnect, self.sign_api_key, room_id)
@@ -173,6 +177,10 @@ class Monitor(QObject):
     def _handle_sent(self, gift: GiftReceived) -> None:
         if self.is_for_host(gift):
             self.gift_sent.emit(gift)
+
+    def _handle_units(self, gift: GiftReceived, added: int) -> None:
+        if self.is_for_host(gift):
+            self.gift_units.emit(gift, added)
 
     def _handle_gift(self, gift: GiftReceived) -> None:
         if not self.is_for_host(gift):

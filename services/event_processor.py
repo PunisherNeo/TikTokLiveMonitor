@@ -57,6 +57,7 @@ class EventProcessor:
                  on_battle: Callable[[BattleUpdate], None] | None = None,
                  on_like: Callable[[LikeBatch], None] | None = None,
                  on_gift_sent: Callable[[GiftReceived], None] | None = None,
+                 on_gift_units: Callable[[GiftReceived, int], None] | None = None,
                  on_activity: Callable[[Activity], None] | None = None,
                  on_viewers: Callable[[int], None] | None = None,
                  now: Callable[[], datetime] = local_now,
@@ -77,6 +78,8 @@ class EventProcessor:
         self._on_viewers = on_viewers
         # Avisado assim que um presente é enviado (no começo da sequência), para os sons de interação.
         self._on_gift_sent = on_gift_sent or (lambda gift: None)
+        # Unidades novas assim que chegam (num combo, a cada toque): para repetir o som pela quantidade.
+        self._on_gift_units = on_gift_units or (lambda gift, added: None)
         self._battle: BattleUpdate | None = None
         self._my_ids: set[int] = set()
         self._ended_battles: LimitedMemory = LimitedMemory(200)
@@ -238,6 +241,7 @@ class EventProcessor:
         streakable = gift_type == 1 or gift_type is None
         if not streakable:
             self._on_gift_sent(gift)
+            self._units(gift, gift.quantity)
             self._on_gift(gift)
             return
 
@@ -247,8 +251,10 @@ class EventProcessor:
             pending = self._streaks.pop(key, None)
             if pending:
                 gift = _merge(pending.gift, gift)
+                self._units(gift, gift.quantity - pending.gift.quantity)
             elif group_id is None or gift.quantity > self._finished.get(key, 0):
                 self._on_gift_sent(gift)    # sequência de um toque só: começo e fim juntos
+                self._units(gift, gift.quantity - self._finished.get(key, 0))
             self._finish_streak(key, gift)
             return
         if gift.quantity <= self._finished.get(key, 0):
@@ -256,9 +262,15 @@ class EventProcessor:
         pending = self._streaks.get(key)
         if pending:
             gift = _merge(pending.gift, gift)
+            self._units(gift, gift.quantity - pending.gift.quantity)
         else:
             self._on_gift_sent(gift)        # começou uma sequência
+            self._units(gift, gift.quantity - self._finished.get(key, 0))
         self._streaks[key] = _Streak(gift, self._monotonic())
+
+    def _units(self, gift: GiftReceived, added: int) -> None:
+        if added > 0:
+            self._on_gift_units(gift, added)
 
     def flush_stale_streaks(self) -> None:
         """Encerra sequências cuja confirmação final nunca chegou."""

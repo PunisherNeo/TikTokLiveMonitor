@@ -60,7 +60,9 @@ class InteractionsPage(QFrame):
         top.addWidget(self.back)
 
         settings = store.settings
-        self.enabled = QCheckBox("Tocar os sons quando chegarem presentes")
+        self.enabled = QCheckBox("Tocar os sons")
+        self.enabled.setToolTip("Toca o som de cada presente (e de novos seguidores e compartilhamentos) "
+                                "quando chegar na sua live")
         self.enabled.setChecked(settings.enabled)
         self.volume = _slider(settings.volume)
         self.volume.setAccessibleName("Volume geral")
@@ -71,6 +73,11 @@ class InteractionsPage(QFrame):
                                 "Ligado: vários sons podem tocar juntos.")
         self.overlap.setChecked(settings.overlap)
         player.overlap = settings.overlap
+        self.repeat = QCheckBox("Repetir pela quantidade")
+        self.repeat.setToolTip("Ligado: o som toca uma vez para cada unidade enviada (5 rosas = 5 vezes),\n"
+                               "um depois do outro, inclusive a cada toque de um combo. Até 30 vezes por envio.\n"
+                               "Desligado: toca uma vez por envio.")
+        self.repeat.setChecked(settings.repeat)
         self.stop = QPushButton("Parar sons")
         self.library_button = QPushButton("Pasta da biblioteca")
         self.library_button.setToolTip("Áudios desta pasta aparecem em \"Da biblioteca\" para qualquer presente")
@@ -83,12 +90,18 @@ class InteractionsPage(QFrame):
         bar.addWidget(QLabel("Volume geral"))
         bar.addWidget(self.volume)
         bar.addWidget(self.volume_label)
-        bar.addSpacing(10)
-        bar.addWidget(self.overlap)
         bar.addStretch(1)
         bar.addWidget(self.stop)
         bar.addWidget(self.sync_button)
         bar.addWidget(self.library_button)
+        how = QLabel("Como tocar:")
+        how.setObjectName("muted")
+        bar2 = QHBoxLayout()
+        bar2.setSpacing(16)
+        bar2.addWidget(how)
+        bar2.addWidget(self.overlap)
+        bar2.addWidget(self.repeat)
+        bar2.addStretch(1)
 
         # ---- lista de presentes
         self.search = QLineEdit()
@@ -204,11 +217,13 @@ class InteractionsPage(QFrame):
         layout.setSpacing(12)
         layout.addLayout(top)
         layout.addLayout(bar)
+        layout.addLayout(bar2)
         layout.addLayout(body, 1)
 
         self.back.clicked.connect(self.back_requested)
         self.enabled.toggled.connect(self._settings_changed)
         self.overlap.toggled.connect(self._settings_changed)
+        self.repeat.toggled.connect(self._settings_changed)
         self.volume.valueChanged.connect(self._settings_changed)
         self.stop.clicked.connect(self.player.stop_all)
         self.library_button.clicked.connect(self._open_library)
@@ -423,6 +438,7 @@ class InteractionsPage(QFrame):
         settings = self.store.settings
         settings.enabled = self.enabled.isChecked()
         settings.overlap = self.player.overlap = self.overlap.isChecked()
+        settings.repeat = self.repeat.isChecked()
         settings.volume = self.volume.value()
         self._update_labels()
         self._save_timer.start()

@@ -113,7 +113,7 @@ def test_gift_ranking(window, server, wait):
 
 def test_activity_follow_share_join(window, server, wait, monkeypatch):
     played = []
-    monkeypatch.setattr(window.sound_player, "play", lambda path, volume: played.append(path.name))
+    monkeypatch.setattr(window.sound_player, "play", lambda path, volume, times=1: played.append(path.name))
     sounds = window.interactions.library_folder / "Meus áudios"
     sounds.mkdir(parents=True)
     (sounds / "seguiu.wav").write_bytes(b"RIFF")
@@ -162,7 +162,7 @@ def test_activity_follow_share_join(window, server, wait, monkeypatch):
 
 def test_share_sound_and_special_entries(window, server, wait, monkeypatch):
     played = []
-    monkeypatch.setattr(window.sound_player, "play", lambda path, volume: played.append(path.name))
+    monkeypatch.setattr(window.sound_player, "play", lambda path, volume, times=1: played.append(path.name))
     folder = window.interactions.library_folder / "Meus áudios"
     folder.mkdir(parents=True)
     (folder / "share.wav").write_bytes(b"RIFF")

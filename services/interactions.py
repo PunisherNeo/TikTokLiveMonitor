@@ -54,6 +54,7 @@ class InteractionSettings:
     volume: int = 80
     overlap: bool = False       # False: fila, um som depois do outro
     rules: dict[str, SoundRule] = field(default_factory=dict)   # id do presente -> som
+    repeat: bool = False        # True: o som toca uma vez para cada unidade enviada (5 rosas = 5 vezes)
 
 
 def _read_json(path: Path) -> Any:
@@ -94,7 +95,8 @@ class InteractionStore:
                         rules[str(key)] = SoundRule(item["file"], int(item.get("volume", 100)),
                                                     bool(item.get("enabled", True)))
                 self.settings = InteractionSettings(bool(raw.get("enabled", True)), int(raw.get("volume", 80)),
-                                                    bool(raw.get("overlap", False)), rules)
+                                                    bool(raw.get("overlap", False)), rules,
+                                                    bool(raw.get("repeat", False)))
             raw = _read_json(self.folder / "presentes_catalogo.json")
             for item in raw or []:
                 gift = KnownGift(int(item["gift_id"]), str(item.get("name") or ""), item.get("coins"),

@@ -16,7 +16,7 @@ from services.goals import GoalBoard
 from services.interactions import InteractionStore, parse_gift_list
 from services.monitor import Monitor
 from services.secret_store import SecretStore
-from services.sound_player import QUEUE_LIMIT, SoundPlayer
+from services.sound_player import QUEUE_LIMIT, REPEAT_LIMIT, SoundPlayer
 
 
 def beep(path, seconds=0.3):
@@ -97,6 +97,21 @@ def test_player_queue_and_stop(app, tmp_path, wait):
     player.shutdown()
 
 
+def test_player_repeats_in_line(app, tmp_path):
+    player = SoundPlayer()
+    assert player.available, player.problem
+    sound = beep(tmp_path / "a.wav", 0.25)
+    assert player.play(sound, 0.5, times=5)
+    assert player.queued() == 4                              # a primeira toca, as outras esperam
+    player.stop_all()
+    player.overlap = True                                     # mesmo "ao mesmo tempo", repetições fazem fila
+    assert player.play(sound, 0.5, times=3) and player.queued() == 2
+    player.stop_all()
+    player.play(sound, 0.5, times=500)
+    assert player.queued() == REPEAT_LIMIT - 1               # limite por envio
+    player.shutdown()
+
+
 @pytest.fixture
 def window(app, tmp_path, server, monkeypatch):
     from ui.main_window import MainWindow
@@ -106,7 +121,7 @@ def window(app, tmp_path, server, monkeypatch):
     w.config.ask_history = False
     w.config.show_summary = False
     w.played = []
-    monkeypatch.setattr(w.sound_player, "play", lambda path, volume, now=False: w.played.append((path.name, volume)))
+    monkeypatch.setattr(w.sound_player, "play", lambda path, volume, now=False, times=1: w.played.append((path.name, volume)) or setattr(w, "times", getattr(w, "times", []) + [times]))
     w.resize(1400, 850)
     w.show()
     yield w
@@ -148,6 +163,38 @@ def test_sounds_in_live(window, server, wait, tmp_path):
     window.close()
     saved = InteractionStore(window.interactions.folder)
     assert saved.rule(5655).volume == 50 and saved.settings.volume == 80 and 5658 in saved.catalog
+
+
+def test_repeat_sound_by_quantity(window, server, wait, tmp_path):
+    window.user_input.setText("live_exemplo")
+    window.connect_button.click()
+    assert wait(lambda: window.monitor.state == "connected")
+    window.interactions_button.click()
+    page = window.interactions_page
+    assert not page.repeat.isChecked()                                         # desligado por padrão
+    page.select(5655)
+    assert page.use_audio(5655, beep(tmp_path / "rosa.wav"))
+    page.repeat.setChecked(True)
+    window.times = []
+    for n in (1, 2, 3):                                                        # combo: um som a cada toque
+        server.send(fake.gift("ana", "Ana", count=n, end=0, group=7))
+    assert wait(lambda: len(window.times) == 3)
+    server.send(fake.gift("ana", "Ana", count=7, end=0, group=7),             # pulou de 3 para 7
+                fake.gift("ana", "Ana", count=8, end=1, group=7),
+                fake.gift("ana", "Ana", count=8, end=1, group=7, msg_id=987654))   # repetida: nada
+    assert wait(lambda: window.monitor.stats.gift_events == 1)
+    assert window.times == [1, 1, 1, 4, 1]                                    # 8 rosas = 8 sons
+    server.send(fake.gift("bia", "Bia", count=5, gift_type=2))                # presente sem combo, × 5
+    assert wait(lambda: window.monitor.stats.gift_events == 2)
+    assert window.times[-1] == 5
+    page.repeat.setChecked(False)                                              # desligado: uma vez por envio
+    for n in (1, 2, 3):
+        server.send(fake.gift("caio", "Caio", count=n, end=int(n == 3), group=8))
+    assert wait(lambda: window.monitor.stats.gift_events == 3)
+    assert window.times[-1] == 1 and len(window.times) == 7
+    page.repeat.setChecked(True)
+    window.close()
+    assert InteractionStore(window.interactions.folder).settings.repeat is True
 
 
 def test_new_gift_appears_in_list(window, wait):

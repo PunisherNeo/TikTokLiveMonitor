@@ -487,6 +487,7 @@ class MainWindow(QMainWindow):
         self.monitor.battle_saved.connect(self._session_battles.append)
         self.interactions_page.back_requested.connect(lambda: self.interactions_button.setChecked(False))
         self.monitor.gift_sent.connect(self._gift_sent)
+        self.monitor.gift_units.connect(self._gift_units)
         self.monitor.gift_catalog.connect(self._gift_catalog)
         self.sound_player.failed.connect(self._sound_failed)
         self.interactions_page.sync_requested.connect(lambda: self.sync_library(manual=True))
@@ -580,9 +581,14 @@ class MainWindow(QMainWindow):
     def _gift_sent(self, gift: GiftReceived) -> None:
         if self.interactions.learn(gift):
             self.interactions_page.catalog_changed()
-        self._play_sound(gift.gift_id, gift.gift_label())
+        if not self.interactions.settings.repeat:
+            self._play_sound(gift.gift_id, gift.gift_label())       # uma vez por envio
 
-    def _play_sound(self, rule_id: int | None, label: str) -> None:
+    def _gift_units(self, gift: GiftReceived, added: int) -> None:
+        if self.interactions.settings.repeat:                      # uma vez por unidade, a cada toque do combo
+            self._play_sound(gift.gift_id, gift.gift_label(), times=added)
+
+    def _play_sound(self, rule_id: int | None, label: str, times: int = 1) -> None:
         settings = self.interactions.settings
         rule = self.interactions.rule(rule_id)
         if not (rule and rule.enabled and settings.enabled and self._recording.sounds):
@@ -591,7 +597,7 @@ class MainWindow(QMainWindow):
         if not path.exists():
             self._sound_failed(f"o áudio {path.name} de {label} não foi encontrado")
             return
-        self.sound_player.play(path, settings.volume / 100 * rule.volume / 100)
+        self.sound_player.play(path, settings.volume / 100 * rule.volume / 100, times=times)
 
     def _my_activity(self, activity: Activity) -> None:
         self.activity_page.add(activity)

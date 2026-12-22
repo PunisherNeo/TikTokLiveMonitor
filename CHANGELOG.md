@@ -1,5 +1,11 @@
 # Novidades
 
+## 1.11.0
+
+- **Repetir o som pela quantidade** (aba de sons, "Como tocar"): ligado, o som de um presente toca uma vez para cada unidade enviada (5 rosas = 5 vezes), um depois do outro. Num combo, toca a cada toque, assim que chega. Até 30 vezes por envio. Desligado (padrão), continua tocando uma vez por envio.
+- As repetições sempre fazem fila, mesmo com "Tocar ao mesmo tempo" ligado (para não virar um som só mais alto).
+- Aba de sons: as opções agora ficam em duas linhas, para os textos não cortarem em janelas menores.
+
 ## 1.10.3
 
 - **Apagar resumos** na lista de resumos anteriores: botão "Apagar", tecla Delete ou clique com o botão direito. Dá para apagar vários de uma vez (Ctrl+clique ou Shift+clique) e sempre pede confirmação. Só o resumo é apagado: o chat, os presentes e as batalhas gravados daquela live continuam guardados.

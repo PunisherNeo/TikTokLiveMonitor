@@ -16,6 +16,8 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from services.app_log import logger
 
 QUEUE_LIMIT = 10
+REPEAT_LIMIT = 30        # "repetir pela quantidade": no máximo isso de vezes por envio
+REPEAT_QUEUE_LIMIT = 60  # e a fila pode crescer até aqui com as repetições
 RETRY_SECONDS = 10       # sem áudio (fone desconectado, por exemplo): tenta de novo depois disso
 CACHE_LIMIT = 40
 
@@ -64,20 +66,30 @@ class SoundPlayer(QObject):
     def forget(self, path: Path) -> None:
         self._sounds.pop(str(path), None)
 
-    def play(self, path: Path, volume: float, now: bool = False) -> bool:
-        """Toca (ou põe na fila). `now` ignora a fila, para o botão de ouvir."""
+    def play(self, path: Path, volume: float, now: bool = False, times: int = 1) -> bool:
+        """Toca (ou põe na fila). `now` ignora a fila, para o botão de ouvir.
+
+        `times` > 1 repete o som (um depois do outro, mesmo com "tocar ao mesmo tempo")."""
         if not self.available and time.monotonic() - self._tried_at >= RETRY_SECONDS:
             self._init()
         if not self.available:
             self.failed.emit(self.problem)
             return False
+        times = max(1, min(times, REPEAT_LIMIT))
         if now or self.overlap or (not self._busy() and not self._queue):
-            return self._start(path, volume)
-        if len(self._queue) >= QUEUE_LIMIT:
+            played = self._start(path, volume)
+        elif len(self._queue) >= QUEUE_LIMIT:
             return False                             # chuva de presentes: os excedentes não tocam
-        self._queue.append((path, volume))
-        self._timer.start()
-        return True
+        else:
+            self._queue.append((path, volume))
+            played = True
+        for _ in range(times - 1):                   # repetições sempre esperam a vez
+            if len(self._queue) >= REPEAT_QUEUE_LIMIT:
+                break
+            self._queue.append((path, volume))
+        if self._queue:
+            self._timer.start()
+        return played
 
     def _start(self, path: Path, volume: float) -> bool:
         try:
