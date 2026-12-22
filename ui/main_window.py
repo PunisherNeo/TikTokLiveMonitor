@@ -1,6 +1,7 @@
 """Janela principal: só apresenta dados e repassa comandos ao Monitor."""
 from __future__ import annotations
 
+import time
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
@@ -11,13 +12,13 @@ from PySide6.QtGui import QAction, QDesktopServices, QGuiApplication, QIcon, QKe
 from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
                                QMainWindow, QMenu, QMessageBox, QPushButton, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
-from models.events import (Activity, BattleRecord, BattleUpdate, ChatMessage, GiftReceived, Identity, SessionStats,
+from models.events import (Activity, BattleRecord, BattleUpdate, ChatMessage, GiftReceived, Identity, SessionStats, StickersSent,
                            format_int, format_moment, person_label)
 from services.blacklist import RESOLVED, STATUS_LABELS, Blacklist
 from services.tts import TtsWorker, speech_for
 from services.config_store import ConfigStore
 from services.goals import GoalBoard, Reached
-from services.interactions import FOLLOW_ID, SHARE_ID, InteractionStore
+from services.interactions import FOLLOW_ID, SHARE_ID, STICKER_ID, InteractionStore, sticker_key
 from services.library_sync import LibrarySyncWorker
 from services.event_processor import LimitedMemory
 from services.likes import CommentBoard, FollowBook, GiftBoard, LikeBoard, RankBoard
@@ -179,6 +180,7 @@ class MainWindow(QMainWindow):
                 store.save()
         self._tts_dropped = False
         self.overlay = OverlayServer()
+        self._sticker_played: dict[str, float] = {}      # pessoa -> quando uma figurinha dela tocou
         self._overlay_example = False            # mostrando dados de exemplo
         self._overlay_timer = QTimer(self, singleShot=True, interval=15000)
         self._overlay_timer.timeout.connect(self._end_overlay_example)
@@ -520,6 +522,7 @@ class MainWindow(QMainWindow):
         self.tts.failed.connect(self._speech_failed)
         self.monitor.gift_sent.connect(self._gift_sent)
         self.monitor.gift_units.connect(self._gift_units)
+        self.monitor.stickers_received.connect(self._stickers)
         self.monitor.gift_catalog.connect(self._gift_catalog)
         self.sound_player.failed.connect(self._sound_failed)
         self.interactions_page.sync_requested.connect(lambda: self.sync_library(manual=True))
@@ -621,6 +624,25 @@ class MainWindow(QMainWindow):
             self.overlay.alert(gift_alert(gift))
         if self.interactions.settings.repeat:                      # uma vez por unidade, a cada toque do combo
             self._play_sound(gift.gift_id, gift.gift_label(), times=added)
+
+    def _stickers(self, sent: StickersSent) -> None:
+        if self.interactions.learn_stickers(sent):
+            self.interactions_page.catalog_changed()
+        settings, person = self.interactions.settings, (sent.username or sent.nickname).casefold()
+        # O som de cada figurinha; sem som próprio, o de "Qualquer figurinha".
+        counts: dict[int, int] = {}
+        for sticker_id, _url in sent.stickers:
+            key = sticker_key(sticker_id)
+            key = key if self.interactions.rule(key) else STICKER_ID
+            rule = self.interactions.rule(key)
+            if rule and rule.enabled:
+                counts[key] = counts.get(key, 0) + 1
+        now = time.monotonic()
+        if not counts or now - self._sticker_played.get(person, -1e9) < settings.sticker_wait:
+            return
+        self._sticker_played[person] = now
+        for key, count in counts.items():
+            self._play_sound(key, "figurinha", times=count if settings.repeat else 1)
 
     def _play_sound(self, rule_id: int | None, label: str, times: int = 1) -> None:
         settings = self.interactions.settings

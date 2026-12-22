@@ -44,6 +44,7 @@ class Monitor(QObject):
     _units = Signal(object, int)
     _activity = Signal(object)
     _viewers = Signal(int)
+    stickers_received = Signal(object)     # StickersSent
 
     def __init__(self, history_root: Path, parent=None, opponent: bool = False):
         super().__init__(parent)
@@ -107,7 +108,8 @@ class Monitor(QObject):
                                    on_gift_sent=None if self.opponent else self._sent.emit,
                                    on_gift_units=None if self.opponent else self._units.emit,
                                    on_activity=None if self.opponent else self._activity.emit,
-                                   on_viewers=None if self.opponent else self._viewers.emit)
+                                   on_viewers=None if self.opponent else self._viewers.emit,
+                                   on_stickers=None if self.opponent else self.stickers_received.emit)
         worker = LiveWorker(username, processor, self.auto_reconnect, self.sign_api_key, room_id)
         worker.state_changed.connect(self._handle_state)
         worker.retry_scheduled.connect(self.retry_scheduled)

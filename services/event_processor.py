@@ -15,7 +15,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from typing import Any
 
-from models.events import Activity, BattleUpdate, ChatMessage, GiftReceived, Identity, LikeBatch, Participant
+from models.events import Activity, BattleUpdate, ChatMessage, GiftReceived, Identity, LikeBatch, Participant, StickersSent
 
 # Ações do evento de batalha (LinkMicBattleBattleAction da TikTokLive)
 BATTLE_STARTED = {4, 7}       # OPEN, ACCEPT
@@ -60,6 +60,7 @@ class EventProcessor:
                  on_gift_units: Callable[[GiftReceived, int], None] | None = None,
                  on_activity: Callable[[Activity], None] | None = None,
                  on_viewers: Callable[[int], None] | None = None,
+                 on_stickers: Callable[[StickersSent], None] | None = None,
                  now: Callable[[], datetime] = local_now,
                  monotonic: Callable[[], float] = time.monotonic):
         self.session_id = session_id
@@ -76,6 +77,7 @@ class EventProcessor:
         self._on_like = on_like
         self._on_activity = on_activity
         self._on_viewers = on_viewers
+        self._on_stickers = on_stickers
         # Avisado assim que um presente é enviado (no começo da sequência), para os sons de interação.
         self._on_gift_sent = on_gift_sent or (lambda gift: None)
         # Unidades novas assim que chegam (num combo, a cada toque): para repetir o som pela quantidade.
@@ -200,6 +202,7 @@ class EventProcessor:
         if self._is_duplicate("chat", event_id):
             return
         nickname, username, _ = _person(event)
+        self._stickers(event, [getattr(item, "emote", None) for item in getattr(event, "emotes", None) or []])
         text = _text(getattr(event, "content", ""))
         if not text:
             if not getattr(event, "emotes", None):
@@ -211,6 +214,20 @@ class EventProcessor:
             room_id=self.room_id, event_id=event_id, tiktok_timestamp=_source_time(event),
             identity=_identity(event),
         ))
+
+    def handle_stickers(self, event: Any) -> None:
+        """Mensagem só de figurinhas."""
+        if not self._is_duplicate("sticker", _event_id(event)):
+            self._stickers(event, getattr(event, "emote_list", None) or [])
+
+    def _stickers(self, event: Any, emotes: list) -> None:
+        if self._on_stickers is None:
+            return
+        found = tuple((_text(getattr(emote, "emote_id", "")), _image_url(getattr(emote, "image", None)))
+                      for emote in emotes if _text(getattr(emote, "emote_id", "")))
+        if found:
+            nickname, username, _ = _person(event)
+            self._on_stickers(StickersSent(self._now(), nickname, username, found))
 
     # ------------------------------------------------------------ presentes
     def handle_gift(self, event: Any) -> None:

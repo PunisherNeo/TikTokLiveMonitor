@@ -8,12 +8,12 @@ import qtawesome as qta
 from PySide6.QtCore import QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QIcon, QImage, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-                               QListWidgetItem, QMenu, QPushButton, QSlider, QStackedLayout, QToolButton,
-                               QVBoxLayout, QWidget)
+                               QListWidgetItem, QMenu, QPushButton, QSlider, QSpinBox, QStackedLayout,
+                               QToolButton, QVBoxLayout, QWidget)
 
 from models.events import format_int
 from services.gift_images import GiftImages, image_key
-from services.interactions import SPECIAL, InteractionStore, KnownGift
+from services.interactions import SPECIAL, InteractionStore, KnownGift, is_sticker
 from services.sound_player import SoundPlayer
 from ui.theme import Palette
 from ui.widgets import fold, one_line
@@ -69,7 +69,7 @@ class InteractionsPage(QFrame):
 
         settings = store.settings
         self.enabled = QCheckBox("Tocar os sons")
-        self.enabled.setToolTip("Toca o som de cada presente (e de novos seguidores e compartilhamentos) "
+        self.enabled.setToolTip("Toca o som de cada presente (e de figurinhas, novos seguidores e compartilhamentos) "
                                 "quando chegar na sua live")
         self.enabled.setChecked(settings.enabled)
         self.volume = _slider(settings.volume)
@@ -109,11 +109,23 @@ class InteractionsPage(QFrame):
         bar2.addWidget(how)
         bar2.addWidget(self.overlap)
         bar2.addWidget(self.repeat)
+        self.sticker_wait = QSpinBox()
+        self.sticker_wait.setRange(0, 60)
+        self.sticker_wait.setValue(settings.sticker_wait)
+        self.sticker_wait.setSuffix(" s por pessoa")
+        self.sticker_wait.setSpecialValueText("sem limite")
+        self.sticker_wait.setAccessibleName("Intervalo entre sons de figurinha")
+        self.sticker_wait.setToolTip("Figurinhas são de graça e podem vir em rajada. Depois de um som, as figurinhas\n"
+                                     "da mesma pessoa esperam esse tempo para tocar de novo. 0 = sem limite.")
+        sticker_label = QLabel("Figurinhas: um som a cada")
+        sticker_label.setToolTip(self.sticker_wait.toolTip())
+        bar2.addWidget(sticker_label)
+        bar2.addWidget(self.sticker_wait)
         bar2.addStretch(1)
 
         # ---- lista de presentes
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Buscar presente")
+        self.search.setPlaceholderText("Buscar na lista")
         self.search.setClearButtonEnabled(True)
         self.search.setAccessibleName("Buscar presente")
         self._search_icon = QAction(qta.icon("mdi6.magnify"), "", self.search)
@@ -234,6 +246,7 @@ class InteractionsPage(QFrame):
         self.enabled.toggled.connect(self._settings_changed)
         self.overlap.toggled.connect(self._settings_changed)
         self.repeat.toggled.connect(self._settings_changed)
+        self.sticker_wait.valueChanged.connect(self._settings_changed)
         self.volume.valueChanged.connect(self._settings_changed)
         self.stop.clicked.connect(self.player.stop_all)
         self.library_button.clicked.connect(self._open_library)
@@ -298,6 +311,8 @@ class InteractionsPage(QFrame):
     def _item_text(self, gift: KnownGift) -> str:
         if gift.gift_id in SPECIAL:
             return f"{gift.name}  ·  evento{'  ♪' if self.store.rule(gift.gift_id) else ''}"
+        if is_sticker(gift.gift_id):
+            return f"{gift.name}{'  ♪' if self.store.rule(gift.gift_id) else ''}"
         price = f"{format_int(gift.coins)} {'moeda' if gift.coins == 1 else 'moedas'}" if gift.coins else "preço ?"
         sound = "  ♪" if self.store.rule(gift.gift_id) else ""
         return f"{one_line(gift.name) or f'Presente #{gift.gift_id}'}  ·  {price}{sound}"
@@ -310,7 +325,8 @@ class InteractionsPage(QFrame):
             return self._icons[key]
         image = self.images.image(key, gift.image_url) if key else None
         if image is None:
-            return qta.icon("mdi6.gift-outline", color=self._p.muted)
+            return qta.icon("mdi6.sticker-emoji" if is_sticker(gift.gift_id) else "mdi6.gift-outline",
+                            color=self._p.muted)
         self._icons[key] = QIcon(QPixmap.fromImage(image))
         return self._icons[key]
 
@@ -351,6 +367,7 @@ class InteractionsPage(QFrame):
         price = f"{format_int(gift.coins)} moedas" if gift.coins else "preço não informado"
         seen = "já chegou numa live sua" if gift.seen_at else "do catálogo do TikTok"
         self.gift_info.setText(SPECIAL[gift.gift_id][2] if gift.gift_id in SPECIAL
+                               else "Figurinha que já apareceu na sua live." if is_sticker(gift.gift_id)
                                else f"ID {gift.gift_id} · {price} · {seen}")
         rule = self.store.rule(gift.gift_id)
         exists = bool(rule) and self.store.path(rule).exists()
@@ -449,6 +466,7 @@ class InteractionsPage(QFrame):
         settings.enabled = self.enabled.isChecked()
         settings.overlap = self.player.overlap = self.overlap.isChecked()
         settings.repeat = self.repeat.isChecked()
+        settings.sticker_wait = self.sticker_wait.value()
         settings.volume = self.volume.value()
         self._update_labels()
         self._save_timer.start()

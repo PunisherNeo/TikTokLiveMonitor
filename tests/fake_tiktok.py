@@ -14,7 +14,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from TikTokLive.events import (CommentEvent, ControlEvent, GiftEvent, JoinEvent, LikeEvent, LinkMicArmiesEvent,
+from TikTokLive.events import (CommentEvent, ControlEvent, EmoteChatEvent, GiftEvent, JoinEvent, LikeEvent, LinkMicArmiesEvent,
                                LinkMicBattleEvent, RoomUserSeqEvent, SocialEvent)
 from TikTokLive.proto import ProtoMessageFetchResult, ProtoMessageFetchResultBaseProtoMessage, WebcastPushFrame
 from TikTokLive.proto.custom_proto import ControlAction
@@ -48,6 +48,21 @@ def comment(username, nickname, text, msg_id=None, follows=None, mutual=False, m
         data["userIdentity"] = {"isFollowerOfAnchor": bool(follows), "isMutualFollowingWithAnchor": mutual,
                                 "isModeratorOfAnchor": moderator}
     return CommentEvent.from_dict(data)
+
+
+def _emote(sticker_id):
+    return {"emoteId": sticker_id, "image": {"urlList": [f"https://127.0.0.1:9/{sticker_id}.webp"]}}
+
+
+def stickers(username, nickname, *ids, msg_id=None):
+    """Mensagem só de figurinhas."""
+    return EmoteChatEvent.from_dict({"common": common("WebcastEmoteChatMessage", msg_id),
+                                     "user": user(username, nickname), "emoteList": [_emote(i) for i in ids]})
+
+
+def comment_with_stickers(username, nickname, text, *ids):
+    return CommentEvent.from_dict({"common": common("WebcastChatMessage"), "user": user(username, nickname),
+                                   "content": text, "emotes": [{"index": 0, "emote": _emote(i)} for i in ids]})
 
 
 def _social(kind, username, nickname, msg_id=None):
@@ -118,7 +133,8 @@ def live_end():
 
 METHODS = {CommentEvent: "WebcastChatMessage", GiftEvent: "WebcastGiftMessage", ControlEvent: "WebcastControlMessage",
            LinkMicBattleEvent: "WebcastLinkMicBattle", LinkMicArmiesEvent: "WebcastLinkMicArmies",
-           LikeEvent: "WebcastLikeMessage", SocialEvent: "WebcastSocialMessage", JoinEvent: "WebcastMemberMessage",
+           LikeEvent: "WebcastLikeMessage", SocialEvent: "WebcastSocialMessage", EmoteChatEvent: "WebcastEmoteChatMessage",
+           JoinEvent: "WebcastMemberMessage",
            RoomUserSeqEvent: "WebcastRoomUserSeqMessage"}
 
 

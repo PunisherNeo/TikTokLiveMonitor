@@ -215,7 +215,7 @@ class LiveWorker(QThread):
     def _create_client(self):
         from TikTokLive import TikTokLiveClient
         from TikTokLive.client.web.web_settings import WebDefaults
-        from TikTokLive.events import (CommentEvent, ConnectEvent, FollowEvent, GiftEvent, JoinEvent,
+        from TikTokLive.events import (CommentEvent, ConnectEvent, EmoteChatEvent, FollowEvent, GiftEvent, JoinEvent,
                                        LinkMicArmiesEvent, LinkMicBattleEvent, LikeEvent, LiveEndEvent,
                                        LivePauseEvent, LiveUnpauseEvent, RoomUserSeqEvent, ShareEvent)
 
@@ -252,6 +252,7 @@ class LiveWorker(QThread):
         client.add_listener(ShareEvent, safe(self._processor.handle_share))
         client.add_listener(JoinEvent, safe(self._processor.handle_join))
         client.add_listener(RoomUserSeqEvent, safe(self._processor.handle_viewers))
+        client.add_listener(EmoteChatEvent, safe(self._processor.handle_stickers))
         client.add_listener(LiveEndEvent, safe(lambda _event: self._on_live_end()))
         client.add_listener(LivePauseEvent, safe(lambda _e: self.log.emit("info", "A live foi pausada pelo criador.")))
         client.add_listener(LiveUnpauseEvent, safe(lambda _e: self.log.emit("info", "A live foi retomada.")))

@@ -3,6 +3,7 @@
 Guarda em <dados>/interacoes:
   interacoes.json            regras (presente -> som) e preferências
   presentes_catalogo.json    presentes conhecidos (catálogo do TikTok + os que já chegaram)
+  figurinhas.json            figurinhas que já apareceram na live
   biblioteca/                tudo que aparece em "Da biblioteca":
     Meus áudios/             cópias dos áudios que você enviou
     Padrão/                  sons padrão baixados do repositório do GitHub
@@ -10,6 +11,7 @@ Guarda em <dados>/interacoes:
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -19,7 +21,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from models.events import GiftReceived
+from models.events import GiftReceived, StickersSent
 
 AUDIO_TYPES = (".mp3", ".wav", ".ogg", ".flac", ".opus")
 MY_AUDIOS = "Meus áudios"
@@ -28,8 +30,20 @@ MAX_AUDIO_BYTES = 20_000_000
 # Eventos que não são presentes, mas também podem tocar som (ficam no topo da lista).
 FOLLOW_ID = -1
 SHARE_ID = -2
+STICKER_ID = -3
 SPECIAL = {FOLLOW_ID: ("Novo seguidor", "mdi6.account-plus", "Toca quando alguém começa a seguir você."),
-           SHARE_ID: ("Compartilhamento", "mdi6.share-variant", "Toca quando alguém compartilha a sua live.")}
+           SHARE_ID: ("Compartilhamento", "mdi6.share-variant", "Toca quando alguém compartilha a sua live."),
+           STICKER_ID: ("Qualquer figurinha", "mdi6.sticker-emoji",
+                        "Para as que não têm som próprio. Cada figurinha entra na lista quando alguém a envia na sua live.")}
+
+
+def sticker_key(sticker_id: str) -> int:
+    """Número (negativo, para não bater com os presentes) que identifica a figurinha na lista de sons."""
+    return -1000 - int(hashlib.sha1(sticker_id.encode()).hexdigest()[:12], 16)
+
+
+def is_sticker(gift_id: int) -> bool:
+    return gift_id <= -1000
 
 
 @dataclass
@@ -55,6 +69,7 @@ class InteractionSettings:
     overlap: bool = False       # False: fila, um som depois do outro
     rules: dict[str, SoundRule] = field(default_factory=dict)   # id do presente -> som
     repeat: bool = False        # True: o som toca uma vez para cada unidade enviada (5 rosas = 5 vezes)
+    sticker_wait: int = 3       # figurinhas são de graça: um som a cada tantos segundos por pessoa (0 = sem limite)
 
 
 def _read_json(path: Path) -> Any:
@@ -96,7 +111,13 @@ class InteractionStore:
                                                     bool(item.get("enabled", True)))
                 self.settings = InteractionSettings(bool(raw.get("enabled", True)), int(raw.get("volume", 80)),
                                                     bool(raw.get("overlap", False)), rules,
-                                                    bool(raw.get("repeat", False)))
+                                                    bool(raw.get("repeat", False)),
+                                                    max(0, min(60, int(raw.get("sticker_wait", 3)))))
+            for item in _read_json(self.folder / "figurinhas.json") or []:
+                key = int(item["gift_id"])
+                if is_sticker(key):
+                    self.catalog[key] = KnownGift(key, str(item.get("name") or "Figurinha"), None,
+                                                  item.get("image_url"), str(item.get("seen_at") or ""))
             raw = _read_json(self.folder / "presentes_catalogo.json")
             for item in raw or []:
                 gift = KnownGift(int(item["gift_id"]), str(item.get("name") or ""), item.get("coins"),
@@ -152,6 +173,9 @@ class InteractionStore:
     def save_catalog(self) -> None:
         _write_json(self.folder / "presentes_catalogo.json",
                     [asdict(g) for g in self.catalog.values() if g.gift_id > 0])
+        stickers = [asdict(g) for g in self.catalog.values() if is_sticker(g.gift_id)]
+        if stickers:
+            _write_json(self.folder / "figurinhas.json", stickers)
 
     def gift_count(self) -> int:
         """Presentes de verdade no catálogo (sem os eventos especiais)."""
@@ -176,6 +200,22 @@ class InteractionStore:
         known.seen_at = now
         return bool(changed)
 
+    def learn_stickers(self, sent: StickersSent) -> bool:
+        """Registra as figurinhas que chegaram. True se alguma é nova (ou ganhou imagem)."""
+        changed = False
+        for sticker_id, image_url in sent.stickers:
+            key = sticker_key(sticker_id)
+            known = self.catalog.get(key)
+            if known is None:
+                number = 1 + sum(1 for g in self.catalog if is_sticker(g))
+                known = self.catalog[key] = KnownGift(key, f"Figurinha {number}", None, image_url)
+                changed = True
+            elif image_url and not known.image_url:
+                known.image_url = image_url
+                changed = True
+            known.seen_at = sent.timestamp.isoformat(timespec="seconds")
+        return changed
+
     def merge_catalog(self, items: list[dict]) -> int:
         """Acrescenta presentes do catálogo do TikTok. Devolve quantos eram novos."""
         new = 0
@@ -195,10 +235,16 @@ class InteractionStore:
         return new
 
     def gifts(self) -> list[KnownGift]:
-        """Eventos especiais no topo; depois os com som; depois do mais barato ao mais caro."""
-        return sorted(self.catalog.values(),
-                      key=lambda g: (g.gift_id > 0, -g.gift_id if g.gift_id < 0 else 0,
-                                     str(g.gift_id) not in self.settings.rules, g.coins or 10**9, g.name.casefold()))
+        """Eventos especiais no topo; depois as figurinhas; depois os presentes, do mais barato ao mais
+        caro. Em cada grupo, primeiro os que têm som."""
+        def order(g: KnownGift):
+            silent = str(g.gift_id) not in self.settings.rules
+            if g.gift_id in SPECIAL:
+                return 0, False, -g.gift_id, ""
+            if is_sticker(g.gift_id):
+                return 1, silent, len(g.name), g.name         # Figurinha 2 antes da Figurinha 10
+            return 2, silent, g.coins or 10**9, g.name.casefold()
+        return sorted(self.catalog.values(), key=order)
 
     # ---------------------------------------------------------------- sons
     def rule(self, gift_id: int | None) -> SoundRule | None:

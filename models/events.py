@@ -317,6 +317,15 @@ class Activity:
                 "username": self.username, "event_id": self.event_id}
 
 
+@dataclass(frozen=True, slots=True)
+class StickersSent:
+    """Figurinhas (emotes da live) enviadas numa mensagem: sozinhas ou dentro de um comentário."""
+    timestamp: datetime
+    nickname: str
+    username: str
+    stickers: tuple[tuple[str, str | None], ...]      # (código no TikTok, imagem), na ordem
+
+
 @dataclass(slots=True)
 class SessionStats:
     """Contadores da sessão atual."""

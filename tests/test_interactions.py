@@ -54,7 +54,7 @@ def test_catalog_learn_and_merge(tmp_path):
     assert parse_gift_list(None) == [] and parse_gift_list({"gifts": "x"}) == []
     store.save_catalog()
     again = InteractionStore(tmp_path)
-    assert sorted(again.catalog) == [-2, -1, 7, 5655] and again.catalog[5655].seen_at
+    assert sorted(again.catalog) == [-3, -2, -1, 7, 5655] and again.catalog[5655].seen_at
 
 
 def test_audio_import_and_rules(tmp_path):
@@ -135,12 +135,12 @@ def test_sounds_in_live(window, server, wait, tmp_path):
     assert wait(lambda: 5658 in window.interactions.catalog), window.log_view.toPlainText()  # catálogo da sala
     window.interactions_button.click()
     page = window.interactions_page
-    assert window.pages.currentWidget() is page and page.list.count() == 4     # 2 presentes + seguidor e compartilhamento
+    assert window.pages.currentWidget() is page and page.list.count() == 5     # 2 presentes + 3 eventos
     assert page.list.item(0).data(Qt.UserRole) < 0 and page.list.item(1).data(Qt.UserRole) < 0
     page.select(5655)
     assert page.gift_name.text() == "Rose" and not page.listen.isEnabled()
     assert page.use_audio(5655, beep(tmp_path / "rosa.wav"))
-    assert "♪" in page.list.item(2).text() and page.sound_label.text() == "Som: rosa.wav"
+    assert "♪" in page.list.item(3).text() and page.sound_label.text() == "Som: rosa.wav"
     page.rule_volume.setValue(50)
     page.volume.setValue(80)
 
@@ -201,11 +201,11 @@ def test_new_gift_appears_in_list(window, wait):
     window.interactions_button.click()
     page = window.interactions_page
     # No começo: os dois eventos especiais e a dica de conectar numa live
-    assert page.list.count() == 3 and "Conecte numa live" in page.list.item(2).text()
+    assert page.list.count() == 4 and "Conecte numa live" in page.list.item(3).text()
     assert "Novo seguidor" in page.list.item(0).text() and "Compartilhamento" in page.list.item(1).text()
     window.monitor.gift_sent.emit(GiftReceived(datetime.now().astimezone(), "s", "l", "Ana", "ana", 42, "Leão", 1,
                                                29999))
-    assert page.list.count() == 3 and "Leão" in page.list.item(2).text() and "29.999 moedas" in page.list.item(2).text()
+    assert page.list.count() == 4 and "Leão" in page.list.item(3).text() and "29.999 moedas" in page.list.item(3).text()
     page.search.setText("leao")
     assert page.list.count() == 1
     page.only_sound.setChecked(True)
@@ -239,7 +239,7 @@ def test_catalog_asks_with_room_and_explains_failure(window, server, wait):
     window.interactions_button.click()
     window.interactions_page.fetch_catalog.click()                  # pedir de novo durante a live
     assert wait(lambda: 1 in window.interactions.catalog)
-    assert wait(lambda: window.interactions_page.list.count() == 3)
+    assert wait(lambda: window.interactions_page.list.count() == 4)
 
 
 def test_catalog_button_when_disconnected(window, monkeypatch):
@@ -252,3 +252,49 @@ def test_catalog_button_when_disconnected(window, monkeypatch):
 def test_gift_list_found_anywhere():
     deep = {"data": {"pages": [{"x": 1}], "gifts_info": {"gifts": [{"id": 9, "name": "A"}, {"id": 8, "name": "B"}]}}}
     assert [g["gift_id"] for g in parse_gift_list(deep)] == [9, 8]
+
+
+def test_sticker_sounds(window, server, wait, tmp_path):
+    from services.interactions import STICKER_ID, sticker_key
+    window.interactions_button.click()
+    page = window.interactions_page
+    page.select(STICKER_ID)
+    assert page.gift_name.text() == "Qualquer figurinha"
+    assert page.use_audio(STICKER_ID, beep(tmp_path / "geral.wav"))
+    page.sticker_wait.setValue(0)
+    window.user_input.setText("live_exemplo")
+    window.connect_button.click()
+    assert wait(lambda: window.monitor.state == "connected")
+    names = lambda: [name for name, _volume in window.played]
+    server.send(fake.stickers("ana", "Ana", "7001"))                 # nova: toca o som geral e entra na lista
+    assert wait(lambda: names() == ["geral.wav"])
+    key = sticker_key("7001")
+    assert window.interactions.catalog[key].image_url.endswith("7001.webp")
+    page.select(key)
+    assert page.gift_name.text() == "Figurinha 1" and "apareceu na sua live" in page.gift_info.text()
+    assert page.use_audio(key, beep(tmp_path / "dela.wav"))
+    server.send(fake.comment_with_stickers("bia", "Bia", "olha", "7001", "7002"))     # dentro de um comentário
+    assert wait(lambda: names() == ["geral.wav", "dela.wav", "geral.wav"])
+    assert wait(lambda: window.monitor.stats.messages == 1)
+    server.send(fake.stickers("rival", "Rival", "7001"), room=fake.ROOM2)             # outra live: nada
+
+    window.interactions.rule(key).enabled = False                     # desligada: não cai no som geral
+    server.send(fake.stickers("caio", "Caio", "7001"), fake.stickers("caio", "Caio", "7003"))
+    assert wait(lambda: len(names()) == 4)
+    assert names()[-1] == "geral.wav"
+
+    page.sticker_wait.setValue(30)                                    # rajada da mesma pessoa: um som só
+    server.send(*[fake.stickers("dani", "Dani", "7002") for _ in range(5)], fake.stickers("edu", "Edu", "7002"))
+    assert wait(lambda: len(names()) == 6)
+    wait(lambda: False, timeout=0.4)
+    assert len(names()) == 6
+
+    page.repeat.setChecked(True)
+    window.times = []
+    server.send(fake.stickers("fabi", "Fabi", "7002", "7002", "7003"))
+    assert wait(lambda: window.times == [3])
+    window.close()
+    again = InteractionStore(window.interactions.folder)
+    assert again.settings.sticker_wait == 30
+    stickers = [g.name for g in again.gifts() if g.gift_id <= -1000]
+    assert stickers == ["Figurinha 1", "Figurinha 2", "Figurinha 3"] and again.rule(key).file.endswith("dela.wav")

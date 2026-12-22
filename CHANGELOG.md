@@ -1,5 +1,11 @@
 # Novidades
 
+## 1.17.0
+
+- **Sons nas figurinhas da live** (aba de sons): cada figurinha pode ter o próprio áudio. Ela entra na lista, com a imagem, na primeira vez que alguém a envia na sua live.
+- **Qualquer figurinha:** um som geral para as que não têm som próprio.
+- Vale para figurinhas enviadas sozinhas ou dentro de um comentário. Para rajadas não virarem barulho, cada pessoa toca no máximo um envio a cada 3 segundos; o tempo pode ser mudado ou desligado.
+
 ## 1.16.1
 
 - **Overlay no TikTok LIVE Studio:** ele recusava o link com "localhost" ("Digite o URL correto"). Agora cada peça tem um botão próprio para copiar o link do LIVE Studio (`localtest.me`, um endereço que aponta para o seu próprio computador) e outro para o OBS.

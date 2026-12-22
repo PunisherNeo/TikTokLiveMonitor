@@ -28,6 +28,7 @@ Cada dia tem sua pasta em `historico_live`:
 
 O ícone de nota musical abre a lista de presentes. Escolha um presente e clique em **Enviar áudio…** para usar um som seu (MP3, WAV, OGG, FLAC ou OPUS, até 20 MB); o arquivo é copiado para a pasta do programa, então pode apagar o original. **Da biblioteca** lista os áudios da pasta `interacoes\biblioteca` (botão **Pasta da biblioteca**): coloque ali os sons padrão.
 
+- **Figurinhas da live** também podem ter som. Cada uma entra na lista, com a imagem, quando alguém a envia na sua live pela primeira vez; **Qualquer figurinha** é o som das que não têm um próprio. **Figurinhas: um som a cada** limita as rajadas da mesma pessoa (0 = sem limite).
 - O som toca assim que o presente é enviado; numa sequência, uma vez, no começo.
 - Por padrão os sons esperam um ao outro numa fila de até 10; marque **Tocar ao mesmo tempo** para sobrepor.
 - Só os presentes da sua live tocam, não os do adversário. Ao conectar, a opção "Tocar os sons das interações" permite desligar os sons numa live de outra pessoa.
