@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QFrame, QGrid
                                QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 
 from services.config_store import ConfigStore
-from services.overlay import GOAL_KINDS, OverlayServer, valid_color
+from services.overlay import GOAL_KINDS, OverlayServer, overlay_url, valid_color
 from ui.theme import Palette
 
 SOURCES = (("alerta", "Alerta de presentes", "800 × 300", "Aparece quando chega um presente ou um novo seguidor"),
@@ -79,9 +79,10 @@ class OverlayPage(QFrame):
         self.goal_repeat.setToolTip("Ex.: com meta de 1.000, depois de 1.000 a barra passa a mostrar 2.000")
         self.goal_repeat.setChecked(c.overlay_goal_repeat)
         self.color = QPushButton("Escolher cor")
-        self.port = _spin(1024, 65535, c.overlay_port)
+        self.port = _spin(80, 65535, c.overlay_port)
         self.port.setGroupSeparatorShown(False)
-        self.port.setToolTip("Só mude se aparecer que a porta está em uso. Os links mudam junto.")
+        self.port.setToolTip("Só mude se a porta estiver em uso, ou para 80 se o LIVE Studio recusar o link.\n"
+                             "Os links mudam junto.")
 
         form = QGridLayout()
         form.setHorizontalSpacing(12)
@@ -151,11 +152,12 @@ class OverlayPage(QFrame):
         # ---- links (direita)
         right = QVBoxLayout()
         right.setSpacing(8)
-        links_title = QLabel("Links para adicionar na live")
+        links_title = QLabel("Copiar o link para:")
         links_title.setObjectName("statLabel")
         right.addWidget(links_title)
         self.copy_buttons: dict[str, QPushButton] = {}
         self.open_buttons: dict[str, QPushButton] = {}
+        self.studio_buttons: dict[str, QPushButton] = {}
         self.link_labels: dict[str, QLabel] = {}
         self._sizes: dict[str, str] = {}
         for view, name, size, about in SOURCES:
@@ -167,8 +169,12 @@ class OverlayPage(QFrame):
             detail = QLabel()
             detail.setObjectName("muted")
             detail.setToolTip(about)
-            copy, look = QPushButton("Copiar link"), QPushButton("Abrir")
+            copy, studio, look = QPushButton("OBS"), QPushButton("LIVE Studio"), QPushButton()
+            copy.setToolTip("Copia o link para a fonte Navegador do OBS")
+            studio.setToolTip("Copia o link para a fonte Link do TikTok LIVE Studio")
             look.setToolTip("Abre no navegador, para ver como fica")
+            look.setAccessibleName(f"Abrir {name} no navegador")
+            studio.clicked.connect(lambda _=False, v=view: self.copy_link(v, studio=True))
             copy.clicked.connect(lambda _=False, v=view: self.copy_link(v))
             look.clicked.connect(lambda _=False, v=view: QDesktopServices.openUrl(QUrl(self.link(v))))
             text = QVBoxLayout()
@@ -179,8 +185,10 @@ class OverlayPage(QFrame):
             line.setContentsMargins(14, 8, 10, 8)
             line.addLayout(text, 1)
             line.addWidget(copy)
+            line.addWidget(studio)
             line.addWidget(look)
             right.addWidget(box)
+            self.studio_buttons[view] = studio
             self.copy_buttons[view], self.open_buttons[view], self.link_labels[view] = copy, look, detail
             self._sizes[view] = size
         self.test = QPushButton("Mostrar exemplo")
@@ -188,7 +196,8 @@ class OverlayPage(QFrame):
                              "para você posicionar as peças na cena")
         self.help = QLabel(
             "<b>OBS:</b> Fontes &gt; + &gt; Navegador, cole o link em URL e use a largura e a altura indicadas.<br>"
-            "<b>TikTok LIVE Studio:</b> Adicionar fonte &gt; Link, e cole o link.<br>"
+            "<b>TikTok LIVE Studio:</b> Adicionar fonte &gt; Link, cole o link e ligue \"Resolução personalizada\" com "
+            "o tamanho indicado. Se ele recusar o link, mude a porta para 80 e copie de novo.<br>"
             "O fundo é transparente. Abra este programa antes do OBS; se a peça não aparecer, atualize a fonte.")
         self.help.setObjectName("muted")
         self.help.setWordWrap(True)
@@ -254,22 +263,23 @@ class OverlayPage(QFrame):
         self.status.setStyleSheet(f"color: {color};")
         for view in self.copy_buttons:
             self.copy_buttons[view].setEnabled(on)
+            self.studio_buttons[view].setEnabled(on)
             self.open_buttons[view].setEnabled(on)
-            self.link_labels[view].setText(f"{self.link(view)}  ·  {self.size_text(view)}")
+            self.link_labels[view].setText(self.size_text(view))
         self.test.setEnabled(on)
 
-    def link(self, view: str) -> str:
-        return f"http://localhost:{self.store.config.overlay_port}/{view}"
+    def link(self, view: str, studio: bool = False) -> str:
+        return overlay_url(view, self.store.config.overlay_port, studio)
 
     def size_text(self, view: str) -> str:
         """Largura × altura para a fonte no OBS; o top cresce com o número de pessoas."""
         return self._sizes[view] or f"500 × {100 + 52 * self.store.config.overlay_top_count}"
 
-    def copy_link(self, view: str) -> None:
-        QGuiApplication.clipboard().setText(self.link(view))
-        button = self.copy_buttons[view]
+    def copy_link(self, view: str, studio: bool = False) -> None:
+        QGuiApplication.clipboard().setText(self.link(view, studio))
+        button = (self.studio_buttons if studio else self.copy_buttons)[view]
         button.setText("Copiado!")
-        QTimer.singleShot(1500, button, lambda: button.setText("Copiar link"))
+        QTimer.singleShot(1500, button, lambda: button.setText("LIVE Studio" if studio else "OBS"))
 
     # -------------------------------------------------------------------- opções
     def _save(self, *_args) -> None:
@@ -288,7 +298,7 @@ class OverlayPage(QFrame):
         c.overlay_color = self._color
         self.store.save()
         self._hint_title()
-        self.link_labels["top"].setText(f"{self.link('top')}  ·  {self.size_text('top')}")
+        self.link_labels["top"].setText(self.size_text("top"))
         self.changed.emit()
 
     def _hint_title(self) -> None:
@@ -312,6 +322,7 @@ class OverlayPage(QFrame):
         self.test.setIcon(qta.icon("mdi6.play-circle-outline", color=palette.accent))
         for view in self.copy_buttons:
             self.copy_buttons[view].setIcon(qta.icon("mdi6.content-copy", color=palette.accent))
+            self.studio_buttons[view].setIcon(qta.icon("mdi6.content-copy", color=palette.accent))
             self.open_buttons[view].setIcon(qta.icon("mdi6.open-in-new", color=palette.accent))
         self._hint_title()
         self._show_status()

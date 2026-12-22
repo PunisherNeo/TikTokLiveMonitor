@@ -15,7 +15,7 @@ from services.config_store import Config, ConfigStore
 from services.goals import GoalBoard
 from services.likes import GiftBoard
 from services.monitor import Monitor
-from services.overlay import OverlayServer, build_state, gift_alert
+from services.overlay import OverlayServer, build_state, gift_alert, overlay_url
 from services.secret_store import SecretStore
 
 
@@ -68,6 +68,8 @@ def test_server_pages_and_protection(wait):
     assert httpx.get(f"{base}/config.json").status_code == 404
     assert httpx.get(f"{base}/../main.py").status_code == 404
     assert httpx.get(f"{base}/top", headers={"Host": f"site-malicioso.com:{port}"}).status_code == 403
+    assert httpx.get(f"{base}/top", headers={"Host": f"localtest.me:{port}"}).status_code == 200    # LIVE Studio
+    assert httpx.get(f"{base}/top", headers={"Host": f"x.localtest.me:{port}"}).status_code == 403
     with pytest.raises(OSError):                                    # porta ocupada: avisa em vez de dividir
         OverlayServer().start(port)
     server.set_state({"a": 1})
@@ -136,6 +138,9 @@ def test_overlay_follows_the_live(window, server, wait):
     assert page.link_labels["top"].text().endswith("500 × 360")
     page.copy_buttons["alerta"].click()
     assert QGuiApplication.clipboard().text() == f"http://localhost:{window.config.overlay_port}/alerta"
+    page.studio_buttons["alerta"].click()                          # o LIVE Studio recusa "localhost"
+    assert QGuiApplication.clipboard().text() == f"http://localtest.me:{window.config.overlay_port}/alerta"
+    assert overlay_url("top", 80, studio=True) == "http://localtest.me/top"
     page.min_coins.setValue(3)
     page.goal_target.setValue(200)
     page.goal_kind.setCurrentIndex(page.goal_kind.findData("diamonds"))

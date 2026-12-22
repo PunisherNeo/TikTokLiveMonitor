@@ -53,7 +53,7 @@ class Config:
 
 
 RANGES = {"tts_speed": (50, 200), "tts_volume": (0, 100), "tts_max_chars": (20, 500),
-          "overlay_port": (1024, 65535), "overlay_alert_min": (1, 50000), "overlay_alert_seconds": (2, 20),
+          "overlay_port": (80, 65535), "overlay_alert_min": (1, 50000), "overlay_alert_seconds": (2, 20),
           "overlay_top_count": (1, 10), "overlay_goal_target": (1, 100_000_000)}
 
 

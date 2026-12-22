@@ -21,11 +21,20 @@ from services.likes import RankBoard
 from services.overlay_page import PAGE
 
 VIEWS = ("alerta", "top", "meta", "tudo")
+# O TikTok LIVE Studio não aceita "localhost" nem 127.0.0.1 como link: exige um nome com ponto.
+# localtest.me é um domínio público que sempre aponta para o próprio computador (127.0.0.1).
+STUDIO_HOST = "localtest.me"
+HOSTS = ("localhost", "127.0.0.1", STUDIO_HOST)
 MAX_CLIENTS = 24
 KEEP_ALIVE = 15
 GOAL_KINDS = {"diamonds": "Moedas", "follows": "Novos seguidores", "likes": "Curtidas", "messages": "Comentários"}
 DEFAULT_COLOR = "#22D3EE"
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def overlay_url(view: str, port: int, studio: bool = False) -> str:
+    host = STUDIO_HOST if studio else "localhost"
+    return f"http://{host}{'' if port == 80 else f':{port}'}/{view}"
 
 
 def valid_color(text: str) -> str:
@@ -90,9 +99,6 @@ class OverlayServer:
         with self._lock:
             return len(self._clients)
 
-    def url(self, view: str) -> str:
-        return f"http://localhost:{self.port}/{view}"
-
     def start(self, port: int) -> None:
         """Abre a porta; OSError se ela já estiver em uso."""
         self.stop()
@@ -147,8 +153,8 @@ class OverlayServer:
             timeout = 30
 
             def do_GET(self) -> None:
-                host = (self.headers.get("Host") or "").rsplit(":", 1)[0].lower()
-                if host not in ("localhost", "127.0.0.1"):          # site de fora tentando ler pelo navegador
+                host = (self.headers.get("Host") or "").split(":")[0].lower()
+                if host not in HOSTS:          # site de fora tentando ler pelo navegador
                     self.send_error(403)
                     return
                 path = self.path.split("?")[0].strip("/")

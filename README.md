@@ -174,4 +174,4 @@ Na aba de sons, o botão **Overlay da live** (ou Configurações > "Overlay da l
 | Barra de meta (moedas, seguidores, curtidas ou comentários) | `http://localhost:8777/meta` | 800 × 130 |
 | Tudo junto | `http://localhost:8777/tudo` | 1080 × 1920 |
 
-No OBS, adicione uma fonte **Navegador** e cole o link. No TikTok LIVE Studio, use a fonte **Link**. "Mostrar exemplo" exibe dados de mentira por 15 segundos para posicionar as peças. Abra o programa antes do OBS; se ele for reaberto depois, as peças reconectam sozinhas. O servidor só aceita conexões do próprio computador.
+No OBS, adicione uma fonte **Navegador** e cole o link. No TikTok LIVE Studio, use a fonte **Link** com o endereço do botão "LIVE Studio" (`http://localtest.me:8777/…`): ele não aceita `localhost`, e `localtest.me` é um domínio público que aponta para o próprio computador. Se ele recusar o endereço, mude a porta para 80. "Mostrar exemplo" exibe dados de mentira por 15 segundos para posicionar as peças. Abra o programa antes do OBS; se ele for reaberto depois, as peças reconectam sozinhas. O servidor só aceita conexões do próprio computador.

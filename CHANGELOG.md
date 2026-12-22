@@ -1,5 +1,10 @@
 # Novidades
 
+## 1.16.1
+
+- **Overlay no TikTok LIVE Studio:** ele recusava o link com "localhost" ("Digite o URL correto"). Agora cada peça tem um botão próprio para copiar o link do LIVE Studio (`localtest.me`, um endereço que aponta para o seu próprio computador) e outro para o OBS.
+- A porta do overlay aceita 80, para o caso de o LIVE Studio recusar links com número de porta.
+
 ## 1.16.0
 
 - **Overlay da live** para OBS e TikTok LIVE Studio (aba de sons > "Overlay da live", ou Configurações): links para colar como fonte de navegador, com fundo transparente:
