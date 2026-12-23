@@ -20,6 +20,7 @@ from services.app_log import logger
 from services.gift_images import _safe_url
 from services.likes import GiftBoard, RankBoard
 from services.overlay_page import PAGE
+from services.paths import resource_path
 
 VIEWS = ("alerta", "top", "meta", "tudo")
 # O TikTok LIVE Studio não aceita "localhost" nem 127.0.0.1 como link: exige um nome com ponto.
@@ -30,6 +31,11 @@ MAX_CLIENTS = 24
 KEEP_ALIVE = 15
 GOAL_KINDS = {"diamonds": "Moedas", "follows": "Novos seguidores", "likes": "Curtidas", "messages": "Comentários"}
 DEFAULT_COLOR = "#22D3EE"
+# layout -> (nome, cor de destaque de fábrica)
+THEMES = {"padrao": ("Padrão", DEFAULT_COLOR), "gatinhos": ("Gatinhos neon", "#A23BFF")}
+# As únicas imagens e fontes que o servidor entrega: nome no link -> arquivo.
+ART = {"fredoka.woff2": "assets/overlay/fredoka.woff2"} | {
+    f"{name}.webp": f"assets/overlay/gatinhos/{name}.webp" for name in ("gatinha", "dj", "festa", "novelo", "rato")}
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
@@ -42,6 +48,18 @@ def valid_color(text: str) -> str:
     return text if _COLOR.match(text or "") else DEFAULT_COLOR
 
 
+def valid_theme(name: str) -> str:
+    return name if name in THEMES else "padrao"
+
+
+def piece_size(piece: str, config) -> tuple[int, int]:
+    """Largura e altura da fonte no OBS / LIVE Studio."""
+    cats = valid_theme(config.overlay_theme) == "gatinhos"
+    if piece == "top":
+        return 500, (268 if cats else 100) + 52 * config.overlay_top_count
+    return {"tudo": (1080, 1920), "alerta": (800, 300), "meta": (800, 200 if cats else 130)}[piece]
+
+
 # ------------------------------------------------------------------ o que mostrar
 def build_state(config, stats: SessionStats, gifters: RankBoard) -> dict[str, Any]:
     value = int(getattr(stats, config.overlay_goal_kind, 0) if config.overlay_goal_kind in GOAL_KINDS
@@ -50,6 +68,7 @@ def build_state(config, stats: SessionStats, gifters: RankBoard) -> dict[str, An
     laps = value // step if config.overlay_goal_repeat else 0
     title = config.overlay_goal_title.strip() or "Meta de " + GOAL_KINDS.get(config.overlay_goal_kind, "Moedas").lower()
     return {
+        "theme": valid_theme(config.overlay_theme), "top_height": piece_size("top", config)[1] / 20,
         "color": valid_color(config.overlay_color), "seconds": config.overlay_alert_seconds,
         "top_title": "Top presenteadores",
         "top": [{"name": single_line(p.nickname or "@" + p.username), "coins": p.likes}
@@ -185,6 +204,8 @@ class OverlayServer:
                 path = self.path.split("?")[0].strip("/")
                 if path == "eventos":
                     self._events()
+                elif path.startswith("arte/") and path[5:] in ART:
+                    self._art(path[5:])
                 elif path in VIEWS or not path:
                     body = PAGE.encode("utf-8")
                     self.send_response(200)
@@ -193,11 +214,24 @@ class OverlayServer:
                     self.send_header("Cache-Control", "no-store")
                     self.send_header("Content-Security-Policy",
                                      "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
-                                     "img-src https:; connect-src 'self'")
+                                     "img-src https: 'self'; font-src 'self'; connect-src 'self'")
                     self.end_headers()
                     self.wfile.write(body)
                 else:
                     self.send_error(404)
+
+            def _art(self, name: str) -> None:
+                try:
+                    body = resource_path(ART[name]).read_bytes()
+                except OSError:
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "font/woff2" if name.endswith("woff2") else "image/webp")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "max-age=3600")
+                self.end_headers()
+                self.wfile.write(body)
 
             def _events(self) -> None:
                 client = overlay._join()

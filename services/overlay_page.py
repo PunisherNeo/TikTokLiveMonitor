@@ -56,6 +56,97 @@ html[data-v=tudo] { font-size: min(2vw, 2vh); }
 #meta.batida .caixa { border-color: var(--ouro); } #meta.batida .barra { background: var(--ouro); }
 #meta.batida .valor { color: var(--ouro); }
 
+/* ---------------------------------------------------------------- layout "Gatinhos neon" */
+@font-face { font-family: Fredoka; src: url(/arte/fredoka.woff2) format("woff2"); font-weight: 600; }
+.enfeite { display: none; }
+html[data-t=gatinhos] { --verde: #4DFF7C; --rosa: #FF8FD2; --ouro: #FFCB57; --prata: #DCE3F2; --bronze: #E59A5C; }
+html[data-t=gatinhos] .enfeite { display: block; }
+html[data-t=gatinhos] body { font-family: Fredoka, "Segoe UI", "Noto Sans", sans-serif; font-weight: 600; }
+html[data-t=gatinhos] :is(.nome, .acao, .moedas, .vezes, .valor, h2, .pos) { font-weight: 600 !important; }
+/* tubo de neon: miolo quase branco, brilho da cor por fora e por dentro */
+html[data-t=gatinhos] .caixa { position: relative; border: .16rem solid var(--miolo); border-radius: 1.5rem;
+  background: radial-gradient(120% 160% at 85% 0, #3b1463e6, transparent 60%), linear-gradient(#1b0a30f0, #0c0517f5);
+  box-shadow: 0 0 .25rem var(--cor), 0 0 1rem var(--cor), inset 0 0 .25rem var(--cor), inset 0 0 1.1rem var(--sombra); }
+.bicho { position: absolute; transform-origin: 50% 100%; filter: drop-shadow(0 0 .09rem var(--miolo)) drop-shadow(0 0 .45rem var(--cor)); }
+.neon { fill: none; stroke: #eafff0; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round;
+  filter: drop-shadow(0 0 .1rem var(--verde)) drop-shadow(0 0 .4rem var(--verde)); overflow: visible; }
+.neon.cor { stroke: var(--miolo); filter: drop-shadow(0 0 .1rem var(--cor)) drop-shadow(0 0 .4rem var(--cor)); }
+
+html[data-t=gatinhos][data-v=alerta] { font-size: min(2.5vw, 6.667vh); }
+html[data-t=gatinhos] #alerta { align-items: flex-end; padding-bottom: 1.4rem; }
+html[data-t=gatinhos] .aviso { min-width: 27rem; max-width: 35rem; min-height: 8.4rem; margin-left: 2.4rem;
+  padding: 1rem 1.6rem 1rem 7.4rem; gap: .9rem; transform: none; transition: opacity .3s; }
+html[data-t=gatinhos] .aviso.on { animation: acende .7s; }
+html[data-t=gatinhos] .aviso .bicho { left: -2rem; bottom: -.5rem; height: 12.6rem; width: auto; object-fit: fill;
+  animation: pula .6s .15s cubic-bezier(.2, 1.6, .4, 1) backwards, balanca 2.6s .8s ease-in-out infinite; }
+html[data-t=gatinhos] .aviso.share { padding-left: 9.4rem; }
+html[data-t=gatinhos] .aviso.share .bicho { bottom: .1rem; height: 11.4rem; left: -2.4rem; filter: none;
+  animation: pula .6s .15s cubic-bezier(.2, 1.6, .4, 1) backwards; }
+html[data-t=gatinhos] .aviso .txt { flex: 1; }
+html[data-t=gatinhos] .aviso .nome { font-size: 2.15rem; }
+html[data-t=gatinhos] .aviso .acao { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-t=gatinhos] .aviso .vezes.longo { font-size: 2.3rem; }
+html[data-t=gatinhos] .aviso .acao b { color: var(--rosa); }
+html[data-t=gatinhos] .aviso .img { order: 1; width: 5rem; height: 5rem; }
+html[data-t=gatinhos] .aviso .img svg { width: 4.2rem; height: 4.2rem; stroke: var(--rosa); }
+html[data-t=gatinhos] .aviso:not(.gift) .img { display: none; }
+html[data-t=gatinhos] .aviso .vezes { order: 2; margin: 0; color: #eafff0;
+  text-shadow: 0 0 .2rem var(--verde), 0 0 .8rem var(--verde); }
+html[data-t=gatinhos] .aviso .letreiro { stroke: #eafff0; stroke-width: 2.4; position: absolute; right: 1.8rem; top: -4.1rem; width: 3.5rem; height: 3.5rem;
+  animation: pisca 4s infinite; }
+html[data-t=gatinhos] .aviso .letreiro.cor { stroke: var(--miolo); }
+@keyframes acende { 0%, 12%, 30% { opacity: .15; } 8%, 22% { opacity: 1; } 45% { opacity: .5; } 60%, 100% { opacity: 1; } }
+@keyframes pula { from { transform: translateY(35%) scale(.2); opacity: 0; } }
+@keyframes balanca { 25% { transform: rotate(-2.5deg); } 75% { transform: rotate(2.5deg); } }
+@keyframes pisca { 0%, 88%, 92%, 96%, 100% { opacity: 1; } 90%, 94% { opacity: .35; } }
+
+html[data-t=gatinhos][data-v=top] { font-size: min(4vw, 100vh / var(--altura)); }
+html[data-t=gatinhos] #top { padding: 1rem; }
+html[data-t=gatinhos][data-v=top] #top { padding-top: 7.2rem; }
+html[data-t=gatinhos] #top .caixa { padding: .9rem 1.3rem 1rem; }
+html[data-t=gatinhos] #top h2 { display: flex; align-items: center; gap: .6rem; font-size: 1.35rem; color: #fff;
+  text-shadow: 0 0 .2rem var(--cor), 0 0 .8rem var(--cor); margin-bottom: .35rem; }
+#top .placa { width: 2.3rem; height: 2.3rem; margin: .1rem; }
+html[data-t=gatinhos] #top li { font-size: 1.35rem; padding: .14rem 0; }
+html[data-t=gatinhos] #top .pos { width: 2.3rem; height: 2.3rem; border-radius: 0; background: none !important;
+  position: relative; padding-top: .72rem; font-size: 1rem; color: #1b0a30; }
+#top .pata { position: absolute; inset: 0; z-index: -1; fill: #8f7bb0; }
+#top .pos { z-index: 0; }
+#top li:nth-child(1) .pata { fill: var(--ouro); } #top li:nth-child(2) .pata { fill: var(--prata); }
+#top li:nth-child(3) .pata { fill: var(--bronze); }
+/* a gatinha espia por trás do painel: a janela corta o que passa da borda */
+#top .espia { position: absolute; right: 1.6rem; top: 0; width: 9rem; height: 7.25rem; overflow: hidden; }
+#top .espia .bicho { left: 1.2rem; top: .5rem; width: 6.6rem; animation: espia 7s ease-in-out infinite; }
+@keyframes espia { 0%, 70%, 100% { transform: none; } 78%, 84% { transform: translateY(3.1rem); } 92% { transform: translateY(-.2rem); } }
+html[data-t=gatinhos][data-v=tudo] #top .espia { display: none; }
+
+html[data-t=gatinhos][data-v=meta] { font-size: min(2.5vw, 10vh); }
+html[data-t=gatinhos] #meta { padding: 0 1rem; display: flex; align-items: flex-end; padding-bottom: 1.1rem; }
+html[data-t=gatinhos] #meta .caixa { flex: 1; padding: .8rem 1.6rem 1.3rem 7rem; }
+html[data-t=gatinhos] #meta .bicho.gata { left: .2rem; bottom: -.4rem; height: 9rem; animation: balanca 3.4s ease-in-out infinite; }
+html[data-t=gatinhos] #meta .linha { padding-right: 6.4rem; margin-bottom: 1.05rem; }
+html[data-t=gatinhos] #meta .valor { color: var(--ouro); }
+html[data-t=gatinhos] #meta .trilho { position: relative; height: 1.1rem; overflow: visible; margin-right: 1rem;
+  background: #ffffff1f; box-shadow: inset 0 0 .4rem #000a; }
+/* a barra é o fio de lã que o novelo vai soltando */
+html[data-t=gatinhos] #meta .barra { min-width: 1.6rem; position: relative;
+  background: repeating-linear-gradient(115deg, #0000 0 .28rem, #0005 .34rem .42rem, #fff3 .5rem .56rem), var(--cor); }
+#meta .novelo { position: absolute; right: -1.7rem; top: -1.2rem; width: 3.5rem; height: 3.5rem; transition: transform .8s ease-out;
+  filter: drop-shadow(0 .15rem .2rem #000a); }
+#meta .rato { position: absolute; right: -1.4rem; bottom: .75rem; width: 6rem; filter: drop-shadow(0 0 .08rem #fff8) drop-shadow(0 .15rem .2rem #000a); }
+html[data-t=gatinhos] #meta .festa { display: none; right: -.6rem; bottom: -.4rem; height: 8.4rem; animation: pulinho .7s ease-in-out infinite; }
+html[data-t=gatinhos] #meta.batida .festa { display: block; }
+html[data-t=gatinhos] #meta.batida .rato { display: none; }
+html[data-t=gatinhos] #meta.batida .caixa { border-color: #eafff0; padding-right: 8.6rem;
+  box-shadow: 0 0 .25rem var(--verde), 0 0 1rem var(--verde), inset 0 0 1rem #4dff7c55; }
+html[data-t=gatinhos] #meta.batida .linha { padding-right: 0; }
+html[data-t=gatinhos] #meta.batida .barra { background-color: var(--verde); }
+html[data-t=gatinhos] #meta.batida .valor { color: #eafff0; text-shadow: 0 0 .7rem var(--verde); }
+@keyframes pulinho { 50% { transform: translateY(-.7rem) rotate(3deg); } }
+html[data-t=gatinhos][data-v=tudo] #meta { inset: 1rem .6rem auto; height: 10.6rem; }
+html[data-t=gatinhos][data-v=tudo] #top { inset: 12rem auto auto .6rem; width: 24rem; }
+html[data-t=gatinhos][data-v=tudo] #alerta { height: 15rem; }
+
 /* Só na prévia dentro do programa: um fundo para enxergar as peças. */
 html[data-f=live] { --luz: radial-gradient(circle at 15% 20%, #ff5fa255, transparent 45%),
   radial-gradient(circle at 88% 30%, #3fd0ff44, transparent 45%), linear-gradient(#3a2a5c, #1a1430); }
@@ -69,9 +160,10 @@ html[data-v=tudo] #meta { inset: 1.5rem 1.5rem auto; padding: 0; }
 html[data-v=tudo] #top { inset: 8.5rem auto auto 1.5rem; width: 21rem; padding: 0; }
 html[data-v=tudo] #alerta { inset: auto 0 22% 0; height: 12rem; }
 </style></head><body>
-<div id="meta" hidden><div class="caixa"><div class="linha"><span class="nome"></span><span class="valor"></span></div>
-<div class="trilho"><div class="barra"></div></div></div></div>
-<div id="top" hidden><div class="caixa"><h2></h2><ol></ol></div></div>
+<div id="meta" hidden><div class="caixa"><img class="bicho gata enfeite" data-arte="gatinha"><div class="linha"><span class="nome"></span><span class="valor"></span></div>
+<div class="trilho"><div class="barra"><img class="novelo enfeite" data-arte="novelo"></div>
+<img class="rato enfeite" data-arte="rato"></div><img class="bicho festa enfeite" data-arte="festa"></div></div>
+<div id="top" hidden><div class="espia enfeite"><img class="bicho" data-arte="gatinha"></div><div class="caixa"><h2></h2><ol></ol></div></div>
 <div id="alerta" hidden></div>
 <script>
 "use strict";
@@ -79,7 +171,7 @@ const vista = location.pathname.slice(1) || "tudo", $ = s => document.querySelec
 document.documentElement.dataset.v = vista;
 const tem = nome => vista === "tudo" || vista === nome;
 const n = v => Number(v).toLocaleString("pt-BR");
-let segundos = 5;
+let segundos = 5, tema = "";
 $("#alerta").hidden = !tem("alerta");
 
 function el(tag, classe, texto) {           // nomes e textos entram sempre como texto, nunca como HTML
@@ -88,23 +180,38 @@ function el(tag, classe, texto) {           // nomes e textos entram sempre como
   if (texto !== undefined) e.textContent = texto;
   return e;
 }
+function mistura(cor, alvo, quanto) {        // o CSS color-mix() não existe nos OBS mais antigos
+  const c = [1, 3, 5].map(i => parseInt(cor.slice(i, i + 2), 16));
+  return `rgb(${c.map(v => Math.round(v + (alvo - v) * quanto)).join()})`;
+}
 function estado(s) {
-  document.documentElement.style.setProperty("--cor", s.color);
+  const raiz = document.documentElement;
+  raiz.style.setProperty("--cor", s.color);
+  raiz.style.setProperty("--miolo", mistura(s.color, 255, .72));
+  raiz.style.setProperty("--sombra", mistura(s.color, 0, .45));
+  raiz.style.setProperty("--altura", s.top_height || 14);
+  if (tema !== s.theme) {
+    raiz.dataset.t = tema = s.theme;
+    if (tema !== "padrao") for (const i of document.querySelectorAll("img[data-arte]")) i.src = `/arte/${i.dataset.arte}.webp`;
+  }
   segundos = s.seconds;
   document.documentElement.dataset.f = s.fundo || "";
   $("#top").hidden = !tem("top") || !s.top.length;
-  $("#top h2").textContent = s.top_title;
+  $("#top h2").replaceChildren(...(tema === "gatinhos" ? [placa("gato", "placa cor")] : []), s.top_title);
   $("#top ol").replaceChildren(...s.top.map((p, i) => {
     const li = el("li");
-    li.append(el("span", "pos", i + 1), el("span", "nome", p.name), el("span", "valor", n(p.coins)));
+    const pos = el("span", "pos", i + 1);
+    if (tema === "gatinhos") pos.append(placa("pata", "pata"));
+    li.append(pos, el("span", "nome", p.name), el("span", "valor", n(p.coins)));
     return li;
   }));
   const g = s.goal, pronto = g.value >= g.target;
   $("#meta").hidden = !tem("meta");
   $("#meta").classList.toggle("batida", pronto);
   $("#meta .nome").textContent = g.title + (g.laps ? ` (${g.laps}ª batida)` : "");
-  $("#meta .valor").textContent = pronto ? `Meta batida! ${n(g.value)}` : `${n(g.value)} / ${n(g.target)}`;
+  $("#meta .valor").textContent = pronto ? `${tema === "gatinhos" ? "Batida!" : "Meta batida!"} ${n(g.value)}` : `${n(g.value)} / ${n(g.target)}`;
   $("#meta .barra").style.width = Math.min(100, 100 * g.value / g.target) + "%";
+  $("#meta .novelo").style.transform = `rotate(${Math.min(1, g.value / g.target) * 1080}deg)`;
 }
 
 const DESENHO = {
@@ -119,6 +226,19 @@ function desenho(tipo) {
   svg.append(p);
   return svg;
 }
+const PLACA = {                             // os letreiros de neon do layout "Gatinhos neon"
+  gato: "M10 22 9 6l10 7q5-1 10 0L39 6l-1 16q3 8-2 14-6 6-12 6t-12-6q-5-6-2-14ZM15 25q5 0 6 5-6 1-6-5ZM33 25q-5 0-6 5 6 1 6-5ZM2 28l5 1M2 35l6-1M46 28l-5 1M46 35l-6-1",
+  pata: "M24 22c7 0 14 9 14 15 0 5-5 6-8 5-4-1-8-1-12 0-3 1-8 0-8-5 0-6 7-15 14-15ZM7 16a4 5.500 0 1 0 .01 0ZM18 5a4 5.500 0 1 0 .01 0ZM30 5a4 5.500 0 1 0 .01 0ZM41 16a4 5.500 0 1 0 .01 0Z",
+  amor: "M8 6h32q4 0 4 4v20q0 4-4 4H22l-9 8v-8H8q-4 0-4-4V10q0-4 4-4ZM24 28c-6-4-9-7-9-11 0-5 7-6 9-1 2-5 9-4 9 1 0 4-3 7-9 11Z",
+  estrela: "M24 5l5.500 12.500L43 19 33 28l3 14-12-7-12 7 3-14L5 19l13.500-1.500Z"};
+function placa(nome, classe) {
+  const svg = desenho("gift");
+  svg.setAttribute("viewBox", "0 0 48 48");
+  svg.firstChild.setAttribute("d", PLACA[nome]);
+  svg.setAttribute("class", classe === "pata" ? classe : "neon " + classe);
+  return svg;
+}
+const LETREIRO = {gift: "pata", follow: "amor", share: "estrela"};
 const fila = [];
 let atual = null, caixa = null, relogio = 0;
 const mesmo = (a, b) => a && a.combo && b.combo && a.user === b.user && a.gift === b.gift && b.count > a.count;                     // o combo cresceu: atualiza em vez de repetir
@@ -139,6 +259,7 @@ function numeros(pulo) {
   const v = caixa.querySelector(".vezes"), m = caixa.querySelector(".moedas");
   v.hidden = !(atual.count > 1);
   v.textContent = "×" + n(atual.count || 1);
+  v.classList.toggle("longo", atual.count > 999);
   m.hidden = !atual.coins;
   m.textContent = n(atual.coins || 0) + (atual.coins === 1 ? " moeda" : " moedas");
   if (pulo) { v.classList.remove("bate"); void v.offsetWidth; v.classList.add("bate"); }
@@ -146,7 +267,12 @@ function numeros(pulo) {
 function proximo() {
   atual = fila.shift() || null;
   if (!atual) return;
-  caixa = el("div", "aviso caixa");
+  caixa = el("div", "aviso caixa " + (atual.kind in LETREIRO ? atual.kind : "gift"));
+  if (tema === "gatinhos") {
+    const bicho = el("img", "bicho");
+    bicho.src = `/arte/${atual.kind === "share" ? "dj" : "gatinha"}.webp`;
+    caixa.append(bicho, placa(LETREIRO[atual.kind] || "pata", "letreiro" + (atual.kind === "follow" ? " cor" : "")));
+  }
   const img = el("div", "img"), txt = el("div", "txt"), acao = el("div", "acao");
   if (atual.image) {
     const foto = el("img");

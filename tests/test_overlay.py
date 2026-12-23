@@ -2,6 +2,8 @@
 import json
 import socket
 import threading
+import urllib.error
+import urllib.request
 from datetime import datetime
 
 import fake_tiktok as fake
@@ -228,3 +230,29 @@ def test_preview_keeps_the_proportion():
     from ui.overlay_preview import fit
     assert fit(QSize(1080, 1920), QRect(0, 0, 900, 480)) == QRect(315, 0, 270, 480)
     assert fit(QSize(800, 300), QRect(0, 0, 400, 480)) == QRect(0, 165, 400, 150)
+
+
+def test_ready_made_layout(window, wait):
+    from services.overlay import ART, THEMES
+    window.open_overlay_page()
+    page, c = window.overlay_page, window.config
+    shown = Listener(page.preview.server.port)
+    assert wait(lambda: shown.last("estado") is not None)
+    assert shown.last("estado")["theme"] == "padrao"
+    page.piece_buttons["meta"].click()
+    assert page.theme.isVisible() and page.size_label.text().startswith("800 × 130")
+    page.theme.setCurrentIndex(page.theme.findData("gatinhos"))          # traz a cor do layout
+    assert c.overlay_theme == "gatinhos" and c.overlay_color.upper() == THEMES["gatinhos"][1]
+    assert page.size_label.text().startswith("800 × 200")
+    assert wait(lambda: shown.last("estado")["theme"] == "gatinhos")
+    page.set_color("#ff0000")                                            # cor escolhida: não muda com o layout
+    page.theme.setCurrentIndex(page.theme.findData("padrao"))
+    assert c.overlay_theme == "padrao" and c.overlay_color == "#ff0000"
+
+    base = f"http://127.0.0.1:{page.preview.server.port}/arte/"
+    for name in ART:
+        with urllib.request.urlopen(base + name, timeout=5) as answer:
+            assert answer.headers["Content-Type"] in ("image/webp", "font/woff2") and len(answer.read()) > 5000
+    for bad in ("../version.py", "FREDOKA-LICENSE.txt", "%2e%2e/version.py"):
+        with pytest.raises(urllib.error.HTTPError):
+            urllib.request.urlopen(base + bad, timeout=5)

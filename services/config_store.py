@@ -48,6 +48,7 @@ class Config:
     overlay_goal_title: str = ""       # vazio: "Meta de moedas", conforme o que conta
     overlay_goal_repeat: bool = False
     overlay_color: str = "#22D3EE"
+    overlay_theme: str = "padrao"
     splitter_panels: list[int] = field(default_factory=list)
     splitter_log: list[int] = field(default_factory=list)
 

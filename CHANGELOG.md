@@ -1,5 +1,13 @@
 # Novidades
 
+## 1.19.0
+
+- **Primeiro layout pronto do overlay: Gatinhos neon.** Na aba Overlay da live, escolha em **Layout > Estilo** e veja na prévia.
+- **Alertas:** a gatinha de laço rosa anuncia presentes e novos seguidores; o gatinho DJ anuncia compartilhamentos.
+- **Top presenteadores:** a gatinha espia por cima do painel, e as posições são patinhas de ouro, prata e bronze.
+- **Barra de meta:** um fio de lã, com o novelo rolando até o ratinho. Meta batida tem comemoração.
+- A cor do neon pode ser trocada. Os links são os mesmos, mas neste layout o top e a meta usam uma altura maior: confira o tamanho indicado embaixo da prévia e ajuste a fonte no OBS ou no LIVE Studio.
+
 ## 1.18.0
 
 - **Aba própria para o overlay da live** (ícone de tela com estrela, no topo). Escolha a peça (Tudo junto, Alerta, Top presenteadores ou Barra de meta) e veja só as opções dela.

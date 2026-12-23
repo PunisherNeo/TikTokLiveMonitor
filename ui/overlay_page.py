@@ -11,15 +11,16 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QColorDialog, QComboBox,
                                QWidget)
 
 from services.config_store import ConfigStore
-from services.overlay import GOAL_KINDS, OverlayServer, overlay_url, valid_color
+from services.overlay import (GOAL_KINDS, THEMES, OverlayServer, overlay_url, piece_size, valid_color,
+                              valid_theme)
 from ui.overlay_preview import OverlayPreview
 from ui.theme import Palette
 
-# peça -> (nome, tamanho da fonte, descrição). O top cresce com o número de pessoas.
-PIECES = {"tudo": ("Tudo junto", (1080, 1920), "As três peças numa fonte só, do tamanho da tela da live"),
-          "alerta": ("Alerta", (800, 300), "Aparece quando chega um presente ou um novo seguidor"),
-          "top": ("Top presenteadores", None, "Quem mais enviou moedas nesta live"),
-          "meta": ("Barra de meta", (800, 130), "Quanto falta para a meta da live")}
+# peça -> (nome, descrição)
+PIECES = {"tudo": ("Tudo junto", "As três peças numa fonte só, do tamanho da tela da live"),
+          "alerta": ("Alerta", "Aparece quando chega um presente ou um novo seguidor"),
+          "top": ("Top presenteadores", "Quem mais enviou moedas nesta live"),
+          "meta": ("Barra de meta", "Quanto falta para a meta da live")}
 BACKGROUNDS = {"live": "Live", "escuro": "Escuro", "claro": "Claro"}
 HELP = ("<b>OBS:</b> Fontes &gt; + &gt; Navegador. Cole o link em URL e use a largura e a altura indicadas.<br><br>"
         "<b>TikTok LIVE Studio:</b> Adicionar fonte &gt; Link. Cole o link e ligue \"Resolução personalizada\" com o "
@@ -76,7 +77,7 @@ class OverlayPage(QFrame):
         group = QButtonGroup(self)
         pieces = QHBoxLayout()
         pieces.setSpacing(6)
-        for key, (name, _size, about) in PIECES.items():
+        for key, (name, about) in PIECES.items():
             button = QPushButton(name)
             button.setObjectName("segment")
             button.setCheckable(True)
@@ -108,6 +109,11 @@ class OverlayPage(QFrame):
         self.goal_repeat = QCheckBox("Ao bater a meta, começar a próxima")
         self.goal_repeat.setToolTip("Ex.: com meta de 1.000, depois de 1.000 a barra passa a mostrar 2.000")
         self.goal_repeat.setChecked(c.overlay_goal_repeat)
+        self.theme = QComboBox()
+        for key, (name, _color) in THEMES.items():
+            self.theme.addItem(name, key)
+        self.theme.setCurrentIndex(self.theme.findData(valid_theme(c.overlay_theme)))
+        self.theme.setFixedWidth(180)
         self.color = QPushButton("Escolher cor")
         self.port = _spin(80, 65535, c.overlay_port)
         self.port.setGroupSeparatorShown(False)
@@ -118,12 +124,13 @@ class OverlayPage(QFrame):
         options.setContentsMargins(0, 0, 10, 0)
         options.setSpacing(12)
         self._sections = {
+            "layout": self._section("Layout", (("Estilo", self.theme), ("Cor de destaque", self.color))),
             "alerta": self._section("Alerta", (("Presentes a partir de", self.min_coins),
                                                ("Tempo na tela", self.seconds), ("", self.follow), ("", self.share))),
             "top": self._section("Top presenteadores", (("Mostrar", self.top_count),)),
             "meta": self._section("Barra de meta", (("Contar", self.goal_kind), ("Meta", self.goal_target),
                                                     ("Título", self.goal_title), ("", self.goal_repeat))),
-            "geral": self._section("Todas as peças", (("Cor de destaque", self.color), ("Porta", self.port)))}
+            "geral": self._section("Conexão", (("Porta", self.port),))}
         for section in self._sections.values():
             options.addWidget(section)
         options.addStretch(1)
@@ -211,6 +218,7 @@ class OverlayPage(QFrame):
         for check in (self.follow, self.share, self.goal_repeat):
             check.toggled.connect(self._save)
         self.goal_kind.currentIndexChanged.connect(self._save)
+        self.theme.currentIndexChanged.connect(self._theme_changed)
         self.goal_title.textChanged.connect(self._save)
         self.set_palette(palette)
         self.show_piece("tudo")
@@ -241,7 +249,7 @@ class OverlayPage(QFrame):
         self.piece = piece
         self.piece_buttons[piece].setChecked(True)
         for key, section in self._sections.items():
-            section.setVisible(piece in ("tudo", key) or key == "geral")
+            section.setVisible(piece in ("tudo", key) or key in ("layout", "geral"))
         self.replay.setVisible(piece in ("tudo", "alerta"))
         self._show_size()
 
@@ -285,7 +293,7 @@ class OverlayPage(QFrame):
         return overlay_url(view, self.store.config.overlay_port, studio)
 
     def piece_size(self) -> tuple[int, int]:
-        return PIECES[self.piece][1] or (500, 100 + 52 * self.store.config.overlay_top_count)
+        return piece_size(self.piece, self.store.config)
 
     def size_text(self) -> str:
         return "{} × {} px".format(*self.piece_size())
@@ -311,11 +319,20 @@ class OverlayPage(QFrame):
         c.overlay_goal_title = self.goal_title.text().strip()
         c.overlay_goal_repeat = self.goal_repeat.isChecked()
         c.overlay_color = self._color
+        c.overlay_theme = self.theme.currentData()
         self.store.save()
         self._hint_title()
         self._show_size()
         self.preview.refresh()
         self.changed.emit()
+
+    def _theme_changed(self, *_args) -> None:
+        """Cada layout tem a sua cor; uma cor escolhida por você continua valendo."""
+        old, new = valid_theme(self.store.config.overlay_theme), self.theme.currentData()
+        if self._color.upper() == THEMES[old][1]:
+            self.set_color(THEMES[new][1])
+        else:
+            self._save()
 
     def _hint_title(self) -> None:
         self.goal_title.setPlaceholderText("Meta de " + self.goal_kind.currentText().lower())

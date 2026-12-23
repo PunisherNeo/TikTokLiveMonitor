@@ -175,4 +175,6 @@ A aba **Overlay da live** (ícone de tela com estrela) tem peças para a sua cen
 | Barra de meta (moedas, seguidores, curtidas ou comentários) | `http://localhost:8777/meta` | 800 × 130 |
 | Tudo junto | `http://localhost:8777/tudo` | 1080 × 1920 |
 
+Em **Layout > Estilo** há dois visuais: **Padrão** e **Gatinhos neon** (gatinha nos alertas, no top e na meta). No Gatinhos neon, o top usa 500 × 424 (3 pessoas) e a meta 800 × 200; a aba mostra o tamanho certo de cada peça. A fonte Fredoka, usada nele, tem licença SIL OFL (`assets/overlay/FREDOKA-LICENSE.txt`).
+
 No OBS, adicione uma fonte **Navegador** e cole o link. No TikTok LIVE Studio, use a fonte **Link** com o endereço do botão "LIVE Studio" (`http://localtest.me:8777/…`): ele não aceita `localhost`, e `localtest.me` é um domínio público que aponta para o próprio computador. Se ele recusar o endereço, mude a porta para 80. "Testar na live" exibe dados de mentira por 15 segundos para posicionar as peças. Abra o programa antes do OBS; se ele for reaberto depois, as peças reconectam sozinhas. O servidor só aceita conexões do próprio computador.
