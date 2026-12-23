@@ -191,18 +191,15 @@ html[data-t=fofo][data-v=tudo] #top .gato { display: none; }
 
 html[data-t=fofo][data-v=meta] { font-size: min(2.5vw, 10vh); }
 html[data-t=fofo] #meta { padding: 0 1rem 1rem; display: flex; align-items: flex-end; }
-html[data-t=fofo] #meta .caixa { flex: 1; display: flex; flex-direction: column-reverse; padding: 1.1rem 1.6rem .7rem 6.6rem; }
-html[data-t=fofo] #meta .gato { left: .3rem; bottom: -.5rem; height: 8.9rem; z-index: 1; }
-html[data-t=fofo] #meta .linha { margin: .75rem 0 0; }
+html[data-t=fofo] #meta .caixa { flex: 1; padding: .9rem 1.6rem 1.2rem 7.9rem; }
+html[data-t=fofo] #meta .gato { left: .3rem; bottom: -.5rem; height: 9rem; z-index: 1; }
+html[data-t=fofo] #meta .linha { margin-bottom: .5rem; }
 html[data-t=fofo] #meta .valor { color: var(--folha); }
-html[data-t=fofo] #meta .trilho { height: 1.1rem; margin: 0 1.6rem 0 -2.6rem; overflow: visible; background: #2a211e24; border-radius: .55rem; }
-/* a barra é o rabo do gatinho, que cresce até bater a meta */
-html[data-t=fofo] #meta .barra { position: relative; min-width: 3.4rem; height: 1.8rem; top: -.4rem; border-radius: 0;
-  background: url(/arte/fofo-pelo.webp) right 0 / 5.205rem 1.8rem repeat-x; }
-#meta .rabo { position: absolute; left: 100%; bottom: 0; height: 4.381rem; margin-left: -.03rem; }
+html[data-t=fofo] #meta .trilho { height: 1.5rem; border: .13rem solid var(--tinta); background: #fffaf3; border-radius: .75rem; }
+html[data-t=fofo] #meta .barra { background: var(--cor); border-radius: .75rem 0 0 .75rem; border-right: .12rem solid var(--tinta); }
 html[data-t=fofo] #meta.batida .caixa { border-color: var(--folha); }
-html[data-t=fofo] #meta.batida .barra { background: url(/arte/fofo-pelo.webp) right 0 / 5.205rem 1.8rem repeat-x; }
-html[data-t=fofo] #meta.batida .valor { color: var(--cor); }
+html[data-t=fofo] #meta.batida .barra { background: var(--folha); border-right: 0; }
+html[data-t=fofo] #meta.batida .valor { color: var(--folha); }
 html[data-t=fofo][data-v=tudo] #meta { inset: 1rem .6rem auto; height: 10rem; }
 html[data-t=fofo][data-v=tudo] #top { inset: 11.6rem auto auto .6rem; width: 24rem; }
 html[data-t=fofo][data-v=tudo] #alerta { height: 15rem; }
@@ -221,8 +218,8 @@ html[data-v=tudo] #top { inset: 8.5rem auto auto 1.5rem; width: 21rem; padding: 
 html[data-v=tudo] #alerta { inset: auto 0 22% 0; height: 12rem; }
 </style></head><body>
 <div id="meta" hidden><div class="caixa"><img class="bicho gata enfeite t-gatinhos" data-arte="gatinha">
-<div class="gato enfeite t-fofo"><img data-arte="fofo-sentado"><img class="olhos" data-arte="fofo-sentado-olhos"></div><div class="linha"><span class="nome"></span><span class="valor"></span></div>
-<div class="trilho"><div class="barra"><img class="novelo enfeite t-gatinhos" data-arte="novelo"><img class="rabo enfeite t-fofo" data-arte="fofo-rabo"></div></div></div></div>
+<div class="gato enfeite t-fofo"><img data-arte="fofo"><img class="olhos" data-arte="fofo-olhos"></div><div class="linha"><span class="nome"></span><span class="valor"></span></div>
+<div class="trilho"><div class="barra"><img class="novelo enfeite t-gatinhos" data-arte="novelo"></div></div></div></div>
 <div id="top" hidden><div class="espia enfeite t-gatinhos"><img class="bicho" data-arte="gatinha"></div><div class="caixa">
 <div class="gato enfeite t-fofo"><img data-arte="fofo"><img class="olhos" data-arte="fofo-olhos"></div><h2></h2><ol></ol></div></div>
 <div id="alerta" hidden></div>

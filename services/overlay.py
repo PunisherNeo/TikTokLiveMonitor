@@ -38,7 +38,7 @@ THEMES = {"padrao": ("Padrão", DEFAULT_COLOR), "gatinhos": ("Gatinhos neon", "#
 ART = {f"{font}.woff2": f"assets/overlay/{font}.woff2" for font in ("fredoka", "grandstander")} | {
     f"{name}.webp": f"assets/overlay/gatinhos/{name}.webp" for name in ("gatinha", "novelo")} | {
     f"{name}.webp": f"assets/overlay/fofo/{name}.webp" for name in (
-        "fofo", "fofo-olhos", "fofo-sentado", "fofo-sentado-olhos", "fofo-pelo", "fofo-rabo", "fofo-papel")}
+        "fofo", "fofo-olhos", "fofo-papel")}
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 

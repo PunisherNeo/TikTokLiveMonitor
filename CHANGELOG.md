@@ -1,5 +1,10 @@
 # Novidades
 
+## 1.21.1
+
+- Overlay **Gatinho fofo**: a barra de meta voltou a ser uma barra comum, com o gatinho sentado ao lado.
+- O pelo do gatinho ficou mais claro, para o corpo dele aparecer bem mesmo em tamanho pequeno.
+
 ## 1.21.0
 
 - **Novo layout do overlay: Gatinho fofo** (Overlay da live > Layout > Estilo). Papel creme com contorno desenhado e o gatinho preto em estilo adesivo.
