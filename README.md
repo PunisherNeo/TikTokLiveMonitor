@@ -152,11 +152,15 @@ Na aba de sons, **Repetir pela quantidade** faz o som tocar uma vez para cada un
 
 Os resumos ficam em `resumos.txt` e `resumos.jsonl`, na pasta de cada dia, quando algo da live está sendo gravado. Para ver os resumos anteriores, use o botão **Resumos anteriores** (na aba Atividade ou na janela do resumo) ou Configurações > "Resumos das lives anteriores…" Para apagar um resumo de teste, selecione-o na lista e clique em **Apagar** (ou tecle Delete).
 
+### Relatórios
+
+A aba **Relatórios** (ícone de gráfico) reúne as lives anteriores por semana, mês, trimestre, ano ou tudo: totais e quanto mudaram em relação ao período anterior, evolução, média por live em cada dia da semana, lives do período e quem mais presenteou. Um período em andamento é comparado com o mesmo trecho do anterior. Os números vêm dos resumos; os presenteadores vêm do histórico de presentes. **Planilha** salva um CSV e **Imagem** salva um PNG.
+
 ### Se a live for interrompida
 
 A live em andamento é guardada em `sessao.json` a cada 10 segundos (se algo dela estiver sendo gravado). Se o computador desligar ou o programa fechar, ao conectar de novo na mesma pessoa em até 3 horas o programa pergunta se é a mesma live. **Continuar a live** mantém números, rankings e batalhas, e grava um resumo só. O que aconteceu enquanto o programa estava fechado não é recuperado, menos o total de curtidas, se a sala do TikTok ainda for a mesma. O prazo fica em Configurações > "Continuar a mesma live depois de uma queda".
 
-Na lista de resumos, **Juntar** une dois ou mais resumos da mesma pessoa, e **Procurar lives sem resumo** monta o resumo de lives interrompidas nos últimos 7 dias a partir do histórico gravado.
+Na lista de resumos, **Juntar** une dois ou mais resumos da mesma pessoa, e **Procurar lives sem resumo** monta o resumo de lives interrompidas a partir do histórico gravado.
 
 ## Leitura do chat em voz alta
 

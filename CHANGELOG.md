@@ -1,5 +1,14 @@
 # Novidades
 
+## 1.25.0
+
+- **Nova aba Relatórios** (ícone de gráfico, no topo), com as lives anteriores por **Semana, Mês, Trimestre, Ano ou Tudo**. As setas voltam e avançam no tempo.
+- **Crescimento:** diamantes, novos seguidores, comentários, curtidas, pico de espectadores, compartilhamentos, tempo ao vivo e número de lives, com quanto subiu ou caiu. O período que ainda não terminou é comparado só com o mesmo trecho do anterior.
+- **Gráficos:** evolução no período e média por live em cada dia da semana, para qualquer uma dessas medidas.
+- **Listas:** as lives do período (dois cliques abrem o resumo) e quem mais presenteou, com quantas pessoas são novas.
+- Dá para salvar em **Planilha** (abre no Excel) ou **Imagem**.
+- **Procurar lives sem resumo** agora olha todo o histórico gravado, e não só os últimos 7 dias.
+
 ## 1.24.0
 
 - **A live do adversário é desconectada 1 minuto depois do fim da batalha**, para não gastar processamento nem conexão à toa. Se outra batalha começar antes disso, a contagem é cancelada.

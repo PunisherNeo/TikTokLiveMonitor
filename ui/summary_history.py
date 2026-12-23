@@ -95,7 +95,7 @@ class SummaryHistoryDialog(QDialog):
                                      "Selecione dois ou mais da mesma pessoa com Ctrl+clique.")
         self.recover_button = QPushButton("Procurar lives sem resumo")
         self.recover_button.setIcon(qta.icon("mdi6.backup-restore", color=palette.accent))
-        self.recover_button.setToolTip("Monta o resumo de lives dos últimos 7 dias que têm histórico gravado, mas\n"
+        self.recover_button.setToolTip("Monta o resumo das lives que têm histórico gravado, mas\n"
                                        "ficaram sem resumo (o computador desligou no meio, por exemplo).")
         for button in (self.merge_button, self.recover_button):
             button.setVisible(root is not None)
@@ -285,7 +285,7 @@ class SummaryHistoryDialog(QDialog):
                        "Curtidas e espectadores não ficam no histórico, por isso aparecem zerados. Se for parte de "
                        "uma live que já está na lista, selecione as duas com Ctrl+clique e use Juntar.")
         else:
-            self._tell("Lives sem resumo", "Todas as lives gravadas nos últimos 7 dias já têm resumo.")
+            self._tell("Lives sem resumo", "Todas as lives gravadas já têm resumo.")
         return len(found)
 
     def _reload_from_disk(self, select: LiveSummary) -> None:

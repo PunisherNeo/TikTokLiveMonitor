@@ -48,6 +48,7 @@ from ui.activity_page import ActivityPage, activity_line
 from ui.likes_page import CommentsPage, GiftsPage, LikesPage, RankingsPage
 from ui.summary_dialog import SummaryDialog
 from ui.summary_history import SummaryHistoryDialog
+from ui.reports_page import ReportsPage
 from ui.record_dialog import RecordChoice, RecordDialog
 from ui.update_banner import UpdateBanner
 from services.gift_images import GiftImages, image_key
@@ -330,6 +331,10 @@ class MainWindow(QMainWindow):
         self.activity_page = ActivityPage(self._p)
         self.activity_page.view.person_actions = lambda menu, line: self._person_actions(menu, line)
         self.pages.addWidget(self.activity_page)
+        self.reports_page = ReportsPage(self.history_root, self._p, self.monitor.log.emit,
+                                        lambda: self.build_summary() if self.monitor.active and self._was_connected
+                                        else None, lambda: self.config.last_live_username)
+        self.pages.addWidget(self.reports_page)
         self.interactions_page = InteractionsPage(self.interactions, self.sound_player, self.gift_images, self._p,
                                                   self.monitor.log.emit)
         self.pages.addWidget(self.interactions_page)
@@ -394,6 +399,11 @@ class MainWindow(QMainWindow):
         self.activity_button.setCheckable(True)
         self.activity_button.setToolTip("Atividade: novos seguidores, compartilhamentos e entradas")
         self.activity_button.setAccessibleName("Atividade")
+        self.reports_button = QPushButton()
+        self.reports_button.setObjectName("toggle")
+        self.reports_button.setCheckable(True)
+        self.reports_button.setToolTip("Relatórios: crescimento e números das lives anteriores")
+        self.reports_button.setAccessibleName("Relatórios")
         self.interactions_button = QPushButton()
         self.interactions_button.setObjectName("toggle")
         self.interactions_button.setCheckable(True)
@@ -414,7 +424,7 @@ class MainWindow(QMainWindow):
         self.settings_button.setPopupMode(QToolButton.InstantPopup)
         self.settings_button.setMenu(self._build_settings_menu())
 
-        row = QHBoxLayout(header)
+        row = self._header_row = QHBoxLayout(header)
         row.setContentsMargins(16, 12, 16, 12)
         row.setSpacing(10)
         row.addWidget(self.logo)
@@ -427,13 +437,14 @@ class MainWindow(QMainWindow):
         row.addLayout(status)
         row.addStretch(1)
         for button in (self.battle_button, self.goals_button, self.rankings_button, self.activity_button,
-                       self.interactions_button, self.overlay_button, self.blacklist_button):
+                       self.reports_button, self.interactions_button, self.overlay_button, self.blacklist_button):
             # Clicar não deixa o foco do teclado no botão: o contorno azul fica só para a aba aberta.
             button.setFocusPolicy(Qt.TabFocus)
         row.addWidget(self.battle_button)
         row.addWidget(self.goals_button)
         row.addWidget(self.rankings_button)
         row.addWidget(self.activity_button)
+        row.addWidget(self.reports_button)
         row.addWidget(self.interactions_button)
         row.addWidget(self.overlay_button)
         row.addWidget(self.blacklist_button)
@@ -543,6 +554,7 @@ class MainWindow(QMainWindow):
         self.theme_button.clicked.connect(self._toggle_theme)
         self._page_buttons = {self.blacklist_button: self.blacklist_page, self.goals_button: self.goals_page,
                               self.rankings_button: self.rankings_page, self.activity_button: self.activity_page,
+                              self.reports_button: self.reports_page,
                               self.interactions_button: self.interactions_page,
                               self.overlay_button: self.overlay_page}
         for button in self._page_buttons:
@@ -552,6 +564,9 @@ class MainWindow(QMainWindow):
         self.rankings_page.back_requested.connect(lambda: self.rankings_button.setChecked(False))
         self.activity_page.back_requested.connect(lambda: self.activity_button.setChecked(False))
         self.monitor.activity_received.connect(self._my_activity)
+        self.reports_page.back_requested.connect(lambda: self.reports_button.setChecked(False))
+        self.reports_page.history_requested.connect(self.show_summary_history)
+        self.reports_page.summary_requested.connect(self.show_summary)
         self.activity_page.history_requested.connect(self.show_summary_history)
         self.monitor.battle_saved.connect(self._session_battles.append)
         self.interactions_page.back_requested.connect(lambda: self.interactions_button.setChecked(False))
@@ -1109,7 +1124,7 @@ class MainWindow(QMainWindow):
             page = self._page_buttons[button]
             if page is self.goals_page:
                 self.goals_page.reload()
-            elif page is self.rankings_page:
+            elif page in (self.rankings_page, self.reports_page):
                 page.reload()
             elif page is self.overlay_page:
                 page.preview.gift_image = self._example_gift_image()
@@ -1366,6 +1381,7 @@ class MainWindow(QMainWindow):
         current = self.pages.currentWidget()
         for button, page, icon in ((self.rankings_button, self.rankings_page, "mdi6.podium"),
                                    (self.activity_button, self.activity_page, "mdi6.account-group-outline"),
+                                   (self.reports_button, self.reports_page, "mdi6.chart-line"),
                                    (self.overlay_button, self.overlay_page, "mdi6.monitor-star")):
             button.setIcon(qta.icon(icon, color=self._p.accent if current is page else self._p.text))
 
@@ -1376,6 +1392,8 @@ class MainWindow(QMainWindow):
             return
         self._save_summary(summary)
         self._keep_live(finished=True)
+        if self.pages.currentWidget() is self.reports_page:
+            self.reports_page.reload()
         if self.config.show_summary:
             self.show_summary(summary)
 
@@ -1419,6 +1437,8 @@ class MainWindow(QMainWindow):
                                                    live_now=self.monitor.session_id if self.monitor.active else "")
         self.history_dialog.setAttribute(Qt.WA_DeleteOnClose)
         self.history_dialog.destroyed.connect(lambda: setattr(self, "history_dialog", None))
+        self.history_dialog.finished.connect(                 # resumos juntados, apagados ou recuperados
+            lambda _r: self.reports_page.reload() if self.pages.currentWidget() is self.reports_page else None)
         self.history_dialog.show()
         self.history_dialog.raise_()
 
@@ -1676,6 +1696,7 @@ class MainWindow(QMainWindow):
         self.goals_page.set_palette(p)
         self.rankings_page.set_palette(p)
         self.activity_page.set_palette(p)
+        self.reports_page.set_palette(p)
         self.interactions_page.set_palette(p)
         self.tts_page.set_palette(p)
         self.overlay_page.set_palette(p)
@@ -1746,6 +1767,7 @@ class MainWindow(QMainWindow):
             self.status_detail.setVisible(not narrow)
             self.user_input.setMinimumWidth(150 if narrow else 215)
             self.connect_button.setMinimumWidth(120 if narrow else 138)
+            self._header_row.setSpacing(6 if narrow else 10)
             self.folder_button.setText("Abrir pasta dos históricos" if self.width() >= 1500 else "")
             if self._state[0] == CONNECTED:
                 self._show_state(*self._state)
@@ -1774,6 +1796,7 @@ class MainWindow(QMainWindow):
         self.overlay.stop()
         self.overlay_page.preview.release()
         self.tts.shutdown()
+        self.reports_page.shutdown()
         self.sound_player.shutdown()
         self.gift_images.shutdown()
         for worker in (self._library_worker, self._update_worker):

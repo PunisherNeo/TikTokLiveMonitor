@@ -11,7 +11,6 @@ from services.likes import RankBoard
 from services.summary import (TOP, LiveSummary, Ranked, build_summary, delete_summaries, load_summaries, save_summary)
 
 FILES = ("chat", "presentes", "atividade", "batalhas")
-RECOVER_DAYS = 7
 MARGIN = timedelta(minutes=1)
 
 
@@ -94,12 +93,18 @@ def _inside(session: Session, summary: LiveSummary) -> bool:
 
 
 def recover_summaries(root: Path, today: date, ignore: str = "") -> list[LiveSummary]:
-    """Grava o resumo das lives dos últimos dias que têm histórico, mas ficaram sem resumo.
+    """Grava o resumo de toda live que tem histórico, mas ficaram sem resumo.
 
     `ignore`: sessão sendo monitorada agora (ainda não terminou)."""
     known = load_summaries(root)
     recovered = []
-    for session in read_sessions(root, today - timedelta(days=RECOVER_DAYS - 1), today):
+    days = []
+    for path in root.glob("????-??-??"):
+        try:
+            days.append(date.fromisoformat(path.name))
+        except ValueError:
+            continue
+    for session in read_sessions(root, min(days, default=today), today):
         overlaps = any(s.username.casefold() == session.username.casefold() and session.first <= s.ended + MARGIN
                        and session.last >= s.started - MARGIN for s in known)
         if overlaps or (ignore and session.session_id == ignore):
