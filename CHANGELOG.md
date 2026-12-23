@@ -1,5 +1,9 @@
 # Novidades
 
+## 1.22.0
+
+- **Novo layout do overlay: Gatinho fofo neon.** O painel roxo do Gatinhos neon, com patinhas, letreiros e o novelo de lã na meta, e o gatinho fofo no lugar da gatinha. Ele fica parado, só piscando.
+
 ## 1.21.1
 
 - Overlay **Gatinho fofo**: a barra de meta voltou a ser uma barra comum, com o gatinho sentado ao lado.

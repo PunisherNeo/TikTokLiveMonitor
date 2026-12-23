@@ -68,6 +68,7 @@ html[data-t=gatinhos] .caixa { position: relative; border: .16rem solid var(--mi
   background: radial-gradient(120% 160% at 85% 0, #3b1463e6, transparent 60%), linear-gradient(#1b0a30f0, #0c0517f5);
   box-shadow: 0 0 .25rem var(--cor), 0 0 1rem var(--cor), inset 0 0 .25rem var(--cor), inset 0 0 1.1rem var(--sombra); }
 .bicho { position: absolute; transform-origin: 50% 100%; filter: drop-shadow(0 0 .09rem var(--miolo)) drop-shadow(0 0 .45rem var(--cor)); }
+.bicho img { display: block; width: auto; height: 100%; animation: none; }
 .neon { fill: none; stroke: #eafff0; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round;
   filter: drop-shadow(0 0 .1rem var(--verde)) drop-shadow(0 0 .4rem var(--verde)); overflow: visible; }
 .neon.cor { stroke: var(--miolo); filter: drop-shadow(0 0 .1rem var(--cor)) drop-shadow(0 0 .4rem var(--cor)); }
@@ -77,7 +78,7 @@ html[data-t=gatinhos] #alerta { align-items: flex-end; padding-bottom: 1.4rem; }
 html[data-t=gatinhos] .aviso { min-width: 27rem; max-width: 35rem; min-height: 8.4rem; margin-left: 3rem;
   padding: 1rem 1.6rem 1rem 7.2rem; gap: .9rem; transform: none; transition: opacity .3s; }
 html[data-t=gatinhos] .aviso.on { animation: acende .7s; }
-html[data-t=gatinhos] .aviso .bicho { left: -2.9rem; bottom: -.5rem; height: 12.6rem; width: auto; object-fit: fill;
+html[data-t=gatinhos] .aviso .bicho { left: -2.9rem; bottom: -.5rem; height: 12.6rem;
   animation: pula .6s .15s cubic-bezier(.2, 1.6, .4, 1) backwards, balanca 2.6s .8s ease-in-out infinite; }
 html[data-t=gatinhos] .aviso .txt { flex: 1; }
 html[data-t=gatinhos] .aviso .nome { font-size: 2.15rem; }
@@ -113,7 +114,7 @@ html[data-t=gatinhos] #top .pos { width: 2.3rem; height: 2.3rem; border-radius: 
 #top li:nth-child(3) .pata { fill: var(--bronze); }
 /* a gatinha espia por trás do painel: a janela corta o que passa da borda */
 #top .espia { position: absolute; right: 1.6rem; top: 0; width: 9rem; height: 7.25rem; overflow: hidden; }
-#top .espia .bicho { left: .7rem; top: .6rem; width: 7.6rem; animation: espia 7s ease-in-out infinite; }
+#top .espia .bicho { left: .7rem; top: .6rem; height: 10.755rem; animation: espia 7s ease-in-out infinite; }
 @keyframes espia { 0%, 70%, 100% { transform: none; } 78%, 84% { transform: translateY(3.1rem); } 92% { transform: translateY(-.2rem); } }
 html[data-t=gatinhos][data-v=tudo] #top .espia { display: none; }
 
@@ -138,6 +139,15 @@ html[data-t=gatinhos][data-v=tudo] #meta { inset: 1rem .6rem auto; height: 10.6r
 html[data-t=gatinhos][data-v=tudo] #top { inset: 12rem auto auto .6rem; width: 24rem; }
 html[data-t=gatinhos][data-v=tudo] #alerta { height: 15rem; }
 
+/* "Gatinho fofo neon": o mesmo painel, com o gatinho parado, só piscando (a cauda dele fica à direita) */
+html[data-g=fofo] .bicho { animation: none !important; }
+html[data-g=fofo] .aviso .bicho { left: -2.8rem; bottom: -.6rem; height: 12.9rem; }
+html[data-g=fofo] .aviso { padding-left: 8.2rem; }
+html[data-g=fofo] #top .espia { width: 9.4rem; }
+html[data-g=fofo] #top .espia .bicho { left: .8rem; top: .5rem; height: 11.6rem; }
+html[data-g=fofo] #meta .bicho.gata { left: .1rem; height: 9.2rem; }
+html[data-g=fofo] #meta .caixa { padding-left: 8.4rem; }
+
 /* ----------------------------------------------------------------- layout "Gatinho fofo" */
 @font-face { font-family: Grandstander; src: url(/arte/grandstander.woff2) format("woff2"); font-weight: 700; }
 html[data-t=fofo] { --tinta: #2A211E; --folha: #58702B; }
@@ -150,7 +160,7 @@ html[data-t=fofo] .caixa { position: relative; border: .15rem solid var(--tinta)
 /* o gatinho fica parado: só pisca */
 .gato { position: absolute; }
 .gato img { display: block; height: 100%; animation: none; }
-.gato .olhos { position: absolute; left: 0; top: 0; animation: piscada 5.2s linear infinite; }
+.gato .olhos, .bicho .olhos { position: absolute; left: 0; top: 0; animation: piscada 5.2s linear infinite; }
 @keyframes piscada {
   0%, 60%, 64.500%, 92%, 96.500%, 100% { clip-path: inset(0 0 73% 0); }
   61.500%, 63% { clip-path: inset(0 0 52% 0); } 93.500%, 95% { clip-path: inset(0 0 52% 0); } }
@@ -217,10 +227,10 @@ html[data-v=tudo] #meta { inset: 1.5rem 1.5rem auto; padding: 0; }
 html[data-v=tudo] #top { inset: 8.5rem auto auto 1.5rem; width: 21rem; padding: 0; }
 html[data-v=tudo] #alerta { inset: auto 0 22% 0; height: 12rem; }
 </style></head><body>
-<div id="meta" hidden><div class="caixa"><img class="bicho gata enfeite t-gatinhos" data-arte="gatinha">
+<div id="meta" hidden><div class="caixa"><div class="bicho gata enfeite t-gatinhos"></div>
 <div class="gato enfeite t-fofo"><img data-arte="fofo"><img class="olhos" data-arte="fofo-olhos"></div><div class="linha"><span class="nome"></span><span class="valor"></span></div>
 <div class="trilho"><div class="barra"><img class="novelo enfeite t-gatinhos" data-arte="novelo"></div></div></div></div>
-<div id="top" hidden><div class="espia enfeite t-gatinhos"><img class="bicho" data-arte="gatinha"></div><div class="caixa">
+<div id="top" hidden><div class="espia enfeite t-gatinhos"><div class="bicho"></div></div><div class="caixa">
 <div class="gato enfeite t-fofo"><img data-arte="fofo"><img class="olhos" data-arte="fofo-olhos"></div><h2></h2><ol></ol></div></div>
 <div id="alerta" hidden></div>
 <script>
@@ -229,7 +239,7 @@ const vista = location.pathname.slice(1) || "tudo", $ = s => document.querySelec
 document.documentElement.dataset.v = vista;
 const tem = nome => vista === "tudo" || vista === nome;
 const n = v => Number(v).toLocaleString("pt-BR");
-let segundos = 5, tema = "";
+let segundos = 5, tema = "", layout = "";
 $("#alerta").hidden = !tem("alerta");
 
 function el(tag, classe, texto) {           // nomes e textos entram sempre como texto, nunca como HTML
@@ -242,15 +252,25 @@ function mistura(cor, alvo, quanto) {        // o CSS color-mix() não existe no
   const c = [1, 3, 5].map(i => parseInt(cor.slice(i, i + 2), 16));
   return `rgb(${c.map(v => Math.round(v + (alvo - v) * quanto)).join()})`;
 }
+function figura(nome, classe) {
+  const i = el("img", classe);
+  i.src = `/arte/${nome}.webp`;
+  return i;
+}
+const retrato = () => layout === "fofoneon" ? [figura("fofo-neon"), figura("fofo-olhos", "olhos")] : [figura("gatinha")];
 function estado(s) {
   const raiz = document.documentElement;
   raiz.style.setProperty("--cor", s.color);
   raiz.style.setProperty("--miolo", mistura(s.color, 255, .72));
   raiz.style.setProperty("--sombra", mistura(s.color, 0, .45));
   raiz.style.setProperty("--altura", s.top_height || 14);
-  if (tema !== s.theme) {
-    raiz.dataset.t = tema = s.theme;
-    for (const i of document.querySelectorAll(`img.t-${tema}, .t-${tema} img`)) i.src = `/arte/${i.dataset.arte}.webp`;
+  if (layout !== s.theme) {
+    layout = s.theme;
+    raiz.dataset.t = tema = layout === "fofoneon" ? "gatinhos" : layout;      // mesmo painel, outro gatinho
+    raiz.dataset.g = layout === "fofoneon" ? "fofo" : "";
+    for (const b of document.querySelectorAll(".t-gatinhos.bicho, .t-gatinhos .bicho"))
+      b.replaceChildren(...(tema === "gatinhos" ? retrato() : []));
+    for (const i of document.querySelectorAll(`img.t-${tema}, .t-${tema} img[data-arte]`)) i.src = `/arte/${i.dataset.arte}.webp`;
   }
   segundos = s.seconds;
   document.documentElement.dataset.f = s.fundo || "";
@@ -327,15 +347,13 @@ function proximo() {
   if (!atual) return;
   caixa = el("div", "aviso caixa " + (atual.kind in LETREIRO ? atual.kind : "gift"));
   if (tema === "gatinhos") {
-    const bicho = el("img", "bicho");
-    bicho.src = "/arte/gatinha.webp";
+    const bicho = el("div", "bicho");
+    bicho.append(...retrato());
     caixa.append(bicho, placa(LETREIRO[atual.kind] || "pata", "letreiro" + (atual.kind === "follow" ? " cor" : "")));
   }
   if (tema === "fofo") {
-    const gato = el("div", "gato"), corpo = el("img"), olhos = el("img", "olhos");
-    corpo.src = "/arte/fofo.webp";
-    olhos.src = "/arte/fofo-olhos.webp";
-    gato.append(corpo, olhos);
+    const gato = el("div", "gato");
+    gato.append(figura("fofo"), figura("fofo-olhos", "olhos"));
     caixa.append(gato);
   }
   const img = el("div", "img"), txt = el("div", "txt"), acao = el("div", "acao");

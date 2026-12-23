@@ -33,12 +33,12 @@ GOAL_KINDS = {"diamonds": "Moedas", "follows": "Novos seguidores", "likes": "Cur
 DEFAULT_COLOR = "#22D3EE"
 # layout -> (nome, cor de destaque de fábrica)
 THEMES = {"padrao": ("Padrão", DEFAULT_COLOR), "gatinhos": ("Gatinhos neon", "#A23BFF"),
-          "fofo": ("Gatinho fofo", "#C2553D")}
+          "fofo": ("Gatinho fofo", "#C2553D"), "fofoneon": ("Gatinho fofo neon", "#A23BFF")}
 # As únicas imagens e fontes que o servidor entrega: nome no link -> arquivo.
 ART = {f"{font}.woff2": f"assets/overlay/{font}.woff2" for font in ("fredoka", "grandstander")} | {
     f"{name}.webp": f"assets/overlay/gatinhos/{name}.webp" for name in ("gatinha", "novelo")} | {
     f"{name}.webp": f"assets/overlay/fofo/{name}.webp" for name in (
-        "fofo", "fofo-olhos", "fofo-papel")}
+        "fofo", "fofo-neon", "fofo-olhos", "fofo-papel")}
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 

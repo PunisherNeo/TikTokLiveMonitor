@@ -247,6 +247,9 @@ def test_ready_made_layout(window, wait):
     assert wait(lambda: shown.last("estado")["theme"] == "gatinhos")
     page.theme.setCurrentIndex(page.theme.findData("fofo"))
     assert c.overlay_color.upper() == THEMES["fofo"][1] and page.size_label.text().startswith("800 × 200")
+    page.theme.setCurrentIndex(page.theme.findData("fofoneon"))
+    assert c.overlay_color.upper() == THEMES["fofoneon"][1]
+    assert wait(lambda: shown.last("estado")["theme"] == "fofoneon")
     page.set_color("#ff0000")                                            # cor escolhida: não muda com o layout
     page.theme.setCurrentIndex(page.theme.findData("padrao"))
     assert c.overlay_theme == "padrao" and c.overlay_color == "#ff0000"
