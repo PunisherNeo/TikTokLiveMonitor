@@ -1,5 +1,13 @@
 # Novidades
 
+## 1.23.0
+
+- **Som nos alertas do overlay** (Overlay da live > Alerta > Som dos alertas). O som toca no momento em que o alerta aparece na tela.
+- Há um **som genérico**, que vale para todos os alertas, e dá para escolher outro para presente, novo seguidor e compartilhamento: da biblioteca, um áudio seu ou nenhum.
+- Se o presente ou o evento já tem um som na aba de sons, toca só o dele.
+- **3 miados novos** na pasta Padrão da biblioteca.
+- O som sai pelo computador, por isso o OBS ou o LIVE Studio precisa capturar o áudio do computador. Para desligar, desmarque "Tocar um som quando o alerta aparece".
+
 ## 1.22.0
 
 - **Novo layout do overlay: Gatinho fofo neon.** O painel roxo do Gatinhos neon, com patinhas, letreiros e o novelo de lã na meta, e o gatinho fofo no lugar da gatinha. Ele fica parado, só piscando.

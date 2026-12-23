@@ -6,10 +6,11 @@ from pathlib import Path
 import qtawesome as qta
 from PySide6.QtCore import QLocale, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QGuiApplication
-from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QColorDialog, QComboBox, QFrame, QGridLayout, QHBoxLayout,
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QColorDialog, QComboBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
                                QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSpinBox, QVBoxLayout,
                                QWidget)
 
+from services.alert_sounds import KINDS, AlertSounds
 from services.config_store import ConfigStore
 from services.overlay import (GOAL_KINDS, THEMES, OverlayServer, overlay_url, piece_size, valid_color,
                               valid_theme)
@@ -21,6 +22,7 @@ PIECES = {"tudo": ("Tudo junto", "As três peças numa fonte só, do tamanho da 
           "alerta": ("Alerta", "Aparece quando chega um presente ou um novo seguidor"),
           "top": ("Top presenteadores", "Quem mais enviou moedas nesta live"),
           "meta": ("Barra de meta", "Quanto falta para a meta da live")}
+UPLOAD = "enviar"
 BACKGROUNDS = {"live": "Live", "escuro": "Escuro", "claro": "Claro"}
 HELP = ("<b>OBS:</b> Fontes &gt; + &gt; Navegador. Cole o link em URL e use a largura e a altura indicadas.<br><br>"
         "<b>TikTok LIVE Studio:</b> Adicionar fonte &gt; Link. Cole o link e ligue \"Resolução personalizada\" com o "
@@ -45,14 +47,16 @@ class OverlayPage(QFrame):
     back_requested = Signal()
     changed = Signal()                       # alguma opção mudou (a janela atualiza o overlay)
     test_requested = Signal()
+    listen_requested = Signal(str)           # tipo de alerta: tocar o som dele agora
 
     def __init__(self, store: ConfigStore, server: OverlayServer, palette: Palette, on_log, preview_data: Path,
-                 parent=None):
+                 sounds: AlertSounds, parent=None):
         super().__init__(parent)
         self.setObjectName("card")
         self.store, self.server, self._p, self._log = store, server, palette, on_log
         self._color = valid_color(store.config.overlay_color)
         self.piece = "tudo"
+        self.sounds = sounds
         c = store.config
 
         title = QLabel("Overlay da live")
@@ -97,6 +101,33 @@ class OverlayPage(QFrame):
         self.follow.setChecked(c.overlay_alert_follow)
         self.share = QCheckBox("Avisar compartilhamentos")
         self.share.setChecked(c.overlay_alert_share)
+        self.sound = QCheckBox("Tocar um som quando o alerta aparece")
+        self.sound.setChecked(c.overlay_sound)
+        self.sound.setToolTip("O som sai pelo computador: no OBS ou no LIVE Studio, capture o áudio do computador.\n"
+                              "Se o presente ou o evento já tem um som na aba de sons, toca só o dele.")
+        self.sound_volume = _spin(0, 100, c.overlay_sound_volume, 5, " %")
+        self.sound_boxes: dict[str, QComboBox] = {}
+        self.listen_buttons: dict[str, QPushButton] = {}
+        sound_rows = [("", self.sound), ("Volume", self.sound_volume)]
+        for kind, name in {"generic": "Som genérico", **KINDS}.items():
+            box, listen = QComboBox(), QPushButton()
+            box.setFixedWidth(158)
+            box.setAccessibleName(f"Som: {name}")
+            box.currentIndexChanged.connect(lambda _i, k=kind: self._sound_chosen(k))
+            listen.setToolTip("Ouvir")
+            listen.setAccessibleName(f"Ouvir: {name}")
+            listen.setFixedWidth(38)
+            listen.setStyleSheet("padding-left: 0; padding-right: 0;")
+            listen.clicked.connect(lambda _=False, k=kind: self.listen_requested.emit(k))
+            holder = QWidget()
+            line = QHBoxLayout(holder)
+            line.setContentsMargins(0, 0, 0, 0)
+            line.setSpacing(6)
+            line.addWidget(box)
+            line.addWidget(listen)
+            self.sound_boxes[kind], self.listen_buttons[kind] = box, listen
+            sound_rows.append((name, holder))
+        self.reload_sounds()
         self.top_count = _spin(1, 10, c.overlay_top_count, 1, " pessoa(s)")
         self.goal_kind = QComboBox()
         for key, label in GOAL_KINDS.items():
@@ -127,6 +158,7 @@ class OverlayPage(QFrame):
             "layout": self._section("Layout", (("Estilo", self.theme), ("Cor de destaque", self.color))),
             "alerta": self._section("Alerta", (("Presentes a partir de", self.min_coins),
                                                ("Tempo na tela", self.seconds), ("", self.follow), ("", self.share))),
+            "som": self._section("Som dos alertas", sound_rows),
             "top": self._section("Top presenteadores", (("Mostrar", self.top_count),)),
             "meta": self._section("Barra de meta", (("Contar", self.goal_kind), ("Meta", self.goal_target),
                                                     ("Título", self.goal_title), ("", self.goal_repeat))),
@@ -207,7 +239,10 @@ class OverlayPage(QFrame):
         self.copy_obs.clicked.connect(lambda: self.copy_link())
         self.copy_studio.clicked.connect(lambda: self.copy_link(studio=True))
         self.how.clicked.connect(self._show_help)
-        self.replay.clicked.connect(self.preview.play_alert)
+        self.replay.clicked.connect(lambda: self.listen_requested.emit(self.preview.play_alert())
+                                    if self.sound.isChecked() else self.preview.play_alert())
+        self.sound.toggled.connect(self._save)
+        self.sound_volume.valueChanged.connect(self._save)
         self.background.currentIndexChanged.connect(
             lambda _i: self.preview.set_background(self.background.currentData()))
         self.color.clicked.connect(self._pick_color)
@@ -223,6 +258,44 @@ class OverlayPage(QFrame):
         self.set_palette(palette)
         self.show_piece("tudo")
         self.apply_server()
+
+    # ----------------------------------------------------------- sons dos alertas
+    def reload_sounds(self) -> None:
+        """Refaz as listas (chegaram sons novos na biblioteca, por exemplo)."""
+        for kind, box in self.sound_boxes.items():
+            box.blockSignals(True)
+            box.clear()
+            for name, value in self.sounds.options(kind):
+                box.addItem(name, value)
+            box.insertSeparator(3 if kind != "generic" else 2)
+            box.addItem("Enviar áudio…", UPLOAD)
+            index = box.findData(self.sounds.choice(kind))
+            box.setCurrentIndex(index if index >= 0 else 0)
+            box.blockSignals(False)
+
+    def _sound_chosen(self, kind: str) -> None:
+        value = self.sound_boxes[kind].currentData()
+        if value == UPLOAD:
+            name, _ = QFileDialog.getOpenFileName(self, "Escolher áudio", str(Path.home()),
+                                                  "Áudios (*.mp3 *.wav *.ogg *.flac *.opus)")
+            if not name or not self.use_sound(kind, Path(name)):
+                self.reload_sounds()                    # cancelou: volta para o que estava
+            return
+        self._set_sound(kind, value)
+
+    def use_sound(self, kind: str, source: Path) -> bool:
+        try:
+            value = self.sounds.add(source)
+        except (OSError, ValueError) as ex:
+            self._log("error", f"Áudio não adicionado: {getattr(ex, 'strerror', None) or ex}.")
+            return False
+        self._set_sound(kind, value)
+        self.reload_sounds()
+        return True
+
+    def _set_sound(self, kind: str, value: str) -> None:
+        setattr(self.store.config, f"overlay_sound_{kind}", value)
+        self._save()
 
     def _section(self, title: str, fields) -> QWidget:
         box = QWidget()
@@ -249,7 +322,8 @@ class OverlayPage(QFrame):
         self.piece = piece
         self.piece_buttons[piece].setChecked(True)
         for key, section in self._sections.items():
-            section.setVisible(piece in ("tudo", key) or key in ("layout", "geral"))
+            section.setVisible(piece in ("tudo", key) or key in ("layout", "geral")
+                               or (key == "som" and piece == "alerta"))
         self.replay.setVisible(piece in ("tudo", "alerta"))
         self._show_size()
 
@@ -320,6 +394,8 @@ class OverlayPage(QFrame):
         c.overlay_goal_repeat = self.goal_repeat.isChecked()
         c.overlay_color = self._color
         c.overlay_theme = self.theme.currentData()
+        c.overlay_sound = self.sound.isChecked()
+        c.overlay_sound_volume = self.sound_volume.value()
         self.store.save()
         self._hint_title()
         self._show_size()
@@ -355,6 +431,8 @@ class OverlayPage(QFrame):
         self.copy_obs.setIcon(qta.icon("mdi6.content-copy", color=palette.accent))
         self.copy_studio.setIcon(qta.icon("mdi6.content-copy", color=palette.accent))
         self.test.setIcon(qta.icon("mdi6.play-circle-outline", color=palette.accent))
+        for button in self.listen_buttons.values():
+            button.setIcon(qta.icon("mdi6.play", color=palette.accent))
         self.how.setIcon(qta.icon("mdi6.help-circle-outline", color=palette.accent))
         self._hint_title()
         self._show_status()

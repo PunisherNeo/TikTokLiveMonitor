@@ -78,11 +78,14 @@ class OverlayPreview(QFrame):
         self.background = name
         self.refresh()
 
-    def play_alert(self) -> None:
+    def play_alert(self) -> str:
+        """Mostra o próximo alerta de exemplo e devolve o tipo dele."""
         alerts = example_alerts(self._config, self.gift_image)
-        self.server.alert(alerts[self._alert_index % len(alerts)])
+        chosen = alerts[self._alert_index % len(alerts)]
+        self.server.alert(chosen)
         self._alert_index += 1
         self._next_alert = time.monotonic() + self._config.overlay_alert_seconds + 1.5
+        return chosen["kind"]
 
     def _tick(self) -> None:
         if self.server.joined != self._pages:            # página recém-aberta: mostra um alerta logo

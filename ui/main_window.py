@@ -1,19 +1,21 @@
 """Janela principal: só apresenta dados e repassa comandos ao Monitor."""
 from __future__ import annotations
 
+import itertools
 import time
 from dataclasses import asdict, replace
 from datetime import datetime
 from pathlib import Path
 
 import qtawesome as qta
-from PySide6.QtCore import QSize, QStandardPaths, Qt, QTimer, QUrl
+from PySide6.QtCore import QSize, QStandardPaths, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QActionGroup, QDesktopServices, QGuiApplication, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
                                QMainWindow, QMenu, QMessageBox, QPushButton, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
 from models.events import (Activity, BattleRecord, BattleUpdate, ChatMessage, GiftReceived, Identity, StickersSent,
                            format_int, format_moment, person_label)
+from services.alert_sounds import AlertSounds
 from services.blacklist import RESOLVED, STATUS_LABELS, Blacklist
 from services.tts import TtsWorker, speech_for
 from services.config_store import ConfigStore
@@ -144,6 +146,8 @@ def goal_line(reached: Reached, when: datetime) -> Line:
 
 
 class MainWindow(QMainWindow):
+    _alert_shown = Signal(int)            # um alerta apareceu no overlay (vem da thread do servidor)
+
     def __init__(self, monitor: Monitor, store: ConfigStore, secrets: SecretStore, history_root: Path,
                  blacklist: Blacklist, goals: GoalBoard | None = None):
         super().__init__()
@@ -193,7 +197,12 @@ class MainWindow(QMainWindow):
                 store.config.tts_voice = voice
                 store.save()
         self._tts_dropped = False
-        self.overlay = OverlayServer()
+        self.overlay = OverlayServer(on_shown=self._alert_shown.emit)
+        self.alert_sounds = AlertSounds(self.config, self.interactions)
+        self._alert_ids = itertools.count(1)
+        self._alert_waiting = LimitedMemory(200)          # alerta -> tipo, até ele aparecer na tela
+        self._alert_combo = ("", "", 0, 0.0)              # último combo que já tocou (sem página aberta)
+        self._alert_shown.connect(self._alert_appeared)
         self._sticker_played: dict[str, float] = {}      # pessoa -> quando uma figurinha dela tocou
         self._overlay_example = False            # mostrando dados de exemplo
         self._overlay_timer = QTimer(self, singleShot=True, interval=15000)
@@ -320,7 +329,7 @@ class MainWindow(QMainWindow):
         self.tts_page = TtsPage(self.store, self.tts, self._p, self.monitor.log.emit)
         self.pages.addWidget(self.tts_page)
         self.overlay_page = OverlayPage(self.store, self.overlay, self._p, self.monitor.log.emit,
-                                        self.store.path.parent / "cache" / "previa")
+                                        self.store.path.parent / "cache" / "previa", self.alert_sounds)
         self.pages.addWidget(self.overlay_page)
         self.update_banner = UpdateBanner(self._p)
         layout.insertWidget(1, self.update_banner)
@@ -541,6 +550,7 @@ class MainWindow(QMainWindow):
         self.interactions_page.tts_requested.connect(lambda: self._open_subpage(self.tts_page))
         self.overlay_page.back_requested.connect(lambda: self.overlay_button.setChecked(False))
         self.overlay_page.changed.connect(self._update_overlay)
+        self.overlay_page.listen_requested.connect(self.play_alert_sound)
         self.overlay_page.test_requested.connect(self.show_overlay_example)
         self._update_overlay()
         self.tts_page.sounds_requested.connect(lambda: self._open_subpage(self.interactions_page))
@@ -719,7 +729,7 @@ class MainWindow(QMainWindow):
 
     def _gift_units(self, gift: GiftReceived, added: int) -> None:
         if self.overlay.running and (gift.diamond_total or 0) >= self.config.overlay_alert_min:
-            self.overlay.alert(gift_alert(gift))
+            self._overlay_alert(gift_alert(gift), gift.gift_id)
         if self.interactions.settings.repeat:                      # uma vez por unidade, a cada toque do combo
             self._play_sound(gift.gift_id, gift.gift_label(), times=added)
 
@@ -742,6 +752,42 @@ class MainWindow(QMainWindow):
         for key, count in counts.items():
             self._play_sound(key, "figurinha", times=count if settings.repeat else 1)
 
+    # ---- som dos alertas do overlay
+    def _overlay_alert(self, data: dict, own_rule: int | None) -> None:
+        """Manda o alerta para a tela. O som toca quando ele aparece (pode haver fila)."""
+        data["id"] = number = next(self._alert_ids)
+        wanted = self.config.overlay_sound and self._recording.sounds and not self._has_own_sound(own_rule)
+        if wanted and self.overlay.shows_alerts():
+            self._alert_waiting.remember(number, data["kind"])
+        elif wanted and not self._same_combo(data):
+            self.play_alert_sound(data["kind"])             # nenhuma página avisa: toca já
+        self.overlay.alert(data)
+
+    def _has_own_sound(self, rule_id: int | None) -> bool:
+        rule = self.interactions.rule(rule_id) if rule_id is not None else None
+        return bool(rule and rule.enabled and self.interactions.settings.enabled
+                    and self.interactions.path(rule).exists())
+
+    def _same_combo(self, data: dict) -> bool:
+        """Cada toque de um combo chega como alerta: só o primeiro faz som."""
+        user, gift, count, when = self._alert_combo
+        now = time.monotonic()
+        same = (bool(data.get("combo")) and (data["user"], data["gift"]) == (user, gift) and data["count"] > count
+                and now - when < self.config.overlay_alert_seconds)
+        if data.get("combo"):
+            self._alert_combo = (data["user"], data["gift"], data["count"], now)
+        return same
+
+    def _alert_appeared(self, number: int) -> None:
+        kind = self._alert_waiting.pop(number, None)        # com duas páginas abertas, toca uma vez só
+        if kind is not None:
+            self.play_alert_sound(kind)
+
+    def play_alert_sound(self, kind: str) -> None:
+        path = self.alert_sounds.path(kind)
+        if path is not None:
+            self.sound_player.play(path, self.alert_sounds.volume, now=True)
+
     def _play_sound(self, rule_id: int | None, label: str, times: int = 1) -> None:
         settings = self.interactions.settings
         rule = self.interactions.rule(rule_id)
@@ -762,7 +808,8 @@ class MainWindow(QMainWindow):
         if activity.kind in ("follow", "share"):
             if self.overlay.running and (self.config.overlay_alert_follow if activity.kind == "follow"
                                          else self.config.overlay_alert_share):
-                self.overlay.alert(activity_alert(activity))
+                self._overlay_alert(activity_alert(activity),
+                                    FOLLOW_ID if activity.kind == "follow" else SHARE_ID)
             if self.config.social_in_chat:
                 self._chat_buffer.append(social_line(activity))
             self._play_sound(FOLLOW_ID if activity.kind == "follow" else SHARE_ID,
@@ -791,7 +838,7 @@ class MainWindow(QMainWindow):
         """Dados de mentira na live por alguns segundos, para posicionar as peças na cena."""
         self._overlay_example = True
         self.overlay.set_state(example_state(self.config))
-        self.overlay.alert(example_alerts(self.config, self._example_gift_image())[0])
+        self._overlay_alert(example_alerts(self.config, self._example_gift_image())[0], None)
         self._overlay_timer.start()
 
     def _example_gift_image(self) -> str:
@@ -1035,6 +1082,7 @@ class MainWindow(QMainWindow):
                 page.reload()
             elif page is self.overlay_page:
                 page.preview.gift_image = self._example_gift_image()
+                page.reload_sounds()
             self.pages.setCurrentWidget(page)
         elif self.pages.currentWidget() in self._pages_of(button):
             self.pages.setCurrentWidget(self.body)
@@ -1374,6 +1422,7 @@ class MainWindow(QMainWindow):
 
     def _library_synced(self, names: list, manual: bool) -> None:
         if names:
+            self.overlay_page.reload_sounds()
             shown = ", ".join(Path(n).name for n in names[:5]) + ("…" if len(names) > 5 else "")
             self.monitor.log.emit("success", f"Sons padrão: {len(names)} "
                                              f"{'novo' if len(names) == 1 else 'novos'} na biblioteca ({shown}).")

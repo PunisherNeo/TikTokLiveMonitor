@@ -371,6 +371,7 @@ function proximo() {
   numeros(false);
   void caixa.offsetWidth;
   caixa.classList.add("on");
+  if (atual.id) fetch("/mostrou/" + atual.id).catch(() => {});     // o programa toca o som neste instante
   agenda();
 }
 function agenda() {
@@ -381,7 +382,7 @@ function agenda() {
   }, 1000 * (fila.length > 3 ? Math.min(segundos, 2.5) : segundos));
 }
 
-const canal = new EventSource("/eventos");    // se o programa fechar, reconecta sozinho quando ele voltar
+const canal = new EventSource(tem("alerta") ? "/eventos?alertas=1" : "/eventos");    // se o programa fechar, reconecta sozinho quando ele voltar
 canal.addEventListener("estado", e => estado(JSON.parse(e.data)));
 canal.addEventListener("alerta", e => alerta(JSON.parse(e.data)));
 </script></body></html>

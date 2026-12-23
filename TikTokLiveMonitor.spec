@@ -19,7 +19,7 @@ a = Analysis(
     pathex=["."],
     binaries=[("assets/webview2/WebView2Loader.dll", "assets/webview2")],
     datas=[("assets/icon.ico", "assets"), ("assets/webview2/LICENSE.txt", "assets/webview2"),
-           ("assets/overlay", "assets/overlay")] + collect_data_files("qtawesome"),
+           ("assets/overlay", "assets/overlay"), ("assets/sons", "assets/sons")] + collect_data_files("qtawesome"),
     hiddenimports=collect_submodules("TikTokLive") + collect_submodules("TikTokLiveProto")
     + collect_submodules("EulerApiSdk.api.tik_tok_live") + ["websockets.legacy.client", "python_socks"]
     + collect_submodules("comtypes"),

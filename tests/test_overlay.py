@@ -29,9 +29,9 @@ def free_port():
 
 class Listener:
     """Faz o papel do OBS: lê os eventos da página."""
-    def __init__(self, port):
+    def __init__(self, port, query=""):
         self.events, self.error = [], None
-        self._url = f"http://127.0.0.1:{port}/eventos"
+        self._url = f"http://127.0.0.1:{port}/eventos{query}"
         threading.Thread(target=self._run, daemon=True).start()
 
     def _run(self):
@@ -164,7 +164,7 @@ def test_overlay_follows_the_live(window, server, wait):
     alerts = listener.all("alerta")
     assert [(a["user"], a["count"]) for a in alerts if a.get("gift") == "Rose" or a.get("combo")] == \
         [("Ana", 3), ("Ana", 4), ("Ana", 5)]
-    assert {"kind": "follow", "user": "Bia", "text": "começou a seguir!"} in alerts
+    assert ("follow", "Bia", "começou a seguir!") in [(a["kind"], a["user"], a.get("text")) for a in alerts]
     assert not any(a["user"] in ("Caio", "Fora") for a in alerts)   # compartilhamento desligado; outra live
     assert wait(lambda: listener.last("estado")["goal"]["value"] == 505)
     assert listener.last("estado")["top"] == [{"name": "Rival", "coins": 500}, {"name": "Ana", "coins": 5}]
@@ -261,3 +261,91 @@ def test_ready_made_layout(window, wait):
     for bad in ("../version.py", "FREDOKA-LICENSE.txt", "%2e%2e/version.py"):
         with pytest.raises(urllib.error.HTTPError):
             urllib.request.urlopen(base + bad, timeout=5)
+
+
+def test_alert_sounds(window, server, wait, monkeypatch, tmp_path):
+    from services.interactions import FOLLOW_ID
+    played = []
+    monkeypatch.setattr(window.sound_player, "play",
+                        lambda path, volume, now=False, times=1: played.append((path.name, volume)))
+    names = lambda: [name for name, _volume in played]
+    miado = window.interactions.library_folder / "Padrão" / "miado-1.mp3"
+    miado.parent.mkdir(parents=True)
+    miado.write_bytes(b"x")
+    window.open_overlay_page()
+    page = window.overlay_page
+    page.piece_buttons["alerta"].click()
+    assert page.sound_boxes["gift"].isVisible() and page.sound_boxes["gift"].currentText() == "Som genérico"
+    page.listen_buttons["gift"].click()
+    assert names() == ["alerta.mp3"]                                   # o genérico de fábrica
+    box = page.sound_boxes["follow"]
+    box.setCurrentIndex(box.findText("miado-1"))
+    assert window.config.overlay_sound_follow == "biblioteca/Padrão/miado-1.mp3"
+    page.sound_volume.setValue(50)
+    page.enabled.setChecked(True)
+    window.user_input.setText("live_exemplo")
+    window.connect_button.click()
+    assert wait(lambda: window.monitor.state == "connected")
+
+    played.clear()                                                      # sem página aberta: toca na hora
+    server.send(fake.gift("ana", "Ana", gift_type=2, price=5, name="Rosa"), fake.follow("bia", "Bia"))
+    assert wait(lambda: len(played) == 2)
+    assert sorted(played) == [("alerta.mp3", .5), ("miado-1.mp3", .5)]
+    for count in (1, 2, 3):                                             # combo: um som só
+        server.send(fake.gift("caio", "Caio", gift_type=1, price=1, name="Rose", gift_id=5655, count=count, group=9))
+    wait(lambda: False, timeout=.4)
+    assert len(played) == 3
+
+    played.clear()                                                      # com a página: espera ela avisar
+    port = window.config.overlay_port
+    obs = Listener(port, "?alertas=1")
+    assert wait(lambda: window.overlay.shows_alerts())
+    server.send(fake.gift("ana", "Ana", gift_type=2, price=5, name="Rosa"))
+    assert wait(lambda: obs.last("alerta") is not None)
+    wait(lambda: False, timeout=.2)
+    assert played == []
+    number = obs.last("alerta")["id"]
+    for _ in range(2):                                                  # duas fontes avisando: um som só
+        assert httpx.get(f"http://127.0.0.1:{port}/mostrou/{number}").status_code == 204
+    assert httpx.get(f"http://127.0.0.1:{port}/mostrou/abc").status_code == 404
+    assert wait(lambda: names() == ["alerta.mp3"])
+    wait(lambda: False, timeout=.2)
+    assert len(played) == 1
+
+    played.clear()                                                      # som próprio: só o dele
+    own = tmp_path / "seguiu.wav"
+    own.write_bytes(b"x")
+    window.interactions.set_sound(FOLLOW_ID, window.interactions.import_audio(own))
+    server.send(fake.follow("davi", "Davi"))
+    assert wait(lambda: obs.last("alerta")["user"] == "Davi" and names() == ["seguiu.wav"])
+    httpx.get(f"http://127.0.0.1:{port}/mostrou/{obs.last('alerta')['id']}")
+    wait(lambda: False, timeout=.2)
+    assert names() == ["seguiu.wav"]
+
+    page.sound_boxes["gift"].setCurrentIndex(page.sound_boxes["gift"].findText("Sem som"))
+    page.listen_buttons["gift"].click()
+    assert len(played) == 1
+    assert page.use_sound("generic", own) and page.sound_boxes["generic"].currentText().startswith("seguiu")
+    miado.unlink()                                                      # o arquivo sumiu: volta ao de fábrica
+    assert window.alert_sounds.path("follow").name == "alerta.mp3"
+    window.config.overlay_sound_follow = "../../config.json"
+    assert window.alert_sounds.path("follow").name == "alerta.mp3"
+    page.sound.setChecked(False)
+    server.send(fake.gift("ana", "Ana", gift_type=2, price=5, name="Rosa"))
+    wait(lambda: False, timeout=.3)
+    assert len(played) == 1 and not window.config.overlay_sound
+
+
+def test_factory_sound_plays(app):
+    from services.alert_sounds import FACTORY_FILE
+    from services.paths import resource_path
+    from services.sound_player import SoundPlayer
+    player = SoundPlayer()
+    try:
+        if not player.available:
+            pytest.skip("sem áudio")
+        assert 0.5 < player._sound(resource_path(FACTORY_FILE)).get_length() < 2
+        for path in resource_path("biblioteca").glob("miado-*.mp3"):
+            assert 0.3 < player._sound(path).get_length() < 2
+    finally:
+        player.shutdown()

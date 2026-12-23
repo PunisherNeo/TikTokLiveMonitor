@@ -11,6 +11,7 @@ import re
 import socket
 import sys
 import threading
+from collections.abc import Callable
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -129,8 +130,10 @@ class _Server(ThreadingHTTPServer):
 
 
 class OverlayServer:
-    def __init__(self):
+    def __init__(self, on_shown: Callable[[int], None] | None = None):
         self._server: _Server | None = None
+        self._on_shown = on_shown            # um alerta apareceu na tela (chamado de outra thread)
+        self._alert_clients: set[queue.Queue] = set()
         self._clients: set[queue.Queue] = set()
         self._lock = threading.Lock()
         self._state = ""
@@ -144,6 +147,11 @@ class OverlayServer:
     def clients(self) -> int:
         with self._lock:
             return len(self._clients)
+
+    def shows_alerts(self) -> bool:
+        """Há alguma página com alertas aberta, que avisa quando cada um aparece?"""
+        with self._lock:
+            return bool(self._alert_clients)
 
     def start(self, port: int) -> None:
         """Abre a porta; OSError se ela já estiver em uso."""
@@ -178,7 +186,7 @@ class OverlayServer:
                 if client.qsize() < 200:                 # fonte travada: não acumula sem fim
                     client.put(message)
 
-    def _join(self) -> queue.Queue | None:
+    def _join(self, alerts: bool) -> queue.Queue | None:
         with self._lock:
             if len(self._clients) >= MAX_CLIENTS:
                 return None
@@ -186,12 +194,15 @@ class OverlayServer:
             if self._state:
                 client.put(f"event: estado\ndata: {self._state}\n\n".encode("utf-8"))
             self._clients.add(client)
+            if alerts:
+                self._alert_clients.add(client)
             self.joined += 1
             return client
 
     def _leave(self, client: queue.Queue) -> None:
         with self._lock:
             self._clients.discard(client)
+            self._alert_clients.discard(client)
 
     def _handler(self):
         overlay = self
@@ -207,6 +218,11 @@ class OverlayServer:
                 path = self.path.split("?")[0].strip("/")
                 if path == "eventos":
                     self._events()
+                elif re.fullmatch(r"mostrou/\d{1,9}", path):
+                    if overlay._on_shown is not None:
+                        overlay._on_shown(int(path[8:]))
+                    self.send_response(204)
+                    self.end_headers()
                 elif path.startswith("arte/") and path[5:] in ART:
                     self._art(path[5:])
                 elif path in VIEWS or not path:
@@ -237,7 +253,7 @@ class OverlayServer:
                 self.wfile.write(body)
 
             def _events(self) -> None:
-                client = overlay._join()
+                client = overlay._join("alertas=1" in self.path)
                 if client is None:
                     self.send_error(503)
                     return
