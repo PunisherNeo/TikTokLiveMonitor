@@ -1,5 +1,11 @@
 # Novidades
 
+## 1.24.0
+
+- **A live do adversário é desconectada 1 minuto depois do fim da batalha**, para não gastar processamento nem conexão à toa. Se outra batalha começar antes disso, a contagem é cancelada.
+- O chat e os presentes do adversário continuam na tela depois de desconectar.
+- Para manter como era antes, desmarque Configurações > "Sair da live do adversário 1 minuto depois da batalha".
+
 ## 1.23.2
 
 - **Correção: o filtro "Só de quem segue / não segue" do chat não funcionava** depois de entrar no modo batalha. A opção ficava marcada, mas o chat não mudava.

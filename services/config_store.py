@@ -55,6 +55,7 @@ class Config:
     overlay_sound_gift: str = "generico"
     overlay_sound_follow: str = "generico"
     overlay_sound_share: str = "generico"
+    battle_disconnect: bool = True     # sair da live do adversário 1 minuto depois do fim da batalha
     resume_minutes: int = 180          # até quanto tempo depois oferecer continuar a mesma live (0 = nunca)
     splitter_panels: list[int] = field(default_factory=list)
     splitter_log: list[int] = field(default_factory=list)

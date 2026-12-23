@@ -448,3 +448,46 @@ def test_battle_score_unchanged_by_gift_routing(window, server, wait):
     server.send(fake.gift("fiel", "Fiel", 99, "Perfume", gift_type=2, price=20, to=("outra_live", 22)),
                 fake.armies(1200, 800))
     assert wait(lambda: "1.200" in window.battle_bar.score.text() and "800" in window.battle_bar.score.text())
+
+
+def test_leaves_rival_after_battle(window, server, wait):
+    timer = window._rival_off_timer
+    assert timer.interval() == 60_000
+    window.user_input.setText("live_exemplo")
+    window.connect_button.click()
+    assert wait(lambda: window.monitor.state == "connected")
+
+    def fight(battle_id):
+        server.send(fake.battle(4, battle_id=battle_id))
+        assert wait(lambda: window.rival.state == "connected" and window._battle.phase != "end")
+        assert not timer.isActive()
+
+    def finish(battle_id):
+        server.send(fake.battle(5, battle_id=battle_id, scores=(300, 500)))
+        assert wait(lambda: window._battle.phase == "end")
+
+    fight(1)
+    server.send(fake.comment("rui", "Rui", "do rival"), room=fake.ROOM2)
+    assert wait(lambda: "do rival" in text(window.rival_chat.view))
+    finish(1)
+    assert timer.isActive() and window.rival.state == "connected"          # ainda não: espera 1 minuto
+    fight(2)                                                                # revanche: a contagem para
+    finish(2)
+    timer.setInterval(50)
+    timer.start()
+    assert wait(lambda: window.rival.state == "disconnected")
+    assert window.monitor.state == "connected" and window.battle_button.isChecked()
+    assert "do rival" in text(window.rival_chat.view)                       # o que já chegou continua na tela
+    fight(3)                                                                # outra batalha: conecta de novo
+
+    timer.setInterval(60_000)
+    finish(3)
+    window.battle_bar.rival_button.click()                                  # desconectou e voltou à mão:
+    assert wait(lambda: window.rival.state == "disconnected")
+    window.battle_bar.rival_button.click()
+    assert wait(lambda: window.rival.state == "connected")
+    assert not timer.isActive()                                             # não é desfeito sozinho
+    fight(4)
+    window.config.battle_disconnect = False
+    finish(4)
+    assert not timer.isActive()

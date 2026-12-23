@@ -55,6 +55,7 @@ from ui.widgets import (BADGE, IMAGE, GripSplitter, HistoryPanel, HistoryView, L
                         one_line)
 
 REFRESH_MS = 100
+RIVAL_OFF_MS = 60_000        # depois do fim da batalha, tempo até sair da live do adversário
 CANCELLED = "cancelou"
 ALERT_GRACE = .7             # segundos esperando a página avisar que o alerta apareceu
 ALERT_WAIT_MAX = 60          # numa chuva de presentes, o som não fica esperando mais que isso
@@ -167,6 +168,8 @@ class MainWindow(QMainWindow):
         self._my_seen: set[str] = set()          # quem apareceu na sua live
         self._battle: BattleUpdate | None = None
         self._pending_rival: tuple[str, str | None] | None = None
+        self._rival_off_timer = QTimer(self, singleShot=True, interval=RIVAL_OFF_MS)
+        self._rival_off_timer.timeout.connect(self._leave_rival)
         self._rival_title = ""
         self._recording = RecordChoice()
         self._crossed = LimitedMemory(5_000)  # presentes que chegaram pela outra live (para marcar na linha)
@@ -463,6 +466,7 @@ class MainWindow(QMainWindow):
         self.ask_action = option("Perguntar o que gravar ao conectar", "ask_history", self._set_ask_history)
         option("Procurar atualizações automaticamente", "check_updates", self._set_check_updates)
         option("Mostrar o resumo da live ao desconectar", "show_summary", lambda value: None)
+        option("Sair da live do adversário 1 minuto depois da batalha", "battle_disconnect", lambda value: None)
         self.resume_menu = menu.addMenu("Continuar a mesma live depois de uma queda")
         group = QActionGroup(self.resume_menu)
         for minutes, text in RESUME_CHOICES.items():
@@ -1217,6 +1221,13 @@ class MainWindow(QMainWindow):
         self._update_battle_hosts()
         self.battle_bar.show_battle(update, self.monitor.username)
         rival = update.opponent
+        if update.phase == "end":
+            if self.config.battle_disconnect and self._rival_was_opponent():
+                self._rival_off_timer.start()
+                self.monitor.log.emit("info", f"Batalha encerrada: a live de @{self.rival.username} será desconectada "
+                                              "em 1 minuto, se não começar outra batalha.")
+        else:
+            self._rival_off_timer.stop()                   # começou outra: continua (ou troca de adversário)
         if update.phase == "start":
             names = ", ".join(p.label() for p in update.opponents)
             self.monitor.log.emit("warning", f"Batalha iniciada contra {names}.")
@@ -1225,6 +1236,18 @@ class MainWindow(QMainWindow):
                 self._connect_rival(rival.username, rival.room_id)
             elif rival and not self.rival.active:
                 self.battle_bar.rival_input.setText(rival.username)
+
+    def _rival_was_opponent(self) -> bool:
+        """A live do lado é a do adversário desta batalha (e não outra, aberta à mão)?"""
+        names = {p.username.casefold() for p in (self._battle.opponents if self._battle else ())}
+        return self.rival.active and self.rival.username.casefold() in names
+
+    def _leave_rival(self) -> None:
+        """A batalha acabou faz 1 minuto: para de gastar conexão e processamento com a live do adversário."""
+        if self.config.battle_disconnect and self._rival_was_opponent():
+            self._pending_rival = None
+            self.monitor.log.emit("info", f"Live de @{self.rival.username} desconectada: a batalha já acabou.")
+            self.rival.stop()
 
     def _connect_rival(self, username: str, room_id: str | None) -> None:
         self.battle_bar.rival_input.setText(username)
@@ -1238,6 +1261,7 @@ class MainWindow(QMainWindow):
         self.rival.start(username, room_id)
 
     def _toggle_rival(self) -> None:
+        self._rival_off_timer.stop()                       # escolha sua: não desfaz sozinho
         if self.rival.active:
             self._pending_rival = None
             self.rival.stop()
