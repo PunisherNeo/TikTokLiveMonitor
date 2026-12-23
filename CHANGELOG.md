@@ -1,5 +1,10 @@
 # Novidades
 
+## 1.23.1
+
+- **Correção: alertas do overlay sem som.** Com várias peças abertas no OBS ou no LIVE Studio, o aviso de que o alerta apareceu não chegava ao programa, e o som não tocava. Agora ele toca mesmo sem esse aviso.
+- O som dos alertas não depende mais da opção "Tocar os sons das interações", que aparece ao conectar. Ele só obedece à opção da aba do overlay.
+
 ## 1.23.0
 
 - **Som nos alertas do overlay** (Overlay da live > Alerta > Som dos alertas). O som toca no momento em que o alerta aparece na tela.

@@ -302,7 +302,6 @@ def test_alert_sounds(window, server, wait, monkeypatch, tmp_path):
     assert wait(lambda: window.overlay.shows_alerts())
     server.send(fake.gift("ana", "Ana", gift_type=2, price=5, name="Rosa"))
     assert wait(lambda: obs.last("alerta") is not None)
-    wait(lambda: False, timeout=.2)
     assert played == []
     number = obs.last("alerta")["id"]
     for _ in range(2):                                                  # duas fontes avisando: um som só
@@ -311,6 +310,25 @@ def test_alert_sounds(window, server, wait, monkeypatch, tmp_path):
     assert wait(lambda: names() == ["alerta.mp3"])
     wait(lambda: False, timeout=.2)
     assert len(played) == 1
+
+    played.clear()                                                      # o aviso não chega: toca pelo tempo
+    window._alerts_until = 0
+    server.send(fake.gift("ana", "Ana", gift_type=2, price=5, name="Rosa"))
+    assert wait(lambda: names() == ["alerta.mp3"], timeout=3)
+    window.config.overlay_alert_seconds = 2                              # e respeita a fila da tela
+    window._alerts_until = 0
+    played.clear()
+    server.send(fake.gift("ana", "Ana", gift_type=2, price=5, name="Rosa"),
+                fake.gift("bia", "Bia", gift_type=2, price=5, name="Rosa"))
+    assert wait(lambda: len(played) == 1)
+    wait(lambda: False, timeout=1.2)
+    assert len(played) == 1
+    assert wait(lambda: len(played) == 2, timeout=3)
+    window._recording.sounds = False                                     # essa opção é só da aba de sons
+    window._alerts_until = 0
+    server.send(fake.gift("ana", "Ana", gift_type=2, price=5, name="Rosa"))
+    assert wait(lambda: len(played) == 3)
+    window._recording.sounds = True
 
     played.clear()                                                      # som próprio: só o dele
     own = tmp_path / "seguiu.wav"

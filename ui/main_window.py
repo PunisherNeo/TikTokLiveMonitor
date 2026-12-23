@@ -56,6 +56,8 @@ from ui.widgets import (BADGE, IMAGE, GripSplitter, HistoryPanel, HistoryView, L
 
 REFRESH_MS = 100
 CANCELLED = "cancelou"
+ALERT_GRACE = .7             # segundos esperando a página avisar que o alerta apareceu
+ALERT_WAIT_MAX = 60          # numa chuva de presentes, o som não fica esperando mais que isso
 RESUME_CHOICES = {0: "Não perguntar", 30: "Perguntar se voltar em até 30 minutos", 60: "Perguntar se voltar em até 1 hora",
                   180: "Perguntar se voltar em até 3 horas", 720: "Perguntar se voltar em até 12 horas"}
 UPDATE_EVERY_MS = 3 * 60 * 60 * 1000      # procura versão nova a cada 3 horas
@@ -202,6 +204,8 @@ class MainWindow(QMainWindow):
         self._alert_ids = itertools.count(1)
         self._alert_waiting = LimitedMemory(200)          # alerta -> tipo, até ele aparecer na tela
         self._alert_combo = ("", "", 0, 0.0)              # último combo que já tocou (sem página aberta)
+        self._alerts_until = 0.0                          # até quando a fila da tela está ocupada
+        self._page_reports = True                         # a página está conseguindo avisar?
         self._alert_shown.connect(self._alert_appeared)
         self._sticker_played: dict[str, float] = {}      # pessoa -> quando uma figurinha dela tocou
         self._overlay_example = False            # mostrando dados de exemplo
@@ -754,18 +758,32 @@ class MainWindow(QMainWindow):
 
     # ---- som dos alertas do overlay
     def _overlay_alert(self, data: dict, own_rule: int | None) -> None:
-        """Manda o alerta para a tela. O som toca quando ele aparece (pode haver fila)."""
+        """Manda o alerta para a tela. O som toca quando ele aparece (pode haver fila).
+
+        A página avisa o momento exato, mas o aviso pode não chegar (o navegador do OBS / LIVE Studio tem
+        limite de conexões): por isso o programa também calcula a hora e toca sozinho."""
         data["id"] = number = next(self._alert_ids)
-        wanted = self.config.overlay_sound and self._recording.sounds and not self._has_own_sound(own_rule)
-        if wanted and self.overlay.shows_alerts():
-            self._alert_waiting.remember(number, data["kind"])
-        elif wanted and not self._same_combo(data):
-            self.play_alert_sound(data["kind"])             # nenhuma página avisa: toca já
+        again = self._same_combo(data)                      # o combo cresceu: a tela só troca o número
+        now, seconds = time.monotonic(), self.config.overlay_alert_seconds + .35
+        delay = 0.0
+        if again:
+            self._alerts_until = max(self._alerts_until, now + seconds)
+        elif self.overlay.shows_alerts():
+            delay = min(max(0.0, self._alerts_until - now), ALERT_WAIT_MAX)
+            self._alerts_until = now + delay + seconds
+        if self.config.overlay_sound and not again and not self._has_own_sound(own_rule):
+            if self.overlay.shows_alerts():
+                self._alert_waiting.remember(number, data["kind"])
+                grace = ALERT_GRACE if self._page_reports else 0.0
+                QTimer.singleShot(int((delay + grace) * 1000), self, lambda: self._alert_overdue(number))
+            else:
+                self.play_alert_sound(data["kind"])         # nenhuma página aberta: toca já
         self.overlay.alert(data)
 
     def _has_own_sound(self, rule_id: int | None) -> bool:
+        """O presente ou evento vai tocar o som dele, da aba de sons?"""
         rule = self.interactions.rule(rule_id) if rule_id is not None else None
-        return bool(rule and rule.enabled and self.interactions.settings.enabled
+        return bool(rule and rule.enabled and self.interactions.settings.enabled and self._recording.sounds
                     and self.interactions.path(rule).exists())
 
     def _same_combo(self, data: dict) -> bool:
@@ -779,8 +797,17 @@ class MainWindow(QMainWindow):
         return same
 
     def _alert_appeared(self, number: int) -> None:
+        self._page_reports = True
         kind = self._alert_waiting.pop(number, None)        # com duas páginas abertas, toca uma vez só
         if kind is not None:
+            self.play_alert_sound(kind)
+
+    def _alert_overdue(self, number: int) -> None:
+        kind = self._alert_waiting.pop(number, None)
+        if kind is not None:
+            if self._page_reports:
+                logger.info("O overlay não avisou que o alerta %d apareceu; som tocado pelo tempo", number)
+            self._page_reports = False                      # as próximas não esperam o aviso
             self.play_alert_sound(kind)
 
     def play_alert_sound(self, kind: str) -> None:
