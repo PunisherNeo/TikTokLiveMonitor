@@ -12,7 +12,7 @@ from PySide6.QtGui import QAction, QDesktopServices, QGuiApplication, QIcon, QKe
 from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
                                QMainWindow, QMenu, QMessageBox, QPushButton, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
-from models.events import (Activity, BattleRecord, BattleUpdate, ChatMessage, GiftReceived, Identity, SessionStats, StickersSent,
+from models.events import (Activity, BattleRecord, BattleUpdate, ChatMessage, GiftReceived, Identity, StickersSent,
                            format_int, format_moment, person_label)
 from services.blacklist import RESOLVED, STATUS_LABELS, Blacklist
 from services.tts import TtsWorker, speech_for
@@ -36,7 +36,8 @@ from ui.battle import BattleBar, BattleHistoryDialog, load_battles
 from ui.blacklist_page import BlacklistPage
 from ui.goals_page import GoalsPage
 from ui.interactions_page import InteractionsPage
-from services.overlay import OverlayServer, activity_alert, build_state, gift_alert
+from services.overlay import (OverlayServer, activity_alert, build_state, example_alerts, example_state,
+                              gift_alert)
 from ui.overlay_page import OverlayPage
 from ui.tts_page import TtsPage
 from ui.activity_page import ActivityPage, activity_line
@@ -305,7 +306,8 @@ class MainWindow(QMainWindow):
         self.pages.addWidget(self.interactions_page)
         self.tts_page = TtsPage(self.store, self.tts, self._p, self.monitor.log.emit)
         self.pages.addWidget(self.tts_page)
-        self.overlay_page = OverlayPage(self.store, self.overlay, self._p, self.monitor.log.emit)
+        self.overlay_page = OverlayPage(self.store, self.overlay, self._p, self.monitor.log.emit,
+                                        self.store.path.parent / "cache" / "previa")
         self.pages.addWidget(self.overlay_page)
         self.update_banner = UpdateBanner(self._p)
         layout.insertWidget(1, self.update_banner)
@@ -368,6 +370,11 @@ class MainWindow(QMainWindow):
         self.interactions_button.setCheckable(True)
         self.interactions_button.setToolTip("Interações: um som para cada presente")
         self.interactions_button.setAccessibleName("Interações")
+        self.overlay_button = QPushButton()
+        self.overlay_button.setObjectName("toggle")
+        self.overlay_button.setCheckable(True)
+        self.overlay_button.setToolTip("Overlay da live: alertas, top e meta no OBS ou no TikTok LIVE Studio")
+        self.overlay_button.setAccessibleName("Overlay da live")
         self.blacklist_button = QPushButton()
         self.blacklist_button.setObjectName("toggle")
         self.blacklist_button.setCheckable(True)
@@ -391,8 +398,7 @@ class MainWindow(QMainWindow):
         row.addLayout(status)
         row.addStretch(1)
         for button in (self.battle_button, self.goals_button, self.rankings_button, self.activity_button,
-                       self.interactions_button,
-                       self.blacklist_button):
+                       self.interactions_button, self.overlay_button, self.blacklist_button):
             # Clicar não deixa o foco do teclado no botão: o contorno azul fica só para a aba aberta.
             button.setFocusPolicy(Qt.TabFocus)
         row.addWidget(self.battle_button)
@@ -400,6 +406,7 @@ class MainWindow(QMainWindow):
         row.addWidget(self.rankings_button)
         row.addWidget(self.activity_button)
         row.addWidget(self.interactions_button)
+        row.addWidget(self.overlay_button)
         row.addWidget(self.blacklist_button)
         row.addWidget(self.folder_button)
         row.addWidget(self.theme_button)
@@ -497,7 +504,8 @@ class MainWindow(QMainWindow):
         self.theme_button.clicked.connect(self._toggle_theme)
         self._page_buttons = {self.blacklist_button: self.blacklist_page, self.goals_button: self.goals_page,
                               self.rankings_button: self.rankings_page, self.activity_button: self.activity_page,
-                              self.interactions_button: self.interactions_page}
+                              self.interactions_button: self.interactions_page,
+                              self.overlay_button: self.overlay_page}
         for button in self._page_buttons:
             button.toggled.connect(lambda checked, b=button: self._show_page(b, checked))
         self.blacklist_page.back_requested.connect(lambda: self.blacklist_button.setChecked(False))
@@ -509,9 +517,7 @@ class MainWindow(QMainWindow):
         self.monitor.battle_saved.connect(self._session_battles.append)
         self.interactions_page.back_requested.connect(lambda: self.interactions_button.setChecked(False))
         self.interactions_page.tts_requested.connect(lambda: self._open_subpage(self.tts_page))
-        self.interactions_page.overlay_requested.connect(lambda: self._open_subpage(self.overlay_page))
-        self.overlay_page.sounds_requested.connect(lambda: self._open_subpage(self.interactions_page))
-        self.overlay_page.back_requested.connect(lambda: self.interactions_button.setChecked(False))
+        self.overlay_page.back_requested.connect(lambda: self.overlay_button.setChecked(False))
         self.overlay_page.changed.connect(self._update_overlay)
         self.overlay_page.test_requested.connect(self.show_overlay_example)
         self._update_overlay()
@@ -690,19 +696,15 @@ class MainWindow(QMainWindow):
             self.overlay.set_state(build_state(self.config, self.monitor.stats, self.gifters))
 
     def show_overlay_example(self) -> None:
-        """Dados de mentira por alguns segundos, para posicionar as peças na cena."""
-        stats, board = SessionStats(), GiftBoard()
-        target = self.config.overlay_goal_target
-        stats.diamonds = stats.follows = stats.likes = stats.messages = max(1, target * 65 // 100)
-        now = datetime.now().astimezone()
-        for index, name in enumerate(("Ana", "Bruno", "Carla", "Diego", "Elisa", "Fábio", "Gabi", "Hugo", "Íris",
-                                      "João")):
-            board.add_count(name, name, 5000 // (index + 1), now)
+        """Dados de mentira na live por alguns segundos, para posicionar as peças na cena."""
         self._overlay_example = True
-        self.overlay.set_state(build_state(self.config, stats, board))
-        self.overlay.alert({"kind": "gift", "user": "Ana", "gift": "Rosa", "count": 5, "combo": False, "coins": 5,
-                            "image": ""})
+        self.overlay.set_state(example_state(self.config))
+        self.overlay.alert(example_alerts(self.config, self._example_gift_image())[0])
         self._overlay_timer.start()
+
+    def _example_gift_image(self) -> str:
+        rose = self.interactions.catalog.get(5655)
+        return (rose.image_url or "") if rose else ""
 
     def _end_overlay_example(self) -> None:
         self._overlay_example = False
@@ -795,6 +797,7 @@ class MainWindow(QMainWindow):
             tip.append(self._recording.summary().capitalize()
                        + ("" if self._recording.goals else "; presentes fora das metas"))
         self.status_detail.setToolTip("\n".join(tip))
+        self.status_text.setToolTip("\n".join([self.status_detail.text(), *tip]))
         self.connect_button.setText(button)
         self.connect_button.setObjectName(style)
         self.connect_button.setEnabled(state != STOPPING)
@@ -922,6 +925,8 @@ class MainWindow(QMainWindow):
                 self.goals_page.reload()
             elif page is self.rankings_page:
                 page.reload()
+            elif page is self.overlay_page:
+                page.preview.gift_image = self._example_gift_image()
             self.pages.setCurrentWidget(page)
         elif self.pages.currentWidget() in self._pages_of(button):
             self.pages.setCurrentWidget(self.body)
@@ -1136,14 +1141,13 @@ class MainWindow(QMainWindow):
         self._update_battle_button()
 
     def _pages_of(self, button: QPushButton) -> tuple:
-        """Telas que pertencem a um botão do topo (a de sons tem também a leitura do chat e o overlay)."""
+        """Telas que pertencem a um botão do topo (a de sons tem também a leitura do chat)."""
         if button is self.interactions_button:
-            return self.interactions_page, self.tts_page, self.overlay_page
+            return self.interactions_page, self.tts_page
         return (self._page_buttons[button],)
 
     def open_overlay_page(self) -> None:
-        self.interactions_button.setChecked(True)
-        self._open_subpage(self.overlay_page)
+        self.overlay_button.setChecked(True)
 
     def _open_subpage(self, page) -> None:
         self.pages.setCurrentWidget(page)
@@ -1154,7 +1158,8 @@ class MainWindow(QMainWindow):
     def _update_page_icons(self) -> None:
         current = self.pages.currentWidget()
         for button, page, icon in ((self.rankings_button, self.rankings_page, "mdi6.podium"),
-                                   (self.activity_button, self.activity_page, "mdi6.account-group-outline")):
+                                   (self.activity_button, self.activity_page, "mdi6.account-group-outline"),
+                                   (self.overlay_button, self.overlay_page, "mdi6.monitor-star")):
             button.setIcon(qta.icon(icon, color=self._p.accent if current is page else self._p.text))
 
     # --------------------------------------------------------- resumo da live
@@ -1529,7 +1534,11 @@ class MainWindow(QMainWindow):
         super().resizeEvent(event)
         if hasattr(self, "log_last"):
             self._elide_last_log()
-            self.title.setVisible(self.width() >= 1360)
+            self.title.setVisible(self.width() >= 1420)
+            narrow = self.width() < 1200             # janela estreita: o detalhe fica só na dica do mouse
+            self.status_detail.setVisible(not narrow)
+            self.user_input.setMinimumWidth(150 if narrow else 215)
+            self.connect_button.setMinimumWidth(120 if narrow else 138)
             self.folder_button.setText("Abrir pasta dos históricos" if self.width() >= 1500 else "")
             if self._state[0] == CONNECTED:
                 self._show_state(*self._state)
@@ -1556,6 +1565,7 @@ class MainWindow(QMainWindow):
         self.goals_page.flush()
         self.interactions_page.flush()
         self.overlay.stop()
+        self.overlay_page.preview.release()
         self.tts.shutdown()
         self.sound_player.shutdown()
         self.gift_images.shutdown()

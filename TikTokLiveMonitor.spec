@@ -17,7 +17,8 @@ version = VSVersionInfo(
 a = Analysis(
     ["main.py"],
     pathex=["."],
-    datas=[("assets/icon.ico", "assets")] + collect_data_files("qtawesome"),
+    binaries=[("assets/webview2/WebView2Loader.dll", "assets/webview2")],
+    datas=[("assets/icon.ico", "assets"), ("assets/webview2/LICENSE.txt", "assets/webview2")] + collect_data_files("qtawesome"),
     hiddenimports=collect_submodules("TikTokLive") + collect_submodules("TikTokLiveProto")
     + collect_submodules("EulerApiSdk.api.tik_tok_live") + ["websockets.legacy.client", "python_socks"]
     + collect_submodules("comtypes"),

@@ -11,13 +11,14 @@ import re
 import socket
 import sys
 import threading
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 from models.events import Activity, GiftReceived, SessionStats, single_line
 from services.app_log import logger
 from services.gift_images import _safe_url
-from services.likes import RankBoard
+from services.likes import GiftBoard, RankBoard
 from services.overlay_page import PAGE
 
 VIEWS = ("alerta", "top", "meta", "tudo")
@@ -68,6 +69,28 @@ def activity_alert(activity: Activity) -> dict[str, Any]:
     return {"kind": activity.kind, "user": single_line(activity.nickname or "@" + activity.username), "text": text}
 
 
+def example_state(config) -> dict[str, Any]:
+    """Top e meta de mentira, com as opções escolhidas: para a prévia e para posicionar as peças."""
+    stats, board = SessionStats(), GiftBoard()
+    stats.diamonds = stats.follows = stats.likes = stats.messages = max(1, config.overlay_goal_target * 65 // 100)
+    now = datetime.now().astimezone()
+    for index, name in enumerate(("Ana", "Bruno", "Carla", "Diego", "Elisa", "Fábio", "Gabi", "Hugo", "Íris", "João")):
+        board.add_count(name, name, 5000 // (index + 1), now)
+    return build_state(config, stats, board)
+
+
+def example_alerts(config, image: str = "") -> list[dict[str, Any]]:
+    """Um alerta de cada tipo que está ligado."""
+    count = max(5, config.overlay_alert_min)
+    alerts: list[dict[str, Any]] = [{"kind": "gift", "user": "Ana", "gift": "Rosa", "count": count, "combo": False,
+                                     "coins": count, "image": image if _safe_url(image) else ""}]
+    if config.overlay_alert_follow:
+        alerts.append({"kind": "follow", "user": "Bruno", "text": "começou a seguir!"})
+    if config.overlay_alert_share:
+        alerts.append({"kind": "share", "user": "Carla", "text": "compartilhou a live!"})
+    return alerts
+
+
 # ---------------------------------------------------------------------- servidor
 class _Server(ThreadingHTTPServer):
     daemon_threads = True
@@ -90,6 +113,7 @@ class OverlayServer:
         self._lock = threading.Lock()
         self._state = ""
         self.port = 0
+        self.joined = 0                      # quantas páginas já se ligaram
 
     @property
     def running(self) -> bool:
@@ -140,6 +164,7 @@ class OverlayServer:
             if self._state:
                 client.put(f"event: estado\ndata: {self._state}\n\n".encode("utf-8"))
             self._clients.add(client)
+            self.joined += 1
             return client
 
     def _leave(self, client: queue.Queue) -> None:

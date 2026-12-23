@@ -30,7 +30,6 @@ def _slider(value: int) -> QSlider:
 class InteractionsPage(QFrame):
     back_requested = Signal()
     tts_requested = Signal()                     # abrir "Leitura do chat em voz alta"
-    overlay_requested = Signal()                 # abrir "Overlay da live"
     sync_requested = Signal()
     catalog_requested = Signal()
 
@@ -61,9 +60,6 @@ class InteractionsPage(QFrame):
         top.setSpacing(12)
         top.addWidget(title)
         top.addWidget(self.summary, 1)
-        self.overlay_button = QPushButton("Overlay da live")
-        self.overlay_button.setToolTip("Alertas, top presenteadores e meta na tela da live (OBS / TikTok LIVE Studio)")
-        top.addWidget(self.overlay_button)
         top.addWidget(self.tts_button)
         top.addWidget(self.back)
 
@@ -242,7 +238,6 @@ class InteractionsPage(QFrame):
 
         self.back.clicked.connect(self.back_requested)
         self.tts_button.clicked.connect(self.tts_requested)
-        self.overlay_button.clicked.connect(self.overlay_requested)
         self.enabled.toggled.connect(self._settings_changed)
         self.overlap.toggled.connect(self._settings_changed)
         self.repeat.toggled.connect(self._settings_changed)
@@ -505,7 +500,6 @@ class InteractionsPage(QFrame):
         self._p = palette
         self.back.setIcon(qta.icon("mdi6.arrow-left", color=palette.accent))
         self.tts_button.setIcon(qta.icon("mdi6.account-voice", color=palette.accent))
-        self.overlay_button.setIcon(qta.icon("mdi6.monitor-star", color=palette.accent))
         self._search_icon.setIcon(qta.icon("mdi6.magnify", color=palette.muted))
         self.upload.setIcon(qta.icon("mdi6.upload", color=palette.on_accent))
         self.from_library.setIcon(qta.icon("mdi6.music-box-multiple-outline", color=palette.accent))

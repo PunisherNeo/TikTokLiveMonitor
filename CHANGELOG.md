@@ -1,5 +1,13 @@
 # Novidades
 
+## 1.18.0
+
+- **Aba própria para o overlay da live** (ícone de tela com estrela, no topo). Escolha a peça (Tudo junto, Alerta, Top presenteadores ou Barra de meta) e veja só as opções dela.
+- **Prévia dentro do programa:** é a mesma página que vai para a live, com dados de exemplo e alertas animados. Cada opção mudada aparece na hora. Funciona com o overlay desligado, e os exemplos da prévia não aparecem na live.
+- O fundo da prévia pode ser Live, Escuro ou Claro (na live ele continua transparente).
+- Os links que você já colou no OBS ou no LIVE Studio continuam valendo.
+- Em janelas estreitas, o botão Conectar não cobre mais o campo do usuário.
+
 ## 1.17.0
 
 - **Sons nas figurinhas da live** (aba de sons): cada figurinha pode ter o próprio áudio. Ela entra na lista, com a imagem, na primeira vez que alguém a envia na sua live.

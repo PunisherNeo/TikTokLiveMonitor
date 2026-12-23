@@ -166,7 +166,7 @@ Vozes disponíveis:
 
 ## Overlay para OBS / TikTok LIVE Studio
 
-Na aba de sons, o botão **Overlay da live** (ou Configurações > "Overlay da live…") liga uma página local com peças para a sua cena, de fundo transparente:
+A aba **Overlay da live** (ícone de tela com estrela) tem peças para a sua cena, de fundo transparente. Escolha uma delas para ver as opções e a **prévia**, que mostra a mesma página da live com dados de exemplo e funciona mesmo com o overlay desligado. A prévia usa o Microsoft Edge WebView2, que já vem no Windows 10 e 11; sem ele, um botão abre a prévia no navegador. Marque **Ligado** para os links funcionarem na live:
 
 | Peça | Link | Tamanho sugerido |
 |---|---|---|
@@ -175,4 +175,4 @@ Na aba de sons, o botão **Overlay da live** (ou Configurações > "Overlay da l
 | Barra de meta (moedas, seguidores, curtidas ou comentários) | `http://localhost:8777/meta` | 800 × 130 |
 | Tudo junto | `http://localhost:8777/tudo` | 1080 × 1920 |
 
-No OBS, adicione uma fonte **Navegador** e cole o link. No TikTok LIVE Studio, use a fonte **Link** com o endereço do botão "LIVE Studio" (`http://localtest.me:8777/…`): ele não aceita `localhost`, e `localtest.me` é um domínio público que aponta para o próprio computador. Se ele recusar o endereço, mude a porta para 80. "Mostrar exemplo" exibe dados de mentira por 15 segundos para posicionar as peças. Abra o programa antes do OBS; se ele for reaberto depois, as peças reconectam sozinhas. O servidor só aceita conexões do próprio computador.
+No OBS, adicione uma fonte **Navegador** e cole o link. No TikTok LIVE Studio, use a fonte **Link** com o endereço do botão "LIVE Studio" (`http://localtest.me:8777/…`): ele não aceita `localhost`, e `localtest.me` é um domínio público que aponta para o próprio computador. Se ele recusar o endereço, mude a porta para 80. "Testar na live" exibe dados de mentira por 15 segundos para posicionar as peças. Abra o programa antes do OBS; se ele for reaberto depois, as peças reconectam sozinhas. O servidor só aceita conexões do próprio computador.

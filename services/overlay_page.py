@@ -56,6 +56,15 @@ html[data-v=tudo] { font-size: min(2vw, 2vh); }
 #meta.batida .caixa { border-color: var(--ouro); } #meta.batida .barra { background: var(--ouro); }
 #meta.batida .valor { color: var(--ouro); }
 
+/* Só na prévia dentro do programa: um fundo para enxergar as peças. */
+html[data-f=live] { --luz: radial-gradient(circle at 15% 20%, #ff5fa255, transparent 45%),
+  radial-gradient(circle at 88% 30%, #3fd0ff44, transparent 45%), linear-gradient(#3a2a5c, #1a1430); }
+html[data-f=live] body { background: var(--luz); }
+html[data-f=live][data-v=tudo] body { background: radial-gradient(circle at 50% 82vmin, #e9b59a 14vmin, transparent 14.500vmin),
+  radial-gradient(40vmin 78vmin at 50% 100%, #54407a 99%, transparent), var(--luz); }
+html[data-f=escuro] body { background: #14171f; }
+html[data-f=claro] body { background: #e8ebf1; }
+
 html[data-v=tudo] #meta { inset: 1.5rem 1.5rem auto; padding: 0; }
 html[data-v=tudo] #top { inset: 8.5rem auto auto 1.5rem; width: 21rem; padding: 0; }
 html[data-v=tudo] #alerta { inset: auto 0 22% 0; height: 12rem; }
@@ -82,6 +91,7 @@ function el(tag, classe, texto) {           // nomes e textos entram sempre como
 function estado(s) {
   document.documentElement.style.setProperty("--cor", s.color);
   segundos = s.seconds;
+  document.documentElement.dataset.f = s.fundo || "";
   $("#top").hidden = !tem("top") || !s.top.length;
   $("#top h2").textContent = s.top_title;
   $("#top ol").replaceChildren(...s.top.map((p, i) => {

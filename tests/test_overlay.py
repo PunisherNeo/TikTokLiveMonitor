@@ -129,16 +129,18 @@ def window(app, tmp_path, server):
 def test_overlay_follows_the_live(window, server, wait):
     window.open_overlay_page()
     page = window.overlay_page
-    assert window.pages.currentWidget() is page and window.interactions_button.isChecked()
-    assert not window.overlay.running and not page.copy_buttons["top"].isEnabled()       # desligado por padrão
+    assert window.pages.currentWidget() is page and window.overlay_button.isChecked()
+    assert not window.overlay.running and not page.copy_obs.isEnabled()       # desligado por padrão
     page.enabled.setChecked(True)
-    assert window.overlay.running and "Ligado" in page.status.text()
-    assert page.link_labels["alerta"].text().endswith("800 × 300")
+    assert window.overlay.running and "funcionam" in page.status.text()
+    page.piece_buttons["top"].click()
     page.top_count.setValue(5)
-    assert page.link_labels["top"].text().endswith("500 × 360")
-    page.copy_buttons["alerta"].click()
+    assert page.size_label.text().startswith("500 × 360") and not page.min_coins.isVisible()
+    page.piece_buttons["alerta"].click()
+    assert page.size_label.text().startswith("800 × 300") and page.min_coins.isVisible()
+    page.copy_obs.click()
     assert QGuiApplication.clipboard().text() == f"http://localhost:{window.config.overlay_port}/alerta"
-    page.studio_buttons["alerta"].click()                          # o LIVE Studio recusa "localhost"
+    page.copy_studio.click()                          # o LIVE Studio recusa "localhost"
     assert QGuiApplication.clipboard().text() == f"http://localtest.me:{window.config.overlay_port}/alerta"
     assert overlay_url("top", 80, studio=True) == "http://localtest.me/top"
     page.min_coins.setValue(3)
@@ -190,3 +192,39 @@ def test_port_in_use_is_explained(window):
         window.config.overlay_enabled = True
         window.overlay_page.apply_server()
         assert not window.overlay.running and "já está em uso" in window.overlay_page.status.text()
+
+
+def test_preview_uses_examples_and_never_reaches_the_live(window, wait):
+    window.open_overlay_page()
+    page, preview = window.overlay_page, window.overlay_page.preview
+    assert preview.server.running and not window.overlay.running       # funciona com o overlay desligado
+    page.enabled.setChecked(True)
+    live, shown = Listener(window.config.overlay_port), Listener(preview.server.port)
+    assert wait(lambda: shown.last("estado") is not None and live.last("estado") is not None)
+    assert shown.last("estado")["top"][0]["name"] == "Ana" and shown.last("estado")["fundo"] == "live"
+    assert live.last("estado")["top"] == [] and "fundo" not in live.last("estado")
+    assert wait(lambda: shown.last("alerta") is not None)               # o alerta de exemplo vem sozinho
+    page.share.setChecked(True)
+    for _ in range(3):
+        page.replay.click()
+    assert wait(lambda: {a["kind"] for a in shown.all("alerta")} == {"gift", "follow", "share"})
+    page.goal_title.setText("Rumo ao topo")                             # as opções aparecem na hora
+    page.background.setCurrentIndex(page.background.findData("claro"))
+    assert wait(lambda: shown.last("estado")["goal"]["title"] == "Rumo ao topo"
+                and shown.last("estado")["fundo"] == "claro")
+    assert live.all("alerta") == []
+    page.back.click()
+    assert window.pages.currentWidget() is window.body and not window.overlay_button.isChecked()
+    window.interactions_button.click()                                  # os sons continuam na aba deles
+    assert window.pages.currentWidget() is window.interactions_page
+    preview.release()
+    assert not preview.server.running
+    window.open_overlay_page()
+    assert preview.server.running
+
+
+def test_preview_keeps_the_proportion():
+    from PySide6.QtCore import QRect, QSize
+    from ui.overlay_preview import fit
+    assert fit(QSize(1080, 1920), QRect(0, 0, 900, 480)) == QRect(315, 0, 270, 480)
+    assert fit(QSize(800, 300), QRect(0, 0, 400, 480)) == QRect(0, 165, 400, 150)
