@@ -74,14 +74,11 @@ html[data-t=gatinhos] .caixa { position: relative; border: .16rem solid var(--mi
 
 html[data-t=gatinhos][data-v=alerta] { font-size: min(2.5vw, 6.667vh); }
 html[data-t=gatinhos] #alerta { align-items: flex-end; padding-bottom: 1.4rem; }
-html[data-t=gatinhos] .aviso { min-width: 27rem; max-width: 35rem; min-height: 8.4rem; margin-left: 2.4rem;
-  padding: 1rem 1.6rem 1rem 7.4rem; gap: .9rem; transform: none; transition: opacity .3s; }
+html[data-t=gatinhos] .aviso { min-width: 27rem; max-width: 35rem; min-height: 8.4rem; margin-left: 3rem;
+  padding: 1rem 1.6rem 1rem 7.2rem; gap: .9rem; transform: none; transition: opacity .3s; }
 html[data-t=gatinhos] .aviso.on { animation: acende .7s; }
-html[data-t=gatinhos] .aviso .bicho { left: -2rem; bottom: -.5rem; height: 12.6rem; width: auto; object-fit: fill;
+html[data-t=gatinhos] .aviso .bicho { left: -2.9rem; bottom: -.5rem; height: 12.6rem; width: auto; object-fit: fill;
   animation: pula .6s .15s cubic-bezier(.2, 1.6, .4, 1) backwards, balanca 2.6s .8s ease-in-out infinite; }
-html[data-t=gatinhos] .aviso.share { padding-left: 9.4rem; }
-html[data-t=gatinhos] .aviso.share .bicho { bottom: .1rem; height: 11.4rem; left: -2.4rem; filter: none;
-  animation: pula .6s .15s cubic-bezier(.2, 1.6, .4, 1) backwards; }
 html[data-t=gatinhos] .aviso .txt { flex: 1; }
 html[data-t=gatinhos] .aviso .nome { font-size: 2.15rem; }
 html[data-t=gatinhos] .aviso .acao { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -116,15 +113,15 @@ html[data-t=gatinhos] #top .pos { width: 2.3rem; height: 2.3rem; border-radius: 
 #top li:nth-child(3) .pata { fill: var(--bronze); }
 /* a gatinha espia por trás do painel: a janela corta o que passa da borda */
 #top .espia { position: absolute; right: 1.6rem; top: 0; width: 9rem; height: 7.25rem; overflow: hidden; }
-#top .espia .bicho { left: 1.2rem; top: .5rem; width: 6.6rem; animation: espia 7s ease-in-out infinite; }
+#top .espia .bicho { left: .7rem; top: .6rem; width: 7.6rem; animation: espia 7s ease-in-out infinite; }
 @keyframes espia { 0%, 70%, 100% { transform: none; } 78%, 84% { transform: translateY(3.1rem); } 92% { transform: translateY(-.2rem); } }
 html[data-t=gatinhos][data-v=tudo] #top .espia { display: none; }
 
 html[data-t=gatinhos][data-v=meta] { font-size: min(2.5vw, 10vh); }
 html[data-t=gatinhos] #meta { padding: 0 1rem; display: flex; align-items: flex-end; padding-bottom: 1.1rem; }
-html[data-t=gatinhos] #meta .caixa { flex: 1; padding: .8rem 1.6rem 1.3rem 7rem; }
+html[data-t=gatinhos] #meta .caixa { flex: 1; padding: .8rem 1.6rem 1.3rem 7.7rem; }
 html[data-t=gatinhos] #meta .bicho.gata { left: .2rem; bottom: -.4rem; height: 9rem; animation: balanca 3.4s ease-in-out infinite; }
-html[data-t=gatinhos] #meta .linha { padding-right: 6.4rem; margin-bottom: 1.05rem; }
+html[data-t=gatinhos] #meta .linha { padding-right: 1rem; margin-bottom: 1.05rem; }
 html[data-t=gatinhos] #meta .valor { color: var(--ouro); }
 html[data-t=gatinhos] #meta .trilho { position: relative; height: 1.1rem; overflow: visible; margin-right: 1rem;
   background: #ffffff1f; box-shadow: inset 0 0 .4rem #000a; }
@@ -133,10 +130,8 @@ html[data-t=gatinhos] #meta .barra { min-width: 1.6rem; position: relative;
   background: repeating-linear-gradient(115deg, #0000 0 .28rem, #0005 .34rem .42rem, #fff3 .5rem .56rem), var(--cor); }
 #meta .novelo { position: absolute; right: -1.7rem; top: -1.2rem; width: 3.5rem; height: 3.5rem; transition: transform .8s ease-out;
   filter: drop-shadow(0 .15rem .2rem #000a); }
-#meta .rato { position: absolute; right: -1.4rem; bottom: .75rem; width: 6rem; filter: drop-shadow(0 0 .08rem #fff8) drop-shadow(0 .15rem .2rem #000a); }
 html[data-t=gatinhos] #meta .festa { display: none; right: -.6rem; bottom: -.4rem; height: 8.4rem; animation: pulinho .7s ease-in-out infinite; }
 html[data-t=gatinhos] #meta.batida .festa { display: block; }
-html[data-t=gatinhos] #meta.batida .rato { display: none; }
 html[data-t=gatinhos] #meta.batida .caixa { border-color: #eafff0; padding-right: 8.6rem;
   box-shadow: 0 0 .25rem var(--verde), 0 0 1rem var(--verde), inset 0 0 1rem #4dff7c55; }
 html[data-t=gatinhos] #meta.batida .linha { padding-right: 0; }
@@ -161,8 +156,7 @@ html[data-v=tudo] #top { inset: 8.5rem auto auto 1.5rem; width: 21rem; padding: 
 html[data-v=tudo] #alerta { inset: auto 0 22% 0; height: 12rem; }
 </style></head><body>
 <div id="meta" hidden><div class="caixa"><img class="bicho gata enfeite" data-arte="gatinha"><div class="linha"><span class="nome"></span><span class="valor"></span></div>
-<div class="trilho"><div class="barra"><img class="novelo enfeite" data-arte="novelo"></div>
-<img class="rato enfeite" data-arte="rato"></div><img class="bicho festa enfeite" data-arte="festa"></div></div>
+<div class="trilho"><div class="barra"><img class="novelo enfeite" data-arte="novelo"></div></div><img class="bicho festa enfeite" data-arte="festa"></div></div>
 <div id="top" hidden><div class="espia enfeite"><img class="bicho" data-arte="gatinha"></div><div class="caixa"><h2></h2><ol></ol></div></div>
 <div id="alerta" hidden></div>
 <script>
@@ -270,7 +264,7 @@ function proximo() {
   caixa = el("div", "aviso caixa " + (atual.kind in LETREIRO ? atual.kind : "gift"));
   if (tema === "gatinhos") {
     const bicho = el("img", "bicho");
-    bicho.src = `/arte/${atual.kind === "share" ? "dj" : "gatinha"}.webp`;
+    bicho.src = "/arte/gatinha.webp";
     caixa.append(bicho, placa(LETREIRO[atual.kind] || "pata", "letreiro" + (atual.kind === "follow" ? " cor" : "")));
   }
   const img = el("div", "img"), txt = el("div", "txt"), acao = el("div", "acao");

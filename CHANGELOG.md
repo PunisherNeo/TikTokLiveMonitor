@@ -1,5 +1,10 @@
 # Novidades
 
+## 1.19.1
+
+- Overlay **Gatinhos neon**: a gatinha agora usa uma imagem em alta resolução e aparece em todos os alertas, inclusive no de compartilhamento.
+- O ratinho saiu da barra de meta.
+
 ## 1.19.0
 
 - **Primeiro layout pronto do overlay: Gatinhos neon.** Na aba Overlay da live, escolha em **Layout > Estilo** e veja na prévia.

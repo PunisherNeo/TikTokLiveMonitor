@@ -35,7 +35,7 @@ DEFAULT_COLOR = "#22D3EE"
 THEMES = {"padrao": ("Padrão", DEFAULT_COLOR), "gatinhos": ("Gatinhos neon", "#A23BFF")}
 # As únicas imagens e fontes que o servidor entrega: nome no link -> arquivo.
 ART = {"fredoka.woff2": "assets/overlay/fredoka.woff2"} | {
-    f"{name}.webp": f"assets/overlay/gatinhos/{name}.webp" for name in ("gatinha", "dj", "festa", "novelo", "rato")}
+    f"{name}.webp": f"assets/overlay/gatinhos/{name}.webp" for name in ("gatinha", "festa", "novelo")}
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
