@@ -154,7 +154,7 @@ Os resumos ficam em `resumos.txt` e `resumos.jsonl`, na pasta de cada dia, quand
 
 ### Relatórios
 
-A aba **Relatórios** (ícone de gráfico) reúne as lives anteriores por semana, mês, trimestre, ano ou tudo: totais e quanto mudaram em relação ao período anterior, evolução, média por live em cada dia da semana, lives do período e quem mais presenteou. Um período em andamento é comparado com o mesmo trecho do anterior. Os números vêm dos resumos; os presenteadores vêm do histórico de presentes. **Planilha** salva um CSV e **Imagem** salva um PNG.
+A aba **Relatórios** (ícone de gráfico) reúne as lives anteriores por semana, mês, trimestre, ano ou tudo: totais e quanto mudaram em relação ao período anterior, evolução, média por live em cada dia da semana, lives do período e quem mais presenteou. Um período em andamento é comparado com o mesmo trecho do anterior. Os números vêm dos resumos; os presenteadores vêm do histórico de presentes. O ícone de calendário escolhe um intervalo de datas qualquer, comparado com a mesma quantidade de dias logo antes. **Planilha** salva um CSV e **Imagem** salva um PNG.
 
 ### Se a live for interrompida
 

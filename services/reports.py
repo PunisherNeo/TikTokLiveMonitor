@@ -18,6 +18,7 @@ PREVIOUS = {"week": "a semana anterior", "month": "o mês anterior", "quarter": 
             "year": "o ano anterior"}
 MONTHS = ("janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro",
           "novembro", "dezembro")
+PAIRED_DAYS = 120
 WEEKDAYS = ("seg", "ter", "qua", "qui", "sex", "sáb", "dom")
 WEEKDAY_NAMES = ("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")
 
@@ -70,6 +71,16 @@ def previous(kind: str, span: Span, today: date) -> Span:
     return before
 
 
+def custom_span(first: date, last: date) -> Span:
+    """Do primeiro ao último dia escolhidos, os dois incluídos, em qualquer ordem."""
+    return Span(min(first, last), max(first, last) + timedelta(days=1))
+
+
+def days_before(span: Span) -> Span:
+    """A mesma quantidade de dias, logo antes."""
+    return Span(span.start - (span.end - span.start), span.start)
+
+
 def _day(day: date) -> str:
     return f"{day:%d/%m}"
 
@@ -84,7 +95,8 @@ def span_text(kind: str, span: Span) -> str:
         return f"{MONTHS[span.start.month - 1][:3]} a {MONTHS[last - 1][:3]} de {span.start.year}"
     if kind == "year":
         return str(span.start.year)
-    return f"{span.start:%d/%m/%Y} a {span.end - timedelta(days=1):%d/%m/%Y}"
+    last = span.end - timedelta(days=1)
+    return f"{span.start:%d/%m/%Y}" if last == span.start else f"{span.start:%d/%m/%Y} a {last:%d/%m/%Y}"
 
 
 # --------------------------------------------------------------------- medidas
@@ -138,6 +150,10 @@ class Bar:
 
 def _buckets(kind: str, span: Span) -> list[tuple[Span, str, str]]:
     days = (span.end - span.start).days
+    if kind == "custom":                     # intervalo escolhido: por dia, por semana ou por mês
+        if days <= 31:
+            return [(part, _day(part.start), title) for part, _label, title in _buckets("month", span)]
+        kind = "quarter" if days <= PAIRED_DAYS else "all"
     if kind in ("week", "month"):
         return [(Span(day, day + timedelta(days=1)), WEEKDAYS[day.weekday()] if kind == "week" else str(day.day),
                  f"{WEEKDAY_NAMES[day.weekday()]}, {_day(day)}")
@@ -169,6 +185,12 @@ class Report:
     old_lives: list[LiveSummary] = field(default_factory=list)
     first: date | None = None                # dia da live mais antiga guardada
 
+    @property
+    def paired(self) -> bool:
+        """Dá para pôr o período anterior ao lado no gráfico? (meses quebrados não se alinham)"""
+        return self.before is not None and (self.kind != "custom"
+                                            or (self.span.end - self.span.start).days <= PAIRED_DAYS)
+
     def total(self, key: str) -> float:
         return METRICS[key].total(self.lives)
 
@@ -184,12 +206,14 @@ class Report:
 
         def pick(lives, part):
             return [s for s in lives if part.has(s.started.date())]
-        old = _buckets(self.kind, period(self.kind, self.before.start)) if self.before else []
+        custom = self.kind == "custom"
+        old = [] if not self.paired else _buckets(self.kind, self.before if custom else
+                                                  period(self.kind, self.before.start))
         result = []
         for index, (part, label, title) in enumerate(_buckets(self.kind, self.span)):
             now = pick(self.lives, part)
             before = None
-            if self.before is not None:
+            if self.paired:
                 before = metric.total(pick(self.old_lives, old[index][0])) if index < len(old) else 0
             result.append(Bar(label, title, metric.total(now), before, len(now)))
         return result
@@ -223,15 +247,16 @@ def change_text(now: float, before: float | None) -> tuple[str, int]:
     return f"{format_int(abs(percent))}%", 1 if percent > 0 else -1
 
 
-def build_report(summaries: list[LiveSummary], kind: str, day: date, today: date, username: str = "") -> Report:
+def build_report(summaries: list[LiveSummary], kind: str, day: date, today: date, username: str = "",
+                 chosen: Span | None = None) -> Report:
     lives = [s for s in summaries if not username or s.username.casefold() == username.casefold()]
     lives.sort(key=lambda s: s.started, reverse=True)
     if kind == "all":
         first = min((s.started.date() for s in lives), default=today)
         return Report(kind, Span(first, max(today, *(s.started.date() for s in lives), today) + timedelta(days=1)),
                       None, lives)
-    span = period(kind, day)
-    before = previous(kind, span, today)
+    span = chosen if kind == "custom" else period(kind, day)
+    before = days_before(span) if kind == "custom" else previous(kind, span, today)
     return Report(kind, span, before, [s for s in lives if span.has(s.started.date())],
                   [s for s in lives if before.has(s.started.date())], lives[-1].started.date() if lives else None)
 

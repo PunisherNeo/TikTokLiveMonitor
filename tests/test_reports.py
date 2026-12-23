@@ -7,7 +7,7 @@ from test_social import connect, disconnect, window  # noqa: F401
 import fake_tiktok as fake
 
 from models.events import SessionStats
-from services.reports import (GiftHistory, Span, build_report, change_text, hours_text, period, previous, shift,
+from services.reports import (GiftHistory, Span, build_report, change_text, custom_span, hours_text, period, previous, shift,
                               span_text)
 from services.summary import LiveSummary, save_summary
 from ui.charts import nice_ceiling, short
@@ -130,3 +130,56 @@ def test_reports_page(window, server, wait, tmp_path):          # noqa: F811
     window._toggle_theme() if hasattr(window, "_toggle_theme") else None
     page.back.click()
     assert window.pages.currentWidget() is window.body
+
+
+def test_custom_range_numbers():
+    today = date(2026, 12, 23)
+    lives = [live("2026-12-20T20:00", diamonds=300), live("2026-12-18T20:00", diamonds=100),
+             live("2026-12-15T20:00", diamonds=50), live("2026-08-02T20:00", diamonds=7)]
+    span = custom_span(date(2026, 12, 20), date(2026, 12, 18))            # em qualquer ordem, pontas incluídas
+    report = build_report(lives, "custom", today, today, "", span)
+    assert report.total("diamonds") == 400 and report.before == Span(date(2026, 12, 15), date(2026, 12, 18))
+    assert [(b.label, b.value, b.before) for b in report.bars("diamonds")] == [
+        ("18/12", 100, 50), ("19/12", 0, 0), ("20/12", 300, 0)]
+    assert span_text("custom", span) == "18/12/2026 a 20/12/2026"
+    assert span_text("custom", custom_span(today, today)) == "23/12/2026"
+    weeks = build_report(lives, "custom", today, today, "", custom_span(date(2026, 11, 1), today))
+    assert len(weeks.bars("diamonds")) == 8 and sum(b.value for b in weeks.bars("diamonds")) == 450
+    months = build_report(lives, "custom", today, today, "", custom_span(date(2026, 7, 20), today))
+    assert not months.paired and [b.label for b in months.bars("diamonds")][0] == "jul/26"
+    assert sum(b.value for b in months.bars("diamonds")) == 457
+
+
+def test_range_picker(window, wait):                            # noqa: F811
+    from PySide6.QtCore import QDate, Qt
+    from PySide6.QtTest import QTest
+    now = datetime.now().astimezone()
+    for days in (3, 10, 60):
+        start = now - timedelta(days=days)
+        save_summary(window.history_root, LiveSummary("live_exemplo", start, start + timedelta(minutes=20), False,
+                                                      SessionStats(diamonds=days)))
+    window.reports_button.click()
+    page, picker, today = window.reports_page, window.reports_page.picker, date.today()
+    QTest.mouseClick(page.calendar, Qt.LeftButton)
+    assert picker.isVisible() and (now - timedelta(days=3)).date() in picker.calendar.marked
+    picker.pick(today - timedelta(days=2))                       # fim antes do começo: arruma sozinho
+    assert "último dia" in picker.hint.text()
+    picker.pick(today - timedelta(days=12))
+    assert picker.first_edit.date().toPython() == today - timedelta(days=12)
+    picker.apply.click()
+    assert not picker.isVisible() and page.kind == "custom" and page.table.rowCount() == 2
+    assert page.cards["diamonds"].value.text() == "13" and "11 dias anteriores" in page.compare.text()
+    assert not any(button.isChecked() for button in page.kind_buttons.values())
+    page.earlier.click()
+    assert page.table.rowCount() == 0 and page.report.span.end == today - timedelta(days=12)
+    page.later.click()
+    assert page.table.rowCount() == 2
+    page._open_picker()
+    picker.quick_buttons[90].click()
+    assert page.table.rowCount() == 3
+    page._open_picker()
+    picker.first_edit.setDate(QDate(today - timedelta(days=5)))  # digitando
+    picker.apply.click()
+    assert page.table.rowCount() == 1 and "relatorio-live_exemplo-" in page._file_name()
+    page.kind_buttons["all"].click()
+    assert page.kind_buttons["all"].isChecked() and page.table.rowCount() == 3

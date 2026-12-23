@@ -1,5 +1,10 @@
 # Novidades
 
+## 1.26.0
+
+- **Relatórios: escolha as datas no calendário.** O ícone de calendário, ao lado de Semana, Mês e os outros, abre um calendário: clique no primeiro dia e no último. Também dá para digitar as datas ou usar atalhos, como Últimos 30 dias. Os dias com live têm um pontinho.
+- O intervalo escolhido é comparado com a mesma quantidade de dias logo antes, e as setas andam esse mesmo tamanho.
+
 ## 1.25.0
 
 - **Nova aba Relatórios** (ícone de gráfico, no topo), com as lives anteriores por **Semana, Mês, Trimestre, Ano ou Tudo**. As setas voltam e avançam no tempo.

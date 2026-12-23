@@ -15,9 +15,10 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QComboBox, QFile
 from models.events import format_int, person_label
 from services.app_log import logger
 from services.reports import (METRICS, PERIODS, PREVIOUS, Bar, GiftHistory, Report, Span, build_report, change_text,
-                              hours, hours_text, save_csv, shift, span_text)
+                              custom_span, hours, hours_text, period, save_csv, shift, span_text)
 from services.summary import LiveSummary, load_summaries, plural
 from ui.charts import BarChart
+from ui.range_picker import RangePicker
 from ui.theme import Palette
 from ui.widgets import one_line
 
@@ -153,7 +154,7 @@ class ReportsPage(QFrame):
             top.addWidget(button)
 
         self.kind_buttons: dict[str, QPushButton] = {}
-        group = QButtonGroup(self)
+        group = self._kind_group = QButtonGroup(self)
         bar = QHBoxLayout()
         bar.setSpacing(6)
         for key, name in PERIODS.items():
@@ -166,6 +167,14 @@ class ReportsPage(QFrame):
             group.addButton(button)
             bar.addWidget(button)
             self.kind_buttons[key] = button
+        self.calendar = QToolButton()
+        self.calendar.setToolTip("Escolher as datas de início e fim")
+        self.calendar.setAccessibleName("Escolher período no calendário")
+        self.calendar.clicked.connect(self._open_picker)
+        self.picker = RangePicker(palette, self)
+        self.picker.chosen.connect(self.set_range)
+        self.chosen: Span | None = None
+        bar.addWidget(self.calendar)
         bar.addSpacing(12)
         self.earlier, self.later = QToolButton(), QToolButton()
         self.earlier.setToolTip("Período anterior")
@@ -342,20 +351,48 @@ class ReportsPage(QFrame):
         self.live.setVisible(bool(names))
 
     # ---------------------------------------------------------------- período
+    def _open_picker(self) -> None:
+        today = date.today()
+        span = self.report.span if self.report else period("month", today)
+        who = self.live.currentData() or ""
+        marked = {s.started.date() for s in self._summaries if not who or s.username.casefold() == who}
+        self.picker.open_at(self.calendar, span.start, span.end - timedelta(days=1), marked)
+
+    def set_range(self, first: date, last: date) -> None:
+        """Mostra só o intervalo escolhido no calendário."""
+        self.chosen, self.kind = custom_span(first, last), "custom"
+        self._mark_kind()
+        self.refresh()
+
+    def _mark_kind(self) -> None:
+        self._kind_group.setExclusive(False)         # com datas escolhidas, nenhum dos botões fica marcado
+        for key, button in self.kind_buttons.items():
+            button.setChecked(key == self.kind)
+        self._kind_group.setExclusive(True)
+        custom, p = self.kind == "custom", self._p
+        self.calendar.setIcon(qta.icon("mdi6.calendar-range", color=p.on_accent if custom else p.accent))
+        self.calendar.setStyleSheet(f"QToolButton {{ background: {p.accent}; border-color: {p.accent}; }}"
+                                    if custom else "")
+
     def set_kind(self, kind: str) -> None:
         self.kind = kind
-        self.kind_buttons[kind].setChecked(True)
+        self._mark_kind()
         self.day = date.today()
         self.refresh()
 
     def move_period(self, step: int) -> None:
-        if self.kind != "all":
+        if self.kind == "custom":                    # anda a mesma quantidade de dias
+            size = (self.chosen.end - self.chosen.start) * step
+            self.chosen = Span(self.chosen.start + size, self.chosen.end + size)
+            self.refresh()
+        elif self.kind != "all":
             self.day = shift(self.kind, self.day, step)
             self.refresh()
 
     def refresh(self) -> None:
         today = date.today()
-        report = self.report = build_report(self._summaries, self.kind, self.day, today, self.live.currentData() or "")
+        report = self.report = build_report(self._summaries, self.kind, self.day, today, self.live.currentData() or "",
+                                            self.chosen)
         self.scroll.setVisible(bool(self._summaries))
         self.empty.setVisible(not self._summaries)
         for button in (self.export, self.image):
@@ -367,6 +404,7 @@ class ReportsPage(QFrame):
         self.earlier.setEnabled(any(s.started.date() < report.span.start for s in self._summaries))
         self.span.setText(span_text(self.kind, report.span))
         self.compare.setText(self._compare_text(report, today))
+        self.compare.setToolTip(self.compare.text())           # em janela estreita o texto é cortado
         for key, card in self.cards.items():
             # Sem live ainda (segunda de manhã, por exemplo), "caiu 100%" só assustaria.
             card.show_values(report.total(key), report.total_before(key) if report.lives else None)
@@ -378,6 +416,11 @@ class ReportsPage(QFrame):
     def _compare_text(self, report: Report, today: date) -> str:
         if report.before is None:
             return ""
+        if self.kind == "custom":
+            days = (report.span.end - report.span.start).days
+            before = "o dia anterior" if days == 1 else f"os {days} dias anteriores"
+            old = f" ({report.before.start:%d/%m} a {report.before.end - timedelta(days=1):%d/%m})" if days > 1 else ""
+            return f"Comparado com {before}{old}" if report.old_lives else f"Sem lives n{before} para comparar"
         if not report.old_lives:
             return f"Sem lives n{PREVIOUS[self.kind]} para comparar" if not report.span.has(today) else \
                 f"Sem lives no mesmo trecho d{PREVIOUS[self.kind]} para comparar"
@@ -439,7 +482,7 @@ class ReportsPage(QFrame):
         self._show_legend()
 
     def _show_legend(self) -> None:
-        paired = self.report is not None and self.report.before is not None
+        paired = self.report is not None and self.report.paired
         self.legend.setVisible(paired)
         p = self._p
         self.legend.setText(f"<span style='color:{p.accent}'>■</span> <span style='color:{p.muted}'>Este período</span>"
@@ -491,6 +534,8 @@ class ReportsPage(QFrame):
     def _file_name(self) -> str:
         span: Span = self.report.span
         who = self.live.currentData() or "todas"
+        if self.kind == "custom":
+            return f"relatorio-{who}-{span.start:%Y-%m-%d}-a-{span.end - timedelta(days=1):%Y-%m-%d}"
         return f"relatorio-{who}-{span.start:%Y-%m-%d}-{PERIODS[self.kind].lower().replace('ê', 'e')}"
 
     def _ask_path(self, suffix: str, kind: str) -> Path | None:
@@ -568,6 +613,8 @@ class ReportsPage(QFrame):
             button.setIcon(qta.icon(icon, color=a))
         for button, icon in ((self.earlier, "mdi6.chevron-left"), (self.later, "mdi6.chevron-right")):
             button.setIcon(qta.icon(icon, color=palette.text, color_disabled=palette.border_strong))
+        self.picker.set_palette(palette)
+        self._mark_kind()
         for card in self.cards.values():
             card.set_palette(palette)
         self.chart.set_palette(palette)
