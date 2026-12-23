@@ -19,6 +19,13 @@ def app():
     return instance
 
 
+@pytest.fixture(autouse=True)
+def never_resume(monkeypatch):
+    """Reconectar nos testes começa do zero, sem abrir a pergunta (a continuação tem testes próprios)."""
+    from ui.main_window import MainWindow
+    monkeypatch.setattr(MainWindow, "_ask_resume", lambda self, saved: None)
+
+
 @pytest.fixture
 def server(monkeypatch):
     from fake_tiktok import FakeTikTok

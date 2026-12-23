@@ -2,13 +2,13 @@
 from __future__ import annotations
 
 import time
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime
 from pathlib import Path
 
 import qtawesome as qta
 from PySide6.QtCore import QSize, QStandardPaths, Qt, QTimer, QUrl
-from PySide6.QtGui import QAction, QDesktopServices, QGuiApplication, QIcon, QKeySequence, QShortcut
+from PySide6.QtGui import QAction, QActionGroup, QDesktopServices, QGuiApplication, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
                                QMainWindow, QMenu, QMessageBox, QPushButton, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
@@ -21,8 +21,10 @@ from services.goals import GoalBoard, Reached
 from services.interactions import FOLLOW_ID, SHARE_ID, STICKER_ID, InteractionStore, sticker_key
 from services.library_sync import LibrarySyncWorker
 from services.event_processor import LimitedMemory
-from services.likes import CommentBoard, FollowBook, GiftBoard, LikeBoard, RankBoard
-from services.summary import TOP, LiveSummary, Ranked, load_summaries, save_summary
+from services.likes import CommentBoard, FollowBook, GiftBoard, LikeBoard
+from services.live_session import SAVE_EVERY, LiveFile, SavedLive, dump_board, restore_board
+from services.summary import (LiveSummary, build_summary, duration_text, load_summaries, plural, replace_summary,
+                              save_summary)
 from services.sound_player import SoundPlayer
 from services.app_log import logger
 from services.updater import CheckWorker, DownloadWorker, current_executable, is_newer
@@ -51,6 +53,9 @@ from ui.widgets import (BADGE, IMAGE, GripSplitter, HistoryPanel, HistoryView, L
                         one_line)
 
 REFRESH_MS = 100
+CANCELLED = "cancelou"
+RESUME_CHOICES = {0: "Não perguntar", 30: "Perguntar se voltar em até 30 minutos", 60: "Perguntar se voltar em até 1 hora",
+                  180: "Perguntar se voltar em até 3 horas", 720: "Perguntar se voltar em até 12 horas"}
 UPDATE_EVERY_MS = 3 * 60 * 60 * 1000      # procura versão nova a cada 3 horas
 UPDATE_FIRST_MS = 5_000                   # e alguns segundos depois de abrir     # a tela é atualizada em lotes; os eventos nunca travam a interface
 
@@ -164,6 +169,14 @@ class MainWindow(QMainWindow):
         self.gifters = GiftBoard()
         self.follow_book = FollowBook()
         self._session_battles: list[BattleRecord] = []
+        self._earlier_results: list[str | None] = []      # batalhas de antes da interrupção
+        self.live_file = LiveFile(store.path.parent / "sessao.json")
+        self._saved_live = self.live_file.load()
+        self._resuming: SavedLive | None = None
+        self._resumed = False
+        self._live_timer = QTimer(self, interval=SAVE_EVERY * 1000)
+        self._live_timer.timeout.connect(self._keep_live_tick)
+        self._live_timer.start()
         self._session_start: datetime | None = None
         self._session_end: datetime | None = None
         self._was_connected = False
@@ -437,6 +450,15 @@ class MainWindow(QMainWindow):
         self.ask_action = option("Perguntar o que gravar ao conectar", "ask_history", self._set_ask_history)
         option("Procurar atualizações automaticamente", "check_updates", self._set_check_updates)
         option("Mostrar o resumo da live ao desconectar", "show_summary", lambda value: None)
+        self.resume_menu = menu.addMenu("Continuar a mesma live depois de uma queda")
+        group = QActionGroup(self.resume_menu)
+        for minutes, text in RESUME_CHOICES.items():
+            action = self.resume_menu.addAction(text)
+            action.setCheckable(True)
+            action.setChecked(minutes == self.config.resume_minutes)
+            action.triggered.connect(lambda _=False, m=minutes: (setattr(self.config, "resume_minutes", m),
+                                                                 self._save_timer.start()))
+            group.addAction(action)
         option("Mostrar novos seguidores e compartilhamentos no chat", "social_in_chat", lambda value: None)
         menu.addSeparator()
         self.summary_action = menu.addAction("Ver resumo desta live")
@@ -571,6 +593,7 @@ class MainWindow(QMainWindow):
         self.rival.log.connect(lambda level, text: self._add_log(level, f"Adversário: {text}"))
         self.monitor.stats_changed.connect(lambda: setattr(self, "_stats_dirty", True))
         self.monitor.log.connect(self._add_log)
+        self._recover_interrupted()
 
     # -------------------------------------------------------------- conexão
     def _toggle_connection(self) -> None:
@@ -584,19 +607,88 @@ class MainWindow(QMainWindow):
             return
         username = clean_username(self.user_input.text())
         if username:
-            choice = self._record_choice(username)
+            resume = self._live_to_resume(username)
+            if resume == CANCELLED:
+                return
+            # Continuando, vale o que já estava sendo gravado: não pergunta de novo.
+            choice = RecordChoice.from_dict(resume.recording) if resume else self._record_choice(username)
             if choice is None:
                 return                                   # cancelou na pergunta
+            self._resuming = resume
             self._recording = choice
             self.monitor.set_saving(choice.chat, choice.gifts, choice.battles, choice.activity)
             # Adversário: chat e presentes dele só são gravados junto com as batalhas.
             self.rival.set_saving(choice.battles and choice.chat, choice.battles and choice.gifts, False)
-        if self.monitor.start(self.user_input.text()):
+        if self.monitor.start(self.user_input.text(), resume=self._resuming if username else None):
             self.user_input.setText(self.monitor.username)
             self.config.last_live_username = self.monitor.username
             self._save_timer.start()
         elif not self.monitor.active:
             self.user_input.setFocus()
+
+    def _live_to_resume(self, username: str) -> SavedLive | str | None:
+        """A live de antes, se for para continuá-la; None = começar do zero; CANCELLED = não conectar."""
+        minutes = self.config.resume_minutes
+        saved = self._saved_live if minutes else None
+        if saved is None or not saved.can_resume(username, minutes, datetime.now().astimezone()):
+            return None
+        return self._ask_resume(saved)
+
+    def _ask_resume(self, saved: SavedLive) -> SavedLive | str | None:
+        now = datetime.now().astimezone()
+        box = QMessageBox(QMessageBox.Question, "Continuar a live?",
+                          f"Você estava monitorando a live de @{saved.username} até {saved.last_alive:%H:%M} "
+                          f"(há {duration_text(saved.last_alive, now)}). É a mesma live?", parent=self)
+        s = saved.stats
+        box.setInformativeText(f"Desde {saved.started:%d/%m às %H:%M}: {plural(s.diamonds, 'diamante', 'diamantes')}, "
+                               f"{plural(s.messages, 'comentário', 'comentários')} e "
+                               f"{plural(s.follows, 'novo seguidor', 'novos seguidores')}.\n\n"
+                               "Continuando, os números e os rankings seguem de onde pararam, e a live fica num "
+                               "resumo só.")
+        resume = box.addButton("Continuar a live", QMessageBox.AcceptRole)
+        fresh = box.addButton("Começar do zero", QMessageBox.DestructiveRole)
+        box.addButton("Cancelar", QMessageBox.RejectRole)
+        box.setDefaultButton(resume)
+        box.exec()
+        return saved if box.clickedButton() is resume else None if box.clickedButton() is fresh else CANCELLED
+
+    # ---- live em andamento guardada em disco
+    def _records_something(self) -> bool:
+        r = self._recording
+        return r.chat or r.gifts or r.battles or r.activity
+
+    def _keep_live(self, finished: bool = False) -> None:
+        """Guarda a live como está agora, para poder continuá-la se o computador desligar."""
+        if self._session_start is None or not self._was_connected or not self._records_something():
+            return
+        end = self._session_end or datetime.now().astimezone()
+        self._saved_live = SavedLive(
+            username=self.monitor.username, started=self._session_start, last_alive=end, finished=finished,
+            boards={"gifters": dump_board(self.gifters), "comments": dump_board(self.comments),
+                    "likes": dump_board(self.likes)},
+            units=dict(self.gifters.units), battles=list(self._battle_results()), follows=self.follow_book.dump(),
+            recording=asdict(self._recording), **self.monitor.snapshot())
+        self.live_file.save(self._saved_live, wait=finished)
+
+    def _keep_live_tick(self) -> None:
+        if self.monitor.active and self.monitor.state == CONNECTED:
+            self._keep_live()
+
+    def _recover_interrupted(self) -> None:
+        """O programa fechou no meio de uma live: o resumo do que já tinha chegado não se perde."""
+        saved = self._saved_live
+        if saved is None or saved.finished:
+            return
+        try:
+            replace_summary(self.history_root, saved.summary())
+        except OSError as ex:
+            self.monitor.log.emit("warning", f"Não foi possível gravar o resumo da live ({ex.strerror or ex}).")
+            return
+        saved.finished = True
+        self.live_file.save(saved, wait=True)
+        self.monitor.log.emit("info", f"A live de @{saved.username} foi interrompida às {saved.last_alive:%H:%M}. "
+                                      "O resumo até ali foi guardado; se ela ainda estiver no ar, conecte de novo "
+                                      "para continuar.")
 
     def _record_choice(self, username: str) -> RecordChoice | None:
         """Pergunta (ou lembra) o que gravar desta live. None = cancelou."""
@@ -755,11 +847,27 @@ class MainWindow(QMainWindow):
             page.refresh_if_needed()
         self.follow_book.reset()
         self._session_battles.clear()
+        self._earlier_results = []
         self._session_start = datetime.now().astimezone()
+        resume, self._resuming = self._resuming, None
+        self._resumed = resume is not None
+        if resume is not None:
+            self._session_start = resume.started
+            for board, name in ((self.gifters, "gifters"), (self.comments, "comments"), (self.likes, "likes")):
+                restore_board(board, resume.boards.get(name))
+            self.gifters.units.update(resume.units)
+            self.follow_book.restore(resume.follows)
+            self._earlier_results = list(resume.battles)
+            for page in self.ranking_pages:
+                page.mark_dirty()
+                page.refresh_if_needed()
+            self.monitor.log.emit("success", f"Continuando a live de @{username} iniciada em "
+                                             f"{resume.started:%d/%m às %H:%M}.")
         self._session_end = None
         self._was_connected = False
-        self.activity_page.new_session(username, self._session_start)
-        divider = Line(((f"── Nova sessão: @{username}, {datetime.now():%d/%m/%Y %H:%M} ──", "muted"),))
+        self.activity_page.new_session(username, datetime.now().astimezone(), self._resumed)
+        divider = Line(((f"── {'Continuando a live' if self._resumed else 'Nova sessão'}: @{username}, "
+                         f"{datetime.now():%d/%m/%Y %H:%M} ──", "muted"),))
         self.monitor.log.emit("info" if self._recording.chat or self._recording.gifts else "warning",
                               f"@{username}: {self._recording.summary()}"
                               + ("" if self._recording.goals else "; presentes fora das metas") + ".")
@@ -1168,6 +1276,7 @@ class MainWindow(QMainWindow):
         if summary is None:
             return
         self._save_summary(summary)
+        self._keep_live(finished=True)
         if self.config.show_summary:
             self.show_summary(summary)
 
@@ -1177,15 +1286,12 @@ class MainWindow(QMainWindow):
         live_now = self.monitor.active
         end = datetime.now().astimezone() if live_now or self._session_end is None else self._session_end
 
-        def top(board: RankBoard) -> list[Ranked]:
-            return [Ranked(p.nickname, p.username, p.likes) for p in board.ranking()[:TOP] if p.likes > 0]
+        return build_summary(self.monitor.username, self._session_start, end, live_now, self.monitor.stats,
+                             self.gifters, self.comments, self.likes, self._battle_results(),
+                             self.gifters.most_sent(), self.monitor.rooms)
 
-        results = [record.result for record in self._session_battles]
-        from dataclasses import replace as copy
-        return LiveSummary(self.monitor.username, self._session_start, end, live_now, copy(self.monitor.stats),
-                           top(self.gifters), top(self.comments), top(self.likes),
-                           results.count("vitoria"), results.count("derrota"), results.count("empate"),
-                           self.gifters.most_sent())
+    def _battle_results(self) -> list[str | None]:
+        return self._earlier_results + [record.result for record in self._session_battles]
 
     def show_summary(self, summary: LiveSummary | None = None) -> None:
         summary = summary or self.build_summary()
@@ -1210,7 +1316,8 @@ class MainWindow(QMainWindow):
         if self.history_dialog is not None:
             self.history_dialog.close()
         self.history_dialog = SummaryHistoryDialog(summaries, self._p, self.monitor.log.emit, self,
-                                                   root=self.history_root)
+                                                   root=self.history_root,
+                                                   live_now=self.monitor.session_id if self.monitor.active else "")
         self.history_dialog.setAttribute(Qt.WA_DeleteOnClose)
         self.history_dialog.destroyed.connect(lambda: setattr(self, "history_dialog", None))
         self.history_dialog.show()
@@ -1218,11 +1325,11 @@ class MainWindow(QMainWindow):
 
     def _save_summary(self, summary: LiveSummary) -> None:
         """Guarda o texto do resumo junto do histórico do dia (se algo desta live está sendo gravado)."""
-        r = self._recording
-        if not (r.chat or r.gifts or r.battles or r.activity):
+        if not self._records_something():
             return
         try:
-            save_summary(self.history_root, summary)
+            # Continuação: este resumo toma o lugar do que tinha sido guardado na interrupção.
+            (replace_summary if self._resumed else save_summary)(self.history_root, summary)
         except OSError as ex:
             self.monitor.log.emit("warning", f"Não foi possível gravar o resumo da live ({ex.strerror or ex}).")
 
@@ -1572,6 +1679,12 @@ class MainWindow(QMainWindow):
         for worker in (self._library_worker, self._update_worker):
             if worker is not None:
                 worker.wait(5000)
+        if self.monitor.active and self._was_connected and self._session_end is None:
+            self._session_end = datetime.now().astimezone()        # fechou o programa no meio da live
+            summary = self.build_summary()
+            if summary is not None:
+                self._save_summary(replace(summary, live_now=False))
+                self._keep_live(finished=True)
         self.rival.shutdown()
         self.monitor.shutdown()
         super().closeEvent(event)

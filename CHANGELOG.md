@@ -1,5 +1,13 @@
 # Novidades
 
+## 1.20.0
+
+- **Continuar a mesma live depois de uma queda.** A live em andamento é guardada a cada 10 segundos. Se a luz cair, o computador desligar ou o programa fechar, ao conectar de novo na mesma pessoa ele pergunta se é a mesma live. Continuando, números, rankings e batalhas seguem de onde pararam, e tudo termina num resumo só.
+- O prazo para perguntar é de 3 horas; mude em Configurações > "Continuar a mesma live depois de uma queda".
+- Se a live foi interrompida e você não voltar a ela, o resumo do que já tinha chegado fica guardado mesmo assim.
+- **Juntar resumos** (Resumos das lives anteriores): selecione dois ou mais da mesma pessoa com Ctrl+clique e clique em **Juntar**.
+- **Procurar lives sem resumo:** monta o resumo de lives dos últimos 7 dias que têm histórico gravado, mas foram interrompidas antes do resumo.
+
 ## 1.19.1
 
 - Overlay **Gatinhos neon**: a gatinha agora usa uma imagem em alta resolução e aparece em todos os alertas, inclusive no de compartilhamento.

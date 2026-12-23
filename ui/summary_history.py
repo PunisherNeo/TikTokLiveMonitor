@@ -2,16 +2,18 @@
 from __future__ import annotations
 
 import qtawesome as qta
+from datetime import date
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction, QColor, QKeySequence
+from PySide6.QtGui import QAction, QColor, QGuiApplication, QKeySequence
 from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu,
                                QMessageBox, QPushButton, QStackedLayout, QTableWidget, QTableWidgetItem, QVBoxLayout,
                                QWidget)
 
 from models.events import format_int
-from services.summary import LiveSummary, delete_summaries, duration_text, plural
+from services.summary import LiveSummary, delete_summaries, duration_text, load_summaries, period_text, plural
+from services.summary_merge import can_merge, merge_summaries, recover_summaries, replace_with_merged
 from ui.summary_dialog import SummaryDialog
 from ui.theme import Palette
 from ui.widgets import fold
@@ -21,10 +23,11 @@ COLUMNS = ("Data", "Live", "Duração", "Diamantes", "Comentários", "Curtidas",
 
 class SummaryHistoryDialog(QDialog):
     def __init__(self, summaries: list[LiveSummary], palette: Palette, on_log=None, parent=None,
-                 root: Path | None = None):
+                 root: Path | None = None, live_now: str = ""):
         super().__init__(parent)
         self.summaries = summaries
         self.root = root                      # pasta dos históricos (para apagar)
+        self.live_now = live_now              # sessão sendo monitorada agora
         self._p = palette
         self._log = on_log
         self._shown: list[LiveSummary] = []
@@ -86,13 +89,25 @@ class SummaryHistoryDialog(QDialog):
         self.delete_button.setToolTip("Apaga os resumos selecionados (tecla Delete).\n"
                                       "O chat e os presentes gravados daquela live continuam guardados.")
         self.delete_button.setVisible(root is not None)
+        self.merge_button = QPushButton("Juntar")
+        self.merge_button.setIcon(qta.icon("mdi6.call-merge", color=palette.accent))
+        self.merge_button.setToolTip("Junta os resumos selecionados num só: para quando a mesma live ficou dividida.\n"
+                                     "Selecione dois ou mais da mesma pessoa com Ctrl+clique.")
+        self.recover_button = QPushButton("Procurar lives sem resumo")
+        self.recover_button.setIcon(qta.icon("mdi6.backup-restore", color=palette.accent))
+        self.recover_button.setToolTip("Monta o resumo de lives dos últimos 7 dias que têm histórico gravado, mas\n"
+                                       "ficaram sem resumo (o computador desligou no meio, por exemplo).")
+        for button in (self.merge_button, self.recover_button):
+            button.setVisible(root is not None)
         self.open_button = QPushButton("Abrir resumo")
         self.open_button.setObjectName("primary")
         self.close_button = QPushButton("Fechar")
         buttons = QHBoxLayout()
-        hint = QLabel("Clique duas vezes para abrir. Ctrl+clique seleciona vários para apagar.")
+        hint = QLabel("Ctrl+clique seleciona vários.")
         hint.setObjectName("muted")
         buttons.addWidget(hint, 1)
+        buttons.addWidget(self.recover_button)
+        buttons.addWidget(self.merge_button)
         buttons.addWidget(self.delete_button)
         buttons.addWidget(self.open_button)
         buttons.addWidget(self.close_button)
@@ -111,6 +126,8 @@ class SummaryHistoryDialog(QDialog):
         self.open_button.clicked.connect(lambda: self.open_row(self.table.currentRow()))
         self.close_button.clicked.connect(self.accept)
         self.delete_button.clicked.connect(self.delete_selected)
+        self.merge_button.clicked.connect(self.merge_selected)
+        self.recover_button.clicked.connect(self.recover)
         self.reload()
 
     def reload(self) -> None:
@@ -147,7 +164,9 @@ class SummaryHistoryDialog(QDialog):
 
     def _update_buttons(self) -> None:
         self.open_button.setEnabled(0 <= self.table.currentRow() < len(self._shown))
-        self.delete_button.setEnabled(bool(self.selected()))
+        chosen = self.selected()
+        self.delete_button.setEnabled(bool(chosen))
+        self.merge_button.setEnabled(can_merge(chosen))
 
     def selected(self) -> list[LiveSummary]:
         rows = sorted({index.row() for index in self.table.selectionModel().selectedRows()})
@@ -164,6 +183,9 @@ class SummaryHistoryDialog(QDialog):
             lambda: self.open_row(row))
         if self.root is not None:
             count = len(self.selected())
+            if can_merge(self.selected()):
+                menu.addAction(qta.icon("mdi6.call-merge", color=self._p.accent),
+                               f"Juntar {count} resumos num só").triggered.connect(self.merge_selected)
             menu.addAction(qta.icon("mdi6.delete-outline", color=self._p.error),
                            "Apagar resumo" if count == 1 else f"Apagar {count} resumos").triggered.connect(
                 self.delete_selected)
@@ -203,6 +225,76 @@ class SummaryHistoryDialog(QDialog):
             self._log("info", "Resumo apagado." if len(chosen) == 1 else f"{len(chosen)} resumos apagados.")
         self.reload()
         return removed
+
+    def _tell(self, title: str, text: str) -> None:
+        QMessageBox.information(self, title, text)
+
+    def confirm_merge(self, chosen: list[LiveSummary], merged: LiveSummary) -> bool:
+        box = QMessageBox(QMessageBox.Question, "Juntar resumos",
+                          f"Juntar {len(chosen)} resumos de @{merged.username} num só?", parent=self)
+        parts = "\n".join(f"• {period_text(s)}" for s in sorted(chosen, key=lambda s: s.started))
+        box.setInformativeText(f"{parts}\n\nVai virar: {period_text(merged)}, com "
+                               f"{plural(merged.stats.diamonds, 'diamante', 'diamantes')} e "
+                               f"{plural(merged.stats.messages, 'comentário', 'comentários')}.\n\n"
+                               "O resumo novo toma o lugar dos separados, e não dá para desfazer.")
+        yes = box.addButton("Juntar", QMessageBox.AcceptRole)
+        box.addButton("Cancelar", QMessageBox.RejectRole)
+        box.exec()
+        return box.clickedButton() is yes
+
+    def merge_selected(self) -> LiveSummary | None:
+        chosen = self.selected()
+        if self.root is None or not can_merge(chosen):
+            return None
+        QGuiApplication.setOverrideCursor(Qt.WaitCursor)      # lê o histórico para refazer os tops
+        try:
+            merged = merge_summaries(chosen, self.root)
+        finally:
+            QGuiApplication.restoreOverrideCursor()
+        if not self.confirm_merge(chosen, merged):
+            return None
+        try:
+            replace_with_merged(self.root, chosen, merged)
+        except OSError as ex:
+            if self._log:
+                self._log("error", f"Não foi possível juntar os resumos ({ex.strerror or ex}).")
+            return None
+        if self.opened is not None:
+            self.opened.close()
+        self._reload_from_disk(merged)
+        if self._log:
+            self._log("success", f"{len(chosen)} resumos de @{merged.username} viraram um só.")
+        return merged
+
+    def recover(self) -> int:
+        if self.root is None:
+            return 0
+        QGuiApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            found = recover_summaries(self.root, date.today(), self.live_now)
+        except OSError as ex:
+            if self._log:
+                self._log("error", f"Não foi possível ler o histórico ({ex.strerror or ex}).")
+            return 0
+        finally:
+            QGuiApplication.restoreOverrideCursor()
+        if found:
+            self._reload_from_disk(found[-1])
+            self._tell("Lives recuperadas",
+                       f"{plural(len(found), 'resumo montado', 'resumos montados')} a partir do histórico gravado.\n\n"
+                       "Curtidas e espectadores não ficam no histórico, por isso aparecem zerados. Se for parte de "
+                       "uma live que já está na lista, selecione as duas com Ctrl+clique e use Juntar.")
+        else:
+            self._tell("Lives sem resumo", "Todas as lives gravadas nos últimos 7 dias já têm resumo.")
+        return len(found)
+
+    def _reload_from_disk(self, select: LiveSummary) -> None:
+        self.summaries = load_summaries(self.root)
+        self.search.clear()
+        self.reload()
+        for row, summary in enumerate(self._shown):
+            if summary.key() == select.key():
+                self.table.selectRow(row)
 
     def open_row(self, row: int) -> SummaryDialog | None:
         if not 0 <= row < len(self._shown):

@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, dataclass, field, fields, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from models.events import SessionStats, format_int, person_label
+from services.likes import RankBoard
 
 SEPARATOR = "─" * 40
 TEXT_FILE = "resumos.txt"
@@ -41,6 +42,7 @@ class LiveSummary:
     losses: int = 0
     draws: int = 0
     most_sent: tuple[str, int] | None = None         # (presente, unidades)
+    rooms: list[str] = field(default_factory=list)   # salas do TikTok (a mesma live pode ter mais de uma)
 
     @property
     def battles(self) -> int:
@@ -57,7 +59,7 @@ class LiveSummary:
                 "top_comments": [asdict(p) for p in self.top_comments],
                 "top_likes": [asdict(p) for p in self.top_likes],
                 "wins": self.wins, "losses": self.losses, "draws": self.draws,
-                "most_sent": list(self.most_sent) if self.most_sent else None}
+                "most_sent": list(self.most_sent) if self.most_sent else None, "rooms": self.rooms}
 
     @classmethod
     def from_record(cls, record: dict[str, Any]) -> "LiveSummary":
@@ -70,7 +72,19 @@ class LiveSummary:
         return cls(str(record["username"]), _moment(record["started"]), _moment(record["ended"]), False, stats,
                    people("top_gifts"), people("top_comments"), people("top_likes"),
                    int(record.get("wins") or 0), int(record.get("losses") or 0), int(record.get("draws") or 0),
-                   (str(most[0]), int(most[1])) if most else None)
+                   (str(most[0]), int(most[1])) if most else None,
+                   [str(room) for room in record.get("rooms") or []])
+
+
+def build_summary(username: str, started: datetime, ended: datetime, live_now: bool, stats: SessionStats,
+                  gifters: RankBoard, comments: RankBoard, likes: RankBoard, results: list[str | None],
+                  most_sent: tuple[str, int] | None, rooms: list[str]) -> LiveSummary:
+    def top(board: RankBoard) -> list[Ranked]:
+        return [Ranked(p.nickname, p.username, p.likes) for p in board.ranking()[:TOP] if p.likes > 0]
+
+    return LiveSummary(username, started, ended, live_now, replace(stats), top(gifters), top(comments), top(likes),
+                       results.count("vitoria"), results.count("derrota"), results.count("empate"), most_sent,
+                       list(rooms))
 
 
 def duration_text(start: datetime, end: datetime) -> str:
@@ -143,6 +157,12 @@ def save_summary(root: Path, summary: LiveSummary) -> Path:
     with open(folder / DATA_FILE, "a", encoding="utf-8", newline="\n") as file:
         file.write(json.dumps(summary.to_record(), ensure_ascii=False) + "\n")
     return folder
+
+
+def replace_summary(root: Path, summary: LiveSummary) -> Path:
+    """Grava no lugar do resumo anterior da mesma live, se houver."""
+    delete_summaries(root, [summary])
+    return save_summary(root, summary)
 
 
 def _number(text: str) -> int:

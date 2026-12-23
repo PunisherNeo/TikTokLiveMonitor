@@ -1,6 +1,7 @@
 """Rankings da sessão atual (presentes, comentários e curtidas); zeram a cada nova conexão."""
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -39,6 +40,9 @@ class RankBoard:
     def counted(self) -> int:
         """Soma das curtidas que o TikTok informou pessoa a pessoa."""
         return sum(p.likes for p in self._people.values())
+
+    def restore(self, people: Iterable[Liker]) -> None:
+        self._people = {(p.username or p.nickname).casefold(): p for p in people}
 
     def reset(self) -> None:
         self._people.clear()
@@ -92,6 +96,12 @@ class FollowBook:
 
     def follows(self, username: str) -> bool | None:
         return self._known.get(username.casefold()) if username else None
+
+    def dump(self) -> dict[str, bool]:
+        return dict(self._known)
+
+    def restore(self, known: dict[str, bool]) -> None:
+        self._known.update({str(k): bool(v) for k, v in known.items()})
 
     def reset(self) -> None:
         self._known.clear()

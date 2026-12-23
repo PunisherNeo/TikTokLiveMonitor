@@ -151,6 +151,12 @@ Na aba de sons, **Repetir pela quantidade** faz o som tocar uma vez para cada un
 
 Os resumos ficam em `resumos.txt` e `resumos.jsonl`, na pasta de cada dia, quando algo da live está sendo gravado. Para ver os resumos anteriores, use o botão **Resumos anteriores** (na aba Atividade ou na janela do resumo) ou Configurações > "Resumos das lives anteriores…" Para apagar um resumo de teste, selecione-o na lista e clique em **Apagar** (ou tecle Delete).
 
+### Se a live for interrompida
+
+A live em andamento é guardada em `sessao.json` a cada 10 segundos (se algo dela estiver sendo gravado). Se o computador desligar ou o programa fechar, ao conectar de novo na mesma pessoa em até 3 horas o programa pergunta se é a mesma live. **Continuar a live** mantém números, rankings e batalhas, e grava um resumo só. O que aconteceu enquanto o programa estava fechado não é recuperado, menos o total de curtidas, se a sala do TikTok ainda for a mesma. O prazo fica em Configurações > "Continuar a mesma live depois de uma queda".
+
+Na lista de resumos, **Juntar** une dois ou mais resumos da mesma pessoa, e **Procurar lives sem resumo** monta o resumo de lives interrompidas nos últimos 7 dias a partir do histórico gravado.
+
 ## Leitura do chat em voz alta
 
 Na aba de sons, o botão **Leitura do chat** abre as opções. Marque "Ler o chat em voz alta" e escolha um prefixo (padrão `!`): só as mensagens que começam com ele são lidas (`!boa noite` vira "Ana disse: boa noite"). Com o prefixo vazio, todas as mensagens são lidas.

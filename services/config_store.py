@@ -49,13 +49,15 @@ class Config:
     overlay_goal_repeat: bool = False
     overlay_color: str = "#22D3EE"
     overlay_theme: str = "padrao"
+    resume_minutes: int = 180          # até quanto tempo depois oferecer continuar a mesma live (0 = nunca)
     splitter_panels: list[int] = field(default_factory=list)
     splitter_log: list[int] = field(default_factory=list)
 
 
 RANGES = {"tts_speed": (50, 200), "tts_volume": (0, 100), "tts_max_chars": (20, 500),
           "overlay_port": (80, 65535), "overlay_alert_min": (1, 50000), "overlay_alert_seconds": (2, 20),
-          "overlay_top_count": (1, 10), "overlay_goal_target": (1, 100_000_000)}
+          "overlay_top_count": (1, 10), "overlay_goal_target": (1, 100_000_000),
+          "resume_minutes": (0, 1440)}
 
 
 def _valid(default, value, name: str = "") -> bool:

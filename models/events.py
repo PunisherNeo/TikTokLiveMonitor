@@ -339,6 +339,7 @@ class SessionStats:
     joins: int = 0               # avisos de entrada (o TikTok não avisa todas em lives cheias)
     viewers: int = 0             # espectadores agora, segundo o TikTok
     peak_viewers: int = 0
+    likes_base: int = 0          # curtidas de uma sala anterior da mesma live (o total do TikTok recomeça)
 
     def set_viewers(self, count: int) -> None:
         self.viewers = count
@@ -346,7 +347,7 @@ class SessionStats:
 
     def add_like(self, batch: LikeBatch) -> None:
         if batch.room_total:
-            self.likes = max(self.likes, batch.room_total)
+            self.likes = max(self.likes, self.likes_base + batch.room_total)
         else:
             self.likes += batch.count
 

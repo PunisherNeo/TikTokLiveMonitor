@@ -114,9 +114,9 @@ class ActivityPage(QFrame):
                                 f"Maior número nesta sessão: {format_int(stats.peak_viewers)}.")
         self.summary.setText(f"Pico de {format_int(stats.peak_viewers)} espectadores" if stats.peak_viewers else "")
 
-    def new_session(self, username: str, when) -> None:
+    def new_session(self, username: str, when, resumed: bool = False) -> None:
         self.flush()
-        self.view.append_lines([Line(((f"── Nova sessão: @{username}, {when:%d/%m/%Y %H:%M} ──", "muted"),))])
+        self.view.append_lines([Line(((f"── {'Continuando a live' if resumed else 'Nova sessão'}: @{username}, {when:%d/%m/%Y %H:%M} ──", "muted"),))])
         self.view.scroll_to_end()
 
     def _apply_filter(self) -> None:

@@ -1,6 +1,7 @@
 """Coordena sessão, conexão, contadores e gravação. Não conhece a interface."""
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
@@ -12,10 +13,12 @@ from models.events import Activity, BattleRecord, BattleUpdate, ChatMessage, Gif
 from services.app_log import logger
 from services.event_processor import EventProcessor, LimitedMemory
 from services.history_storage import HistoryStorage
+from services.live_session import SavedLive
 from services.tiktok_client import CONNECTING, DISCONNECTED, LiveWorker
 from services.usernames import clean_username
 
 STOPPING = "stopping"
+SEEN_SAVED = 3000             # últimas mensagens lembradas ao continuar uma live
 IDENTITY_SAMPLE = 25          # comentários usados para conferir se o TikTok manda "segue você"
 
 
@@ -56,6 +59,7 @@ class Monitor(QObject):
         self.state = DISCONNECTED
         self.room_id = ""
         self.session_id = ""
+        self.rooms: list[str] = []         # salas do TikTok por onde esta live passou
         self.opponent = opponent           # monitora a live do adversário (histórico em pasta própria)
         self._history_root = history_root
         self._worker: LiveWorker | None = None
@@ -87,7 +91,27 @@ class Monitor(QObject):
     def active(self) -> bool:
         return self._worker is not None
 
-    def start(self, raw_username: str, room_id: str | None = None) -> bool:
+    def _restore(self, saved: SavedLive) -> None:
+        """Continua uma live de antes: mesmos números, sem contar de novo o que já foi contado."""
+        self.stats = replace(saved.stats, viewers=0)
+        self._followers.update(saved.followers)
+        self.rooms = list(saved.rooms)
+        self.session_id = saved.session_id
+        for kind, event_id in saved.seen:
+            self._seen_ids.remember((kind, event_id))
+        for event_id in saved.counted:
+            self._counted.remember(event_id)
+
+    def snapshot(self) -> dict:
+        """A parte da live em andamento que só o monitor conhece."""
+        try:
+            seen = [list(key) for key in list(self._seen_ids)[-SEEN_SAVED:]]
+        except RuntimeError:                   # a conexão estava incluindo uma mensagem neste instante
+            seen = []
+        return {"session_id": self.session_id, "rooms": list(self.rooms), "stats": replace(self.stats),
+                "followers": sorted(self._followers), "seen": seen, "counted": list(self._counted)[-SEEN_SAVED:]}
+
+    def start(self, raw_username: str, room_id: str | None = None, resume: SavedLive | None = None) -> bool:
         if self.active:
             return False
         username = clean_username(raw_username) or (f"sala_{room_id}" if room_id else "")
@@ -99,7 +123,11 @@ class Monitor(QObject):
         self._followers.clear()
         self._identity_checked = 0             # comentários olhados para saber se o TikTok informa quem segue
         self._identity_seen = 0
-        self.session_id = session_id = f"{datetime.now():%Y%m%d-%H%M%S}-{username}"
+        self.rooms = []
+        self.session_id = f"{datetime.now():%Y%m%d-%H%M%S}-{username}"
+        if resume is not None:
+            self._restore(resume)
+        session_id = self.session_id
         if self.opponent:
             self.storage.subfolder = "adversarios/" + re.sub(r"[^\w.-]", "_", username)
         processor = EventProcessor(session_id, username, self._sink_chat, self._sink_gift, self._seen_ids,
@@ -197,7 +225,6 @@ class Monitor(QObject):
                 return False
             self._counted.remember(gift.event_id)
         if from_other_live:
-            from dataclasses import replace
             gift = replace(gift, session_id=self.session_id, live_username=self.username)
         if self.save_gifts:
             self.storage.save(gift)
@@ -250,6 +277,10 @@ class Monitor(QObject):
 
     def _handle_state(self, state: str, room_id: str) -> None:
         # "Desconectado" só vale quando a thread termina de fato (_handle_finished).
+        if room_id and (not self.rooms or self.rooms[-1] != room_id):
+            if self.rooms:                     # sala nova: o total de curtidas do TikTok recomeça do zero
+                self.stats.likes_base = self.stats.likes
+            self.rooms.append(room_id)
         if state != DISCONNECTED and self.state != STOPPING:
             self._set_state(state, room_id)
 
