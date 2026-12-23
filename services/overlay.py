@@ -32,10 +32,13 @@ KEEP_ALIVE = 15
 GOAL_KINDS = {"diamonds": "Moedas", "follows": "Novos seguidores", "likes": "Curtidas", "messages": "Comentários"}
 DEFAULT_COLOR = "#22D3EE"
 # layout -> (nome, cor de destaque de fábrica)
-THEMES = {"padrao": ("Padrão", DEFAULT_COLOR), "gatinhos": ("Gatinhos neon", "#A23BFF")}
+THEMES = {"padrao": ("Padrão", DEFAULT_COLOR), "gatinhos": ("Gatinhos neon", "#A23BFF"),
+          "fofo": ("Gatinho fofo", "#C2553D")}
 # As únicas imagens e fontes que o servidor entrega: nome no link -> arquivo.
-ART = {"fredoka.woff2": "assets/overlay/fredoka.woff2"} | {
-    f"{name}.webp": f"assets/overlay/gatinhos/{name}.webp" for name in ("gatinha", "festa", "novelo")}
+ART = {f"{font}.woff2": f"assets/overlay/{font}.woff2" for font in ("fredoka", "grandstander")} | {
+    f"{name}.webp": f"assets/overlay/gatinhos/{name}.webp" for name in ("gatinha", "novelo")} | {
+    f"{name}.webp": f"assets/overlay/fofo/{name}.webp" for name in (
+        "fofo", "fofo-olhos", "fofo-sentado", "fofo-sentado-olhos", "fofo-pelo", "fofo-rabo", "fofo-papel")}
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
@@ -54,7 +57,7 @@ def valid_theme(name: str) -> str:
 
 def piece_size(piece: str, config) -> tuple[int, int]:
     """Largura e altura da fonte no OBS / LIVE Studio."""
-    cats = valid_theme(config.overlay_theme) == "gatinhos"
+    cats = valid_theme(config.overlay_theme) != "padrao"         # os bichos passam da borda do painel
     if piece == "top":
         return 500, (268 if cats else 100) + 52 * config.overlay_top_count
     return {"tudo": (1080, 1920), "alerta": (800, 300), "meta": (800, 200 if cats else 130)}[piece]

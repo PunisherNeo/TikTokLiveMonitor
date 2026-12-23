@@ -1,5 +1,11 @@
 # Novidades
 
+## 1.21.0
+
+- **Novo layout do overlay: Gatinho fofo** (Overlay da live > Layout > Estilo). Papel creme com contorno desenhado e o gatinho preto em estilo adesivo.
+- O gatinho fica parado e só pisca os olhos. Nos alertas ele fala por um balão; no top, senta em cima do painel; na meta, o rabo dele é a barra e cresce até a meta ser batida.
+- **Gatinhos neon:** o gatinho com a letra K não aparece mais quando a meta é batida.
+
 ## 1.20.0
 
 - **Continuar a mesma live depois de uma queda.** A live em andamento é guardada a cada 10 segundos. Se a luz cair, o computador desligar ou o programa fechar, ao conectar de novo na mesma pessoa ele pergunta se é a mesma live. Continuando, números, rankings e batalhas seguem de onde pararam, e tudo termina num resumo só.

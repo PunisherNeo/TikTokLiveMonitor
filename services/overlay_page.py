@@ -60,7 +60,7 @@ html[data-v=tudo] { font-size: min(2vw, 2vh); }
 @font-face { font-family: Fredoka; src: url(/arte/fredoka.woff2) format("woff2"); font-weight: 600; }
 .enfeite { display: none; }
 html[data-t=gatinhos] { --verde: #4DFF7C; --rosa: #FF8FD2; --ouro: #FFCB57; --prata: #DCE3F2; --bronze: #E59A5C; }
-html[data-t=gatinhos] .enfeite { display: block; }
+html[data-t=gatinhos] .t-gatinhos, html[data-t=fofo] .t-fofo { display: block; }
 html[data-t=gatinhos] body { font-family: Fredoka, "Segoe UI", "Noto Sans", sans-serif; font-weight: 600; }
 html[data-t=gatinhos] :is(.nome, .acao, .moedas, .vezes, .valor, h2, .pos) { font-weight: 600 !important; }
 /* tubo de neon: miolo quase branco, brilho da cor por fora e por dentro */
@@ -130,17 +130,82 @@ html[data-t=gatinhos] #meta .barra { min-width: 1.6rem; position: relative;
   background: repeating-linear-gradient(115deg, #0000 0 .28rem, #0005 .34rem .42rem, #fff3 .5rem .56rem), var(--cor); }
 #meta .novelo { position: absolute; right: -1.7rem; top: -1.2rem; width: 3.5rem; height: 3.5rem; transition: transform .8s ease-out;
   filter: drop-shadow(0 .15rem .2rem #000a); }
-html[data-t=gatinhos] #meta .festa { display: none; right: -.6rem; bottom: -.4rem; height: 8.4rem; animation: pulinho .7s ease-in-out infinite; }
-html[data-t=gatinhos] #meta.batida .festa { display: block; }
-html[data-t=gatinhos] #meta.batida .caixa { border-color: #eafff0; padding-right: 8.6rem;
+html[data-t=gatinhos] #meta.batida .caixa { border-color: #eafff0;
   box-shadow: 0 0 .25rem var(--verde), 0 0 1rem var(--verde), inset 0 0 1rem #4dff7c55; }
-html[data-t=gatinhos] #meta.batida .linha { padding-right: 0; }
 html[data-t=gatinhos] #meta.batida .barra { background-color: var(--verde); }
 html[data-t=gatinhos] #meta.batida .valor { color: #eafff0; text-shadow: 0 0 .7rem var(--verde); }
-@keyframes pulinho { 50% { transform: translateY(-.7rem) rotate(3deg); } }
 html[data-t=gatinhos][data-v=tudo] #meta { inset: 1rem .6rem auto; height: 10.6rem; }
 html[data-t=gatinhos][data-v=tudo] #top { inset: 12rem auto auto .6rem; width: 24rem; }
 html[data-t=gatinhos][data-v=tudo] #alerta { height: 15rem; }
+
+/* ----------------------------------------------------------------- layout "Gatinho fofo" */
+@font-face { font-family: Grandstander; src: url(/arte/grandstander.woff2) format("woff2"); font-weight: 700; }
+html[data-t=fofo] { --tinta: #2A211E; --folha: #58702B; }
+html[data-t=fofo] body { font-family: Grandstander, "Segoe UI", "Noto Sans", sans-serif; font-weight: 700; color: var(--tinta); }
+html[data-t=fofo] :is(.nome, .acao, .moedas, .vezes, .valor, h2, .pos) { font-weight: 700 !important; }
+/* folha de papel com contorno de nanquim, um pouco torto como feito à mão */
+html[data-t=fofo] .caixa { position: relative; border: .15rem solid var(--tinta);
+  border-radius: 1.7rem 1.2rem 1.9rem 1.3rem / 1.3rem 1.8rem 1.2rem 1.7rem;
+  background: #f5ece2 url(/arte/fofo-papel.webp) 0 0 / 20rem; box-shadow: 0 .3rem 0 #0003, 0 .5rem 1.2rem #0004; }
+/* o gatinho fica parado: só pisca */
+.gato { position: absolute; }
+.gato img { display: block; height: 100%; animation: none; }
+.gato .olhos { position: absolute; left: 0; top: 0; animation: piscada 5.2s linear infinite; }
+@keyframes piscada {
+  0%, 60%, 64.500%, 92%, 96.500%, 100% { clip-path: inset(0 0 73% 0); }
+  61.500%, 63% { clip-path: inset(0 0 52% 0); } 93.500%, 95% { clip-path: inset(0 0 52% 0); } }
+
+html[data-t=fofo][data-v=alerta] { font-size: min(2.5vw, 6.667vh); }
+html[data-t=fofo] #alerta { align-items: flex-end; padding-bottom: 1.6rem; }
+html[data-t=fofo] .aviso { min-width: 21rem; max-width: 28.5rem; min-height: 8.2rem; margin: 0 9.7rem 1.2rem 0;
+  padding: 1rem 1.6rem .9rem 1.7rem; gap: 1rem; transform: none; transition: opacity .35s; }
+html[data-t=fofo] .aviso::before, html[data-t=fofo] .aviso::after { content: ""; position: absolute; left: 100%; bottom: 2.6rem;
+  border: solid transparent; border-width: .75rem 0 .75rem 1.4rem; border-left-color: var(--tinta); }
+html[data-t=fofo] .aviso::after { left: calc(100% - .25rem); border-left-color: #f5ece2; }
+html[data-t=fofo] .aviso .gato { right: -10.4rem; bottom: -2.1rem; height: 12.8rem; }
+html[data-t=fofo] .aviso .txt { flex: 1; }
+html[data-t=fofo] .aviso .nome { font-size: 2.1rem; }
+html[data-t=fofo] .aviso .acao { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-t=fofo] .aviso .moedas { color: var(--folha); }
+html[data-t=fofo] .aviso .img { order: 1; width: 4.8rem; height: 4.8rem; }
+html[data-t=fofo] .aviso .img img { animation: none; }
+html[data-t=fofo] .aviso .img svg { width: 4rem; height: 4rem; }
+html[data-t=fofo] .aviso .vezes { order: 2; margin: 0; }
+html[data-t=fofo] .aviso .vezes.longo { font-size: 2.1rem; }
+
+html[data-t=fofo][data-v=top] { font-size: min(4vw, 100vh / var(--altura)); }
+html[data-t=fofo] #top { padding: 1rem; }
+html[data-t=fofo][data-v=top] #top { padding-top: 7.6rem; }
+html[data-t=fofo] #top .caixa { padding: 1rem 1.4rem .9rem; }
+html[data-t=fofo] #top h2 { font-size: 1.4rem; }
+html[data-t=fofo] #top li { font-size: 1.35rem; padding: .2rem 0; }
+html[data-t=fofo] #top .valor { color: var(--folha); }
+/* as posições são os olhos do gatinho */
+html[data-t=fofo] #top .pos { --iris: #6f9a4a; --luz: #d9c04a; width: 2.2rem; height: 2.2rem; color: #fff; font-size: 1rem; padding-top: .1rem;
+  background: radial-gradient(circle, #14100e 0 50%, var(--luz) 54%, var(--iris) 66%, #14100e 71%); }
+html[data-t=fofo] #top li:nth-child(1) .pos { --iris: #e0940f; --luz: #ffd75e; }
+html[data-t=fofo] #top li:nth-child(2) .pos { --iris: #8d9aa8; --luz: #eef3f7; }
+html[data-t=fofo] #top li:nth-child(3) .pos { --iris: #b0602f; --luz: #f0ae7a; }
+html[data-t=fofo] #top .gato { right: 1.6rem; bottom: calc(100% - .75rem); height: 7.8rem; z-index: 1; }
+html[data-t=fofo][data-v=tudo] #top .gato { display: none; }
+
+html[data-t=fofo][data-v=meta] { font-size: min(2.5vw, 10vh); }
+html[data-t=fofo] #meta { padding: 0 1rem 1rem; display: flex; align-items: flex-end; }
+html[data-t=fofo] #meta .caixa { flex: 1; display: flex; flex-direction: column-reverse; padding: 1.1rem 1.6rem .7rem 6.6rem; }
+html[data-t=fofo] #meta .gato { left: .3rem; bottom: -.5rem; height: 8.9rem; z-index: 1; }
+html[data-t=fofo] #meta .linha { margin: .75rem 0 0; }
+html[data-t=fofo] #meta .valor { color: var(--folha); }
+html[data-t=fofo] #meta .trilho { height: 1.1rem; margin: 0 1.6rem 0 -2.6rem; overflow: visible; background: #2a211e24; border-radius: .55rem; }
+/* a barra é o rabo do gatinho, que cresce até bater a meta */
+html[data-t=fofo] #meta .barra { position: relative; min-width: 3.4rem; height: 1.8rem; top: -.4rem; border-radius: 0;
+  background: url(/arte/fofo-pelo.webp) right 0 / 5.205rem 1.8rem repeat-x; }
+#meta .rabo { position: absolute; left: 100%; bottom: 0; height: 4.381rem; margin-left: -.03rem; }
+html[data-t=fofo] #meta.batida .caixa { border-color: var(--folha); }
+html[data-t=fofo] #meta.batida .barra { background: url(/arte/fofo-pelo.webp) right 0 / 5.205rem 1.8rem repeat-x; }
+html[data-t=fofo] #meta.batida .valor { color: var(--cor); }
+html[data-t=fofo][data-v=tudo] #meta { inset: 1rem .6rem auto; height: 10rem; }
+html[data-t=fofo][data-v=tudo] #top { inset: 11.6rem auto auto .6rem; width: 24rem; }
+html[data-t=fofo][data-v=tudo] #alerta { height: 15rem; }
 
 /* Só na prévia dentro do programa: um fundo para enxergar as peças. */
 html[data-f=live] { --luz: radial-gradient(circle at 15% 20%, #ff5fa255, transparent 45%),
@@ -155,9 +220,11 @@ html[data-v=tudo] #meta { inset: 1.5rem 1.5rem auto; padding: 0; }
 html[data-v=tudo] #top { inset: 8.5rem auto auto 1.5rem; width: 21rem; padding: 0; }
 html[data-v=tudo] #alerta { inset: auto 0 22% 0; height: 12rem; }
 </style></head><body>
-<div id="meta" hidden><div class="caixa"><img class="bicho gata enfeite" data-arte="gatinha"><div class="linha"><span class="nome"></span><span class="valor"></span></div>
-<div class="trilho"><div class="barra"><img class="novelo enfeite" data-arte="novelo"></div></div><img class="bicho festa enfeite" data-arte="festa"></div></div>
-<div id="top" hidden><div class="espia enfeite"><img class="bicho" data-arte="gatinha"></div><div class="caixa"><h2></h2><ol></ol></div></div>
+<div id="meta" hidden><div class="caixa"><img class="bicho gata enfeite t-gatinhos" data-arte="gatinha">
+<div class="gato enfeite t-fofo"><img data-arte="fofo-sentado"><img class="olhos" data-arte="fofo-sentado-olhos"></div><div class="linha"><span class="nome"></span><span class="valor"></span></div>
+<div class="trilho"><div class="barra"><img class="novelo enfeite t-gatinhos" data-arte="novelo"><img class="rabo enfeite t-fofo" data-arte="fofo-rabo"></div></div></div></div>
+<div id="top" hidden><div class="espia enfeite t-gatinhos"><img class="bicho" data-arte="gatinha"></div><div class="caixa">
+<div class="gato enfeite t-fofo"><img data-arte="fofo"><img class="olhos" data-arte="fofo-olhos"></div><h2></h2><ol></ol></div></div>
 <div id="alerta" hidden></div>
 <script>
 "use strict";
@@ -186,7 +253,7 @@ function estado(s) {
   raiz.style.setProperty("--altura", s.top_height || 14);
   if (tema !== s.theme) {
     raiz.dataset.t = tema = s.theme;
-    if (tema !== "padrao") for (const i of document.querySelectorAll("img[data-arte]")) i.src = `/arte/${i.dataset.arte}.webp`;
+    for (const i of document.querySelectorAll(`img.t-${tema}, .t-${tema} img`)) i.src = `/arte/${i.dataset.arte}.webp`;
   }
   segundos = s.seconds;
   document.documentElement.dataset.f = s.fundo || "";
@@ -203,7 +270,7 @@ function estado(s) {
   $("#meta").hidden = !tem("meta");
   $("#meta").classList.toggle("batida", pronto);
   $("#meta .nome").textContent = g.title + (g.laps ? ` (${g.laps}ª batida)` : "");
-  $("#meta .valor").textContent = pronto ? `${tema === "gatinhos" ? "Batida!" : "Meta batida!"} ${n(g.value)}` : `${n(g.value)} / ${n(g.target)}`;
+  $("#meta .valor").textContent = pronto ? `${tema === "padrao" ? "Meta batida!" : "Batida!"} ${n(g.value)}` : `${n(g.value)} / ${n(g.target)}`;
   $("#meta .barra").style.width = Math.min(100, 100 * g.value / g.target) + "%";
   $("#meta .novelo").style.transform = `rotate(${Math.min(1, g.value / g.target) * 1080}deg)`;
 }
@@ -266,6 +333,13 @@ function proximo() {
     const bicho = el("img", "bicho");
     bicho.src = "/arte/gatinha.webp";
     caixa.append(bicho, placa(LETREIRO[atual.kind] || "pata", "letreiro" + (atual.kind === "follow" ? " cor" : "")));
+  }
+  if (tema === "fofo") {
+    const gato = el("div", "gato"), corpo = el("img"), olhos = el("img", "olhos");
+    corpo.src = "/arte/fofo.webp";
+    olhos.src = "/arte/fofo-olhos.webp";
+    gato.append(corpo, olhos);
+    caixa.append(gato);
   }
   const img = el("div", "img"), txt = el("div", "txt"), acao = el("div", "acao");
   if (atual.image) {
