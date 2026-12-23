@@ -264,11 +264,11 @@ def test_follow_status_from_user_data(window, server, wait):
     panel, view = window.chat_panel, window.chat_panel.view
     follows = {line.username: line.follows for line in lines(view) if line.kind == "chat"}
     assert follows == {"ana": True, "bia": False, "caio": True, "dani": None}
-    panel.follow_actions["yes"].trigger()                 # como o clique no menu
+    panel._follow_menu.actions()[1].trigger()                 # como o clique no menu
     assert [line.username for line in lines(view)] == ["ana", "caio"]
-    panel.follow_actions["no"].trigger()
+    panel._follow_menu.actions()[2].trigger()
     assert [line.username for line in lines(view)] == ["bia"]
-    panel.follow_actions["all"].trigger()
+    panel._follow_menu.actions()[0].trigger()
     assert len(lines(view)) >= 4
 
 
@@ -379,3 +379,45 @@ def test_delete_previous_summaries(window, monkeypatch, tmp_path):
     assert text.count("Resumo da live") == 1 and "2.000 diamantes" in text
     assert dialog.delete_button.isEnabled()
     dialog.close()
+
+
+def test_follow_filter_by_mouse_in_battle_mode(window, server, wait):
+    """Entrar no modo batalha muda o chat de lugar; o menu do filtro tem de continuar funcionando."""
+    import shiboken6
+    from PySide6.QtCore import QObject, Qt, QTimer
+    from PySide6.QtTest import QTest
+
+    def pick(panel, text):
+        def click():
+            menu = panel._follow_menu
+            try:
+                action, = [a for a in menu.actions() if a.text() == text]
+                spot = menu.actionGeometry(action).center()
+                QTest.mouseMove(menu, spot)
+                QTest.mouseClick(menu, Qt.LeftButton, pos=spot)
+            finally:
+                menu.close()
+        QTimer.singleShot(100, click)
+        QTest.mouseClick(panel.follow_button, Qt.LeftButton)           # abre o menu e espera ele fechar
+
+    connect(window, wait)
+    server.send(fake.comment("ana", "Ana", "oi", follows=True), fake.comment("bia", "Bia", "olá", follows=False),
+                fake.follow("caio", "Caio"))
+    assert wait(lambda: window.monitor.stats.messages == 2 and window.monitor.stats.follows == 1)
+    window.refresh()
+    panel = window.chat_panel
+    names = lambda: [line.username for line in lines(panel.view) if line.username]
+    for _turn in range(2):
+        window.battle_button.click()                                    # liga, depois desliga
+        wait(lambda: False, timeout=.1)
+        pick(panel, "Só de quem não segue")
+        assert names() == ["bia"] and "1 encontrada" in panel.found.text()
+        pick(panel, "Só de quem segue")
+        assert names() == ["ana", "caio"]
+        pick(panel, "Todas as mensagens")
+        assert names() == ["ana", "bia", "caio"]
+    for owner in (window, window.chat_panel, window.gift_panel, window.rival_chat, window.rival_gifts,
+                  window.chat_panel.view, window.gift_panel.view):
+        dead = [name for name, value in vars(owner).items()
+                if isinstance(value, QObject) and not shiboken6.isValid(value)]
+        assert not dead, dead

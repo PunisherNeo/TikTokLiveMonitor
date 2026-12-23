@@ -1,5 +1,9 @@
 # Novidades
 
+## 1.23.2
+
+- **Correção: o filtro "Só de quem segue / não segue" do chat não funcionava** depois de entrar no modo batalha. A opção ficava marcada, mas o chat não mudava.
+
 ## 1.23.1
 
 - **Correção: alertas do overlay sem som.** Com várias peças abertas no OBS ou no LIVE Studio, o aviso de que o alerta apareceu não chegava ao programa, e o som não tocava. Agora ele toca mesmo sem esse aviso.

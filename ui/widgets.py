@@ -513,15 +513,14 @@ class HistoryPanel(QFrame):
         self.follow_button.setAccessibleName("Filtrar por quem segue")
         menu = QMenu(self.follow_button)
         group = QActionGroup(menu)
-        self.follow_actions = {}
         for mode, text in (("all", "Todas as mensagens"), ("yes", "Só de quem segue"),
                            ("no", "Só de quem não segue")):
             action = menu.addAction(text)
             action.setCheckable(True)
             action.setChecked(mode == "all")
             group.addAction(action)
+            action.setData(mode)
             action.triggered.connect(lambda _=False, m=mode: self.set_follow_mode(m))
-            self.follow_actions[mode] = action
         self._follow_menu = menu
         self.follow_button.setMenu(menu)
         header.addWidget(self.follow_button)
@@ -532,7 +531,11 @@ class HistoryPanel(QFrame):
 
     def set_follow_mode(self, mode: str) -> None:
         self.follow_mode = mode
-        self.follow_actions[mode].setChecked(True)
+        # As ações são pedidas ao menu a cada vez: ao mudar o painel de lugar (modo batalha), o PySide
+        # invalida as referências guardadas, e usá-las interrompia o filtro no meio.
+        for action in self._follow_menu.actions():
+            if action.data() == mode and not action.isChecked():
+                action.setChecked(True)
         want = {"yes": True, "no": False}.get(mode)
         self.view.set_extra_filter(None if want is None else (lambda line: line.follows is want))
         self._recolor_follow()
