@@ -188,6 +188,8 @@ A aba **Overlay da live** (ícone de tela com estrela) tem peças para a sua cen
 
 Em **Layout > Estilo** há quatro visuais: **Padrão**, **Gatinhos neon**, **Gatinho fofo** e **Gatinho fofo neon**. Nos três de gatinho, o top usa 500 × 424 (3 pessoas) e a meta 800 × 200; a aba mostra o tamanho certo de cada peça. As fontes Fredoka e Grandstander, usadas neles, têm licença SIL OFL (`assets/overlay/`).
 
+O top mostra a foto de perfil que o TikTok manda junto com o presente (opção **Mostrar a foto do perfil**); sem ela, aparece a inicial do nome.
+
 Em **Som dos alertas**, escolha o som genérico ou um para cada tipo de alerta. O som toca no computador quando o alerta aparece; para o público ouvir, capture o áudio do computador. Presentes e eventos com som próprio na aba de sons tocam só o deles.
 
 No OBS, adicione uma fonte **Navegador** e cole o link. No TikTok LIVE Studio, use a fonte **Link** com o endereço do botão "LIVE Studio" (`http://localtest.me:8777/…`): ele não aceita `localhost`, e `localtest.me` é um domínio público que aponta para o próprio computador. Se ele recusar o endereço, mude a porta para 80. "Testar na live" exibe dados de mentira por 15 segundos para posicionar as peças. Abra o programa antes do OBS; se ele for reaberto depois, as peças reconectam sozinhas. O servidor só aceita conexões do próprio computador.

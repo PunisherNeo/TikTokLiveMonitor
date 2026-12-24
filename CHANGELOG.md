@@ -1,5 +1,9 @@
 # Novidades
 
+## 1.28.0
+
+- **Overlay com foto de perfil:** o Top presenteadores mostra a foto de cada pessoa numa bolinha ao lado do nome, nos quatro estilos. Quem não tem foto aparece com a inicial do nome. Para esconder, desmarque **Mostrar a foto do perfil** nas opções do top.
+
 ## 1.27.0
 
 - **Metas de moedas: zerar todo dia.** No alto da página das metas (troféu), marque **Zerar todo dia às** e escolha o horário. A cada 24 horas o placar é guardado e começa do zero. Vem desligado.

@@ -75,7 +75,9 @@ def build_state(config, stats: SessionStats, gifters: RankBoard) -> dict[str, An
         "theme": valid_theme(config.overlay_theme), "top_height": piece_size("top", config)[1] / 20,
         "color": valid_color(config.overlay_color), "seconds": config.overlay_alert_seconds,
         "top_title": "Top presenteadores",
-        "top": [{"name": single_line(p.nickname or "@" + p.username), "coins": p.likes}
+        "photos": config.overlay_top_photos,
+        "top": [{"name": single_line(p.nickname or "@" + p.username), "coins": p.likes,
+                 **({"photo": p.avatar_url} if config.overlay_top_photos and _safe_url(p.avatar_url) else {})}
                 for p in gifters.ranking()[:config.overlay_top_count] if p.likes > 0],
         "goal": {"title": title, "value": value, "target": step * (laps + 1), "laps": laps},
     }

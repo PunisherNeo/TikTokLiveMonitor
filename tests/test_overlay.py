@@ -367,3 +367,30 @@ def test_factory_sound_plays(app):
             assert 0.3 < player._sound(path).get_length() < 2
     finally:
         player.shutdown()
+
+
+def test_profile_photo_in_the_top(window, server, wait):
+    heic, webp = "https://p16.tiktok/a.heic?x=1", "https://p16.tiktok/a.webp?x=1"
+    window.overlay_page.enabled.setChecked(True)
+    listener = Listener(window.config.overlay_port)
+    window.user_input.setText("live_exemplo")
+    window.connect_button.click()
+    assert wait(lambda: window.monitor.state == "connected")
+    server.send(fake.gift("ana", "Ana", count=9, photo=["http://sem-https/a.webp", heic, webp]),
+                fake.gift("bia", "Bia", count=5))
+    top = [{"name": "Ana", "coins": 9, "photo": webp}, {"name": "Bia", "coins": 5}]
+    assert wait(lambda: listener.last("estado")["top"] == top)
+    server.send(fake.gift("ana", "Ana"))                       # presente sem foto não apaga a que já se sabia
+    assert wait(lambda: listener.last("estado")["top"][0] == {"name": "Ana", "coins": 10, "photo": webp})
+    window.overlay_page.top_photos.setChecked(False)
+    assert wait(lambda: not listener.last("estado")["photos"] and "photo" not in listener.last("estado")["top"][0])
+
+
+def test_photo_survives_resume():
+    from services.likes import RankBoard
+    from services.live_session import dump_board, restore_board
+    board, again = GiftBoard(), RankBoard()
+    board.add_count("ana", "Ana", 5, datetime.now().astimezone(), "https://p16.tiktok/a.webp")
+    board.add_count("bia", "Bia", 3, datetime.now().astimezone())
+    restore_board(again, json.loads(json.dumps(dump_board(board))))
+    assert [p.avatar_url for p in again.ranking()] == ["https://p16.tiktok/a.webp", None]

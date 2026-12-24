@@ -43,6 +43,7 @@ class Config:
     overlay_alert_follow: bool = True
     overlay_alert_share: bool = False
     overlay_top_count: int = 3
+    overlay_top_photos: bool = True    # foto de perfil ao lado do nome
     overlay_goal_kind: str = "diamonds"
     overlay_goal_target: int = 1000
     overlay_goal_title: str = ""       # vazio: "Meta de moedas", conforme o que conta

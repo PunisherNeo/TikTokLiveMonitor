@@ -249,7 +249,7 @@ class EventProcessor:
             gift_type=_positive(getattr(info, "type", 0)),
             to_username=_text(getattr(getattr(event, "to_user", None), "display_id", "")).lstrip("@"),
             to_user_id=_positive(getattr(getattr(event, "to_user", None), "id", 0)),
-            identity=_identity(event),
+            identity=_identity(event), avatar_url=_avatar_url(getattr(event, "user", None)),
         )
         ended = bool(getattr(event, "repeat_end", 0))
         gift_type = _positive(getattr(info, "type", 0))
@@ -330,6 +330,14 @@ def _image_url(image: Any) -> str | None:
     return None
 
 
+def _avatar_url(user: Any) -> str | None:
+    """Foto de perfil, de preferência a pequena, num formato que os navegadores abrem (HEIC não abre)."""
+    found = [url for size in ("avatar_thumb", "avatar_medium", "avatar_jpg", "avatar_large")
+             for url in getattr(getattr(user, size, None), "url_list", None) or []
+             if isinstance(url, str) and url.startswith("https://")]
+    return next((url for url in found if ".heic" not in url.lower()), None)
+
+
 def _enum_value(value: Any) -> int:
     try:
         return int(getattr(value, "value", value))
@@ -353,6 +361,7 @@ def _merge(old: GiftReceived, new: GiftReceived) -> GiftReceived:
         gift_name=new.gift_name or old.gift_name, image_url=new.image_url or old.image_url,
         diamond_unit_price=new.diamond_unit_price or old.diamond_unit_price,
         nickname=new.nickname or old.nickname, username=new.username or old.username,
+        avatar_url=new.avatar_url or old.avatar_url,
     )
 
 

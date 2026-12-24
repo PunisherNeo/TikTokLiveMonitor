@@ -1,5 +1,5 @@
 """A página que o OBS / TikTok LIVE Studio mostra. Um arquivo só, sem nada baixado de fora
-(menos a imagem do presente, que vem do TikTok). O fundo é transparente."""
+(menos a imagem do presente e as fotos de perfil, que vêm do TikTok). O fundo é transparente."""
 
 PAGE = r"""<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><title>Overlay TikTok LIVE Monitor</title>
@@ -44,6 +44,13 @@ html[data-v=tudo] { font-size: min(2vw, 2vh); }
 #top li:nth-child(1) .pos { background: var(--ouro); } #top li:nth-child(2) .pos { background: var(--prata); }
 #top li:nth-child(3) .pos { background: var(--bronze); }
 #top .nome { flex: 1; font-weight: 600; }
+/* foto de perfil; enquanto não carrega (ou se não houver), a inicial do nome */
+#top .foto { flex: none; position: relative; width: 2.3rem; height: 2.3rem; margin: -.2rem 0; border-radius: 50%; overflow: hidden;
+  display: grid; place-items: center; font-size: 1.1rem; font-weight: 700; color: #fff; background: #44506b;
+  border: .13rem solid #6b7a94; }
+#top .foto img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#top li:nth-child(1) .foto { border-color: var(--ouro); } #top li:nth-child(2) .foto { border-color: var(--prata); }
+#top li:nth-child(3) .foto { border-color: var(--bronze); }
 #top .valor { flex: none; color: var(--ouro); font-weight: 700; font-variant-numeric: tabular-nums; }
 
 #meta { position: absolute; inset: 0; padding: .4rem; }
@@ -106,6 +113,7 @@ html[data-t=gatinhos] #top h2 { display: flex; align-items: center; gap: .6rem; 
   text-shadow: 0 0 .2rem var(--cor), 0 0 .8rem var(--cor); margin-bottom: .35rem; }
 #top .placa { width: 2.3rem; height: 2.3rem; margin: .1rem; }
 html[data-t=gatinhos] #top li { font-size: 1.35rem; padding: .14rem 0; }
+html[data-t=gatinhos] #top .foto { background: #4a2a78; }
 html[data-t=gatinhos] #top .pos { width: 2.3rem; height: 2.3rem; border-radius: 0; background: none !important;
   position: relative; padding-top: .72rem; font-size: 1rem; color: #1b0a30; }
 #top .pata { position: absolute; inset: 0; z-index: -1; fill: #8f7bb0; }
@@ -190,6 +198,7 @@ html[data-t=fofo] #top .caixa { padding: 1rem 1.4rem .9rem; }
 html[data-t=fofo] #top h2 { font-size: 1.4rem; }
 html[data-t=fofo] #top li { font-size: 1.35rem; padding: .2rem 0; }
 html[data-t=fofo] #top .valor { color: var(--folha); }
+html[data-t=fofo] #top .foto { background: #b98a63; border-color: var(--tinta); }
 /* as posições são os olhos do gatinho */
 html[data-t=fofo] #top .pos { --iris: #6f9a4a; --luz: #d9c04a; width: 2.2rem; height: 2.2rem; color: #fff; font-size: 1rem; padding-top: .1rem;
   background: radial-gradient(circle, #14100e 0 50%, var(--luz) 54%, var(--iris) 66%, #14100e 71%); }
@@ -258,6 +267,23 @@ function figura(nome, classe) {
   return i;
 }
 const retrato = () => layout === "fofoneon" ? [figura("fofo-neon"), figura("fofo-olhos", "olhos")] : [figura("gatinha")];
+let fotos = new Map();                       // a mesma imagem é reaproveitada: a lista muda sem piscar
+function foto(p, usadas) {
+  const bola = el("span", "foto", (Array.from(p.name.replace(/^@/, ""))[0] || "?").toUpperCase());
+  if (!p.photo) return bola;
+  const chave = p.name + "|" + p.photo.split("?")[0];
+  let i = usadas.has(chave) ? null : fotos.get(chave);
+  if (!i || (i.falhou && Date.now() - i.falhou > 30000)) {
+    i = el("img");
+    i.referrerPolicy = "no-referrer";
+    i.alt = "";
+    i.onerror = () => { i.falhou = Date.now(); i.hidden = true; };
+    i.src = p.photo;
+  }
+  usadas.set(chave, i);
+  bola.append(i);
+  return bola;
+}
 function estado(s) {
   const raiz = document.documentElement;
   raiz.style.setProperty("--cor", s.color);
@@ -276,13 +302,15 @@ function estado(s) {
   document.documentElement.dataset.f = s.fundo || "";
   $("#top").hidden = !tem("top") || !s.top.length;
   $("#top h2").replaceChildren(...(tema === "gatinhos" ? [placa("gato", "placa cor")] : []), s.top_title);
+  const usadas = new Map();
   $("#top ol").replaceChildren(...s.top.map((p, i) => {
     const li = el("li");
     const pos = el("span", "pos", i + 1);
     if (tema === "gatinhos") pos.append(placa("pata", "pata"));
-    li.append(pos, el("span", "nome", p.name), el("span", "valor", n(p.coins)));
+    li.append(pos, ...(s.photos ? [foto(p, usadas)] : []), el("span", "nome", p.name), el("span", "valor", n(p.coins)));
     return li;
   }));
+  fotos = usadas;
   const g = s.goal, pronto = g.value >= g.target;
   $("#meta").hidden = !tem("meta");
   $("#meta").classList.toggle("batida", pronto);

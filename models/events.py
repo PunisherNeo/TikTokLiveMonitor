@@ -123,6 +123,7 @@ class GiftReceived:
     to_username: str = ""            # para quem foi, quando o TikTok informa (batalhas: pode ser o adversário)
     to_user_id: int | None = None
     identity: Identity | None = None
+    avatar_url: str | None = None    # foto de perfil de quem enviou (endereço que vence em alguns dias)
 
     @property
     def diamond_total(self) -> int | None:

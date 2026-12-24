@@ -74,12 +74,14 @@ class SavedLive:
 
 def dump_board(board: RankBoard) -> list[dict[str, Any]]:
     return [{"username": p.username, "nickname": p.nickname, "likes": p.likes,
-             "last_at": p.last_at.isoformat() if p.last_at else None} for p in board.ranking()]
+             "last_at": p.last_at.isoformat() if p.last_at else None,
+             **({"avatar": p.avatar_url} if p.avatar_url else {})} for p in board.ranking()]
 
 
 def restore_board(board: RankBoard, people: list[dict[str, Any]] | None) -> None:
     board.restore(Liker(str(p["username"]), str(p.get("nickname") or ""), int(p["likes"]),
-                        datetime.fromisoformat(p["last_at"]) if p.get("last_at") else None) for p in people or [])
+                        datetime.fromisoformat(p["last_at"]) if p.get("last_at") else None,
+                        str(p["avatar"]) if p.get("avatar") else None) for p in people or [])
 
 
 class LiveFile:

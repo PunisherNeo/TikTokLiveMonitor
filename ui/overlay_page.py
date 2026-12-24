@@ -129,6 +129,9 @@ class OverlayPage(QFrame):
             sound_rows.append((name, holder))
         self.reload_sounds()
         self.top_count = _spin(1, 10, c.overlay_top_count, 1, " pessoa(s)")
+        self.top_photos = QCheckBox("Mostrar a foto do perfil")
+        self.top_photos.setToolTip("Quem não tem foto, ou cuja foto não carregar, aparece com a inicial do nome")
+        self.top_photos.setChecked(c.overlay_top_photos)
         self.goal_kind = QComboBox()
         for key, label in GOAL_KINDS.items():
             self.goal_kind.addItem(label, key)
@@ -159,7 +162,7 @@ class OverlayPage(QFrame):
             "alerta": self._section("Alerta", (("Presentes a partir de", self.min_coins),
                                                ("Tempo na tela", self.seconds), ("", self.follow), ("", self.share))),
             "som": self._section("Som dos alertas", sound_rows),
-            "top": self._section("Top presenteadores", (("Mostrar", self.top_count),)),
+            "top": self._section("Top presenteadores", (("Mostrar", self.top_count), ("", self.top_photos))),
             "meta": self._section("Barra de meta", (("Contar", self.goal_kind), ("Meta", self.goal_target),
                                                     ("Título", self.goal_title), ("", self.goal_repeat))),
             "geral": self._section("Conexão", (("Porta", self.port),))}
@@ -250,7 +253,7 @@ class OverlayPage(QFrame):
         self.port.valueChanged.connect(lambda _v: (self._save(), self._port_timer.start()))
         for box in (self.min_coins, self.seconds, self.top_count, self.goal_target):
             box.valueChanged.connect(self._save)
-        for check in (self.follow, self.share, self.goal_repeat):
+        for check in (self.follow, self.share, self.top_photos, self.goal_repeat):
             check.toggled.connect(self._save)
         self.goal_kind.currentIndexChanged.connect(self._save)
         self.theme.currentIndexChanged.connect(self._theme_changed)
@@ -388,6 +391,7 @@ class OverlayPage(QFrame):
         c.overlay_alert_follow = self.follow.isChecked()
         c.overlay_alert_share = self.share.isChecked()
         c.overlay_top_count = self.top_count.value()
+        c.overlay_top_photos = self.top_photos.isChecked()
         c.overlay_goal_kind = self.goal_kind.currentData()
         c.overlay_goal_target = self.goal_target.value()
         c.overlay_goal_title = self.goal_title.text().strip()

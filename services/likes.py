@@ -14,6 +14,7 @@ class Liker:
     nickname: str = ""
     likes: int = 0
     last_at: datetime | None = None
+    avatar_url: str | None = None      # foto de perfil, quando o TikTok informou
 
 
 class RankBoard:
@@ -23,7 +24,8 @@ class RankBoard:
         self._people: dict[str, Liker] = {}
         self.since = datetime.now().astimezone()
 
-    def add_count(self, username: str, nickname: str, amount: int, when: datetime) -> None:
+    def add_count(self, username: str, nickname: str, amount: int, when: datetime,
+                  avatar_url: str | None = None) -> None:
         key = (username or nickname).casefold()
         if not key:
             return
@@ -33,6 +35,7 @@ class RankBoard:
         person.likes += amount
         person.nickname = nickname or person.nickname
         person.last_at = when
+        person.avatar_url = avatar_url or person.avatar_url
 
     def ranking(self) -> list[Liker]:
         return sorted(self._people.values(), key=lambda p: (-p.likes, p.username.casefold()))
@@ -66,7 +69,7 @@ class GiftBoard(RankBoard):
         self.units: dict[str, int] = {}          # presente -> unidades (para o "mais enviado")
 
     def add(self, gift: GiftReceived) -> None:
-        self.add_count(gift.username, gift.nickname, gift.diamond_total or 0, gift.timestamp)
+        self.add_count(gift.username, gift.nickname, gift.diamond_total or 0, gift.timestamp, gift.avatar_url)
         label = gift.gift_label()
         self.units[label] = self.units.get(label, 0) + gift.quantity
 
