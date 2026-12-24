@@ -1,5 +1,9 @@
 # Novidades
 
+## 1.33.0
+
+- **Overlay: estilo "Ano Novo".** O gatinho de chapéu e gravata-borboleta, com fogos que abrem e somem, confete caindo e uma faísca na ponta da barra de meta. O fundo é transparente, como no Clean. Escolha em Layout > Estilo.
+
 ## 1.32.0
 
 - **Overlay: estilo novo "Clean".** Fundo transparente, sem painel: só a foto, o nome e a quantidade de moedas ou curtidas, com o gatinho sentado em cima do título "Top gifters". Escolha em Layout > Estilo. Os estilos antigos continuam iguais.

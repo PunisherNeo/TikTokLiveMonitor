@@ -58,6 +58,7 @@ class Config:
     overlay_goal_repeat: bool = False
     overlay_color: str = "#22D3EE"
     overlay_theme: str = "padrao"
+    overlay_color_before: str = ""     # a cor escolhida antes de entrar no estilo Ano Novo, que é sempre dourado
     overlay_sound: bool = True         # tocar um som quando o alerta aparece
     overlay_sound_volume: int = 80
     overlay_sound_generic: str = "padrao"

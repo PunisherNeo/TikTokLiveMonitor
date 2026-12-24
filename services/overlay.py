@@ -35,12 +35,13 @@ DEFAULT_COLOR = "#22D3EE"
 # layout -> (nome, cor de destaque de fábrica)
 THEMES = {"padrao": ("Padrão", DEFAULT_COLOR), "gatinhos": ("Gatinhos neon", "#A23BFF"),
           "fofo": ("Gatinho fofo", "#C2553D"), "fofoneon": ("Gatinho fofo neon", "#A23BFF"),
-          "clean": ("Clean", "#FF9BDD")}
+          "clean": ("Clean", "#FF9BDD"), "anonovo": ("Ano Novo", "#FFD35C")}
+CLEAN = ("clean", "anonovo")             # sem painel, direto sobre a live
 # As únicas imagens e fontes que o servidor entrega: nome no link -> arquivo.
 ART = {f"{font}.woff2": f"assets/overlay/{font}.woff2" for font in ("fredoka", "grandstander")} | {
     f"{name}.webp": f"assets/overlay/gatinhos/{name}.webp" for name in ("gatinha", "novelo")} | {
     f"{name}.webp": f"assets/overlay/fofo/{name}.webp" for name in (
-        "fofo", "fofo-neon", "fofo-olhos", "fofo-papel")}
+        "fofo", "fofo-neon", "fofo-olhos", "fofo-papel", "fofo-anonovo")}
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
@@ -63,10 +64,12 @@ def piece_size(piece: str, config) -> tuple[int, int]:
     cats = theme in ("gatinhos", "fofo", "fofoneon")         # os bichos passam da borda do painel
     if piece in ("top", "curtidas"):
         people = config.overlay_top_count if piece == "top" else config.overlay_likes_count
-        if theme == "clean":
-            return 500, 200 + 66 * people
+        if theme in CLEAN:
+            return 500, (200 if theme == "clean" else 260) + 66 * people
         return 500, (268 if cats else 100) + 52 * people
-    return {"tudo": (1080, 1920), "alerta": (800, 300), "meta": (800, 200 if cats else 130)}[piece]
+    party = theme == "anonovo"
+    return {"tudo": (1080, 1920), "alerta": (800, 320 if party else 300),
+            "meta": (800, 230 if party else 200 if cats else 130)}[piece]
 
 
 # ------------------------------------------------------------------ o que mostrar
@@ -85,7 +88,7 @@ def build_state(config, stats: SessionStats, gifters: RankBoard, likes: RankBoar
     return {
         "theme": valid_theme(config.overlay_theme), "top_height": piece_size("top", config)[1] / 20,
         "color": valid_color(config.overlay_color), "seconds": config.overlay_alert_seconds,
-        "top_title": "Top gifters" if valid_theme(config.overlay_theme) == "clean" else "Top presenteadores",
+        "top_title": "Top gifters" if valid_theme(config.overlay_theme) in CLEAN else "Top presenteadores",
         "photos": config.overlay_top_photos,
         "top": _ranked(gifters, config.overlay_top_count, config.overlay_top_photos),
         "likes_title": "Top curtidas", "likes_height": piece_size("curtidas", config)[1] / 20,

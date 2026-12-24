@@ -421,10 +421,16 @@ class OverlayPage(QFrame):
     def _theme_changed(self, *_args) -> None:
         """Cada layout tem a sua cor; uma cor escolhida por você continua valendo."""
         old, new = valid_theme(self.store.config.overlay_theme), self.theme.currentData()
-        if self._color.upper() == THEMES[old][1]:
+        config, own = self.store.config, self._color.upper() != THEMES[old][1]
+        if new == "anonovo" and old != new:              # feito para o dourado; a sua cor volta quando sair dele
+            config.overlay_color_before = self._color if own else ""
             self.set_color(THEMES[new][1])
-        else:
+        elif old == "anonovo" and not own:
+            self.set_color(config.overlay_color_before or THEMES[new][1])
+        elif own:
             self._save()
+        else:
+            self.set_color(THEMES[new][1])
 
     def _hint_title(self) -> None:
         self.goal_title.setPlaceholderText("Meta de " + self.goal_kind.currentText().lower())

@@ -269,6 +269,45 @@ html[data-t=clean] .aviso svg { stroke-width: 2; }
 html[data-t=clean][data-v=tudo] #meta { inset: 1rem 1rem auto; }
 html[data-t=clean][data-v=tudo] #top { inset: 7rem auto auto 1.8rem; width: 21rem; }
 html[data-t=clean][data-v=tudo] #curtidas { inset: 7rem 1.8rem auto auto; width: 21rem; }
+
+/* ------------------------------------------- "Ano Novo": o Clean com o gatinho de festa, fogos e confete */
+.festa { display: none; position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+html[data-g=anonovo] .festa { display: block; }
+html[data-g=anonovo] :is(#top, #curtidas, #meta, .aviso) { z-index: 0; }
+.festa svg { position: absolute; overflow: visible; animation: fogo 5s ease-out infinite backwards; filter: none !important; }
+@keyframes fogo { 0% { transform: scale(.12); opacity: 0; } 8% { opacity: 1; } 34% { transform: scale(1); opacity: 1; }
+  60%, 100% { transform: scale(1.1) translateY(.35rem); opacity: 0; } }
+.festa i { position: absolute; top: 0; width: .3rem; height: .55rem; border-radius: .08rem; animation: confete 8s linear infinite backwards; }
+.festa i:nth-of-type(3n) { width: .34rem; height: .34rem; border-radius: 50%; }
+@keyframes confete { 0% { transform: translate(0, -1rem) rotate(0); opacity: 0; } 8% { opacity: 1; } 80% { opacity: 1; }
+  100% { transform: translate(var(--vento), var(--queda)) rotate(var(--giro)); opacity: 0; } }
+html[data-g=anonovo] :is(h2, .acao b, #alerta .vezes) { color: transparent !important; text-shadow: none;
+  background: linear-gradient(var(--miolo) 12%, var(--cor) 52%, var(--sombra) 135%); -webkit-background-clip: text; background-clip: text;
+  filter: drop-shadow(0 0 .08rem #000) drop-shadow(0 .1rem .15rem #000b); }
+html[data-g=anonovo] .gato { display: block; filter: drop-shadow(0 0 .06rem #fffb) drop-shadow(0 0 .35rem #ffd35c99) !important; }
+html[data-g=anonovo] .gato img:not(.olhos) { position: absolute; left: 0; bottom: 0; height: 119.737%; }
+html[data-g=anonovo] :is(#top, #curtidas) .caixa { padding-top: 9.5rem; }
+html[data-g=anonovo] :is(#top, #curtidas) .gato { top: 1.9rem; height: 7.7rem; }
+html[data-g=anonovo][data-v=meta] { font-size: min(2.5vw, 100vh / 11.5); }
+html[data-g=anonovo] #meta { padding: .3rem 1rem .8rem; display: flex; align-items: flex-end; }
+html[data-g=anonovo] #meta .caixa { position: relative; flex: 1; padding: 0 .5rem .6rem 7.4rem; }
+html[data-g=anonovo] #meta .gato { left: .3rem; bottom: 0; height: 7rem; }
+html[data-g=anonovo] #meta .trilho { overflow: visible; }
+html[data-g=anonovo] #meta .barra { position: relative; background: linear-gradient(var(--miolo), var(--cor) 45%, var(--sombra) 150%); }
+.faisca { display: none; }
+html[data-g=anonovo] #meta .faisca { display: block; position: absolute; right: -2.2rem; top: 50%; width: 4.4rem; height: 4.4rem; margin-top: -2.2rem;
+  overflow: visible; filter: none; animation: faisca .9s steps(6) infinite; }
+@keyframes faisca { 0% { transform: rotate(0) scale(.85); } 50% { transform: rotate(40deg) scale(1.05); } 100% { transform: rotate(75deg) scale(.85); } }
+html[data-g=anonovo][data-v=alerta] { font-size: min(2.5vw, 100vh / 16); }
+html[data-g=anonovo] .aviso { min-width: 26rem; min-height: 12rem; padding: 2.4rem 1rem 0 10.4rem; }
+html[data-g=anonovo] .aviso { position: relative; }
+html[data-g=anonovo] .aviso .gato img { width: auto; max-width: none; }
+html[data-g=anonovo] .aviso .gato { left: .8rem; bottom: 0; height: 9.6rem; }
+html[data-g=anonovo] .aviso .img { width: 4.6rem; height: 4.6rem; }
+html[data-g=anonovo][data-v=tudo] #meta { inset: 1rem 1rem auto; height: 10rem; }
+html[data-g=anonovo][data-v=tudo] #top { top: 11rem; }
+html[data-g=anonovo][data-v=tudo] #curtidas { top: 11rem; }
+html[data-g=anonovo][data-v=tudo] #alerta { height: 16rem; }
 </style></head><body>
 <div id="meta" hidden><div class="caixa"><div class="bicho gata enfeite t-gatinhos"></div>
 <div class="gato enfeite t-fofo"><img data-arte="fofo"><img class="olhos" data-arte="fofo-olhos"></div><div class="linha"><span class="nome"></span><span class="valor"></span></div>
@@ -301,6 +340,49 @@ function figura(nome, classe) {
   const i = el("img", classe);
   i.src = `/arte/${nome}.webp`;
   return i;
+}
+const sentado = () => layout === "anonovo" ? "fofo-anonovo" : "fofo-neon";
+const FESTA = ["#FFD35C", "#FF8FC4", "#7FD7FF", "#C7A6FF", "#FFF3C4"];
+function rojao(cor, raios) {                  // um fogo de artifício aberto
+  const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "-60 -60 120 120");
+  const traco = (d, largura, tinta) => {
+    const p = document.createElementNS(NS, "path");
+    p.setAttribute("d", d);
+    p.setAttribute("style", `fill:none;stroke:${tinta};stroke-width:${largura};stroke-linecap:round`);
+    svg.append(p);
+  };
+  let riscos = "", pontas = "";
+  for (let i = 0; i < raios; i++) {
+    const a = 2 * Math.PI * i / raios + .1, r = i % 2 ? 48 : 35, c = Math.cos(a), s = Math.sin(a), f = v => v.toFixed(1);
+    riscos += `M${f(c * 14)} ${f(s * 14)}Q${f(c * r * .7)} ${f(s * r * .7)} ${f(c * r)} ${f(s * r + 3)}`;
+    pontas += `M${f(c * (r + 7))} ${f(s * (r + 7) + 4)}h.01`;
+  }
+  traco(riscos, 7, cor + "44"); traco(riscos, 2.6, cor); traco(pontas, 5, "#fff6da");
+  return svg;
+}
+function festa(fogos, confetes, queda) {      // cada fogo: [esquerda %, topo rem, tamanho rem]
+  const f = el("div", "festa"), sorte = (a, b) => a + Math.random() * (b - a);
+  fogos.forEach(([x, y, t], i) => {
+    const r = rojao(FESTA[i % 3], 16 - 2 * i);
+    r.style.cssText = `left:${x}%;top:${y}rem;width:${t}rem;height:${t}rem;animation-delay:${i * 1.3}s`;
+    f.append(r);
+  });
+  for (let i = 0; i < confetes; i++) {
+    const c = el("i"), dura = sorte(6, 10);
+    c.style.cssText = `left:${sorte(0, 96)}%;background:${FESTA[i % 5]};animation-duration:${dura}s;animation-delay:${-sorte(0, dura)}s;` +
+      `--queda:${queda};--vento:${sorte(-1.5, 1.5)}rem;--giro:${sorte(-540, 540)}deg`;
+    f.append(c);
+  }
+  return f;
+}
+function faisca() {
+  const s = rojao("#FFE9A0", 18), c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  c.setAttribute("r", "10");
+  c.setAttribute("style", "fill:#fff");
+  s.append(c);
+  s.setAttribute("class", "faisca");
+  return s;
 }
 const retrato = () => layout === "fofoneon" ? [figura("fofo-neon"), figura("fofo-olhos", "olhos")] : [figura("gatinha")];
 let fotos = new Map();                       // a mesma imagem é reaproveitada: a lista muda sem piscar
@@ -340,13 +422,19 @@ function estado(s) {
   raiz.style.setProperty("--altura", (vista === "curtidas" ? s.likes_height : s.top_height) || 14);
   if (layout !== s.theme) {
     layout = s.theme;
-    raiz.dataset.t = tema = layout === "fofoneon" ? "gatinhos" : layout;      // mesmo painel, outro gatinho
-    raiz.dataset.g = layout === "fofoneon" ? "fofo" : "";
+    raiz.dataset.t = tema = {fofoneon: "gatinhos", anonovo: "clean"}[layout] || layout;      // mesmo painel, outro gatinho
+    raiz.dataset.g = {fofoneon: "fofo", anonovo: "anonovo"}[layout] || "";
+    for (const f of document.querySelectorAll(".festa")) f.replaceWith(...(layout === "anonovo" ? [] : [f]));
+    if (layout === "anonovo") {
+      for (const alvo of ["#top", "#curtidas"]) $(alvo).prepend(festa([[48, 1.9, 4.6], [68, .6, 3], [62, 6, 2]], 12, "9rem"));
+      $("#meta").prepend(festa([[82, .3, 3], [52, .2, 2.2]], 12, "7rem"));
+      $("#meta .barra").append(faisca());
+    } else for (const f of document.querySelectorAll(".faisca")) f.remove();
     for (const b of document.querySelectorAll(".t-gatinhos.bicho, .t-gatinhos .bicho"))
       b.replaceChildren(...(tema === "gatinhos" ? retrato() : []));
     const arte = tema === "clean" ? "fofo" : tema;                             // o mesmo gatinho sentado
     for (const i of document.querySelectorAll(`img.t-${arte}, .t-${arte} img[data-arte]`))
-      i.src = `/arte/${tema === "clean" && i.dataset.arte === "fofo" ? "fofo-neon" : i.dataset.arte}.webp`;
+      i.src = `/arte/${tema === "clean" && i.dataset.arte === "fofo" ? sentado() : i.dataset.arte}.webp`;
   }
   segundos = s.seconds;
   document.documentElement.dataset.f = s.fundo || "";
@@ -430,6 +518,11 @@ function proximo() {
     const gato = el("div", "gato");
     gato.append(figura("fofo"), figura("fofo-olhos", "olhos"));
     caixa.append(gato);
+  }
+  if (layout === "anonovo") {
+    const gato = el("div", "gato");
+    gato.append(figura("fofo-anonovo"), figura("fofo-olhos", "olhos"));
+    caixa.append(gato, festa([[62, .1, 4.4], [84, 2, 2.8], [48, .2, 2.2]], 16, "13rem"));
   }
   const img = el("div", "img"), txt = el("div", "txt"), acao = el("div", "acao");
   if (atual.image) {

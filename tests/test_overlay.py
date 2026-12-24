@@ -254,6 +254,12 @@ def test_ready_made_layout(window, wait):
     page.theme.setCurrentIndex(page.theme.findData("clean"))
     assert page.size_label.text().startswith("500 × 398")
     assert wait(lambda: shown.last("estado")["top_title"] == "Top gifters")
+    page.set_color("#123456")                                            # o Ano Novo é dourado; a cor volta depois
+    page.theme.setCurrentIndex(page.theme.findData("anonovo"))
+    assert c.overlay_color.upper() == THEMES["anonovo"][1] and page.size_label.text().startswith("500 × 458")
+    assert wait(lambda: shown.last("estado")["top_title"] == "Top gifters" and shown.last("estado")["theme"] == "anonovo")
+    page.theme.setCurrentIndex(page.theme.findData("clean"))
+    assert c.overlay_color == "#123456"
     page.set_color("#ff0000")                                            # cor escolhida: não muda com o layout
     page.theme.setCurrentIndex(page.theme.findData("padrao"))
     assert c.overlay_theme == "padrao" and c.overlay_color == "#ff0000"
