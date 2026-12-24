@@ -19,11 +19,11 @@ from typing import Any
 from models.events import Activity, GiftReceived, SessionStats, single_line
 from services.app_log import logger
 from services.gift_images import _safe_url
-from services.likes import GiftBoard, RankBoard
+from services.likes import GiftBoard, LikeBoard, RankBoard
 from services.overlay_page import PAGE
 from services.paths import resource_path
 
-VIEWS = ("alerta", "top", "meta", "tudo")
+VIEWS = ("alerta", "top", "curtidas", "meta", "tudo")
 # O TikTok LIVE Studio não aceita "localhost" nem 127.0.0.1 como link: exige um nome com ponto.
 # localtest.me é um domínio público que sempre aponta para o próprio computador (127.0.0.1).
 STUDIO_HOST = "localtest.me"
@@ -59,13 +59,20 @@ def valid_theme(name: str) -> str:
 def piece_size(piece: str, config) -> tuple[int, int]:
     """Largura e altura da fonte no OBS / LIVE Studio."""
     cats = valid_theme(config.overlay_theme) != "padrao"         # os bichos passam da borda do painel
-    if piece == "top":
-        return 500, (268 if cats else 100) + 52 * config.overlay_top_count
+    if piece in ("top", "curtidas"):
+        people = config.overlay_top_count if piece == "top" else config.overlay_likes_count
+        return 500, (268 if cats else 100) + 52 * people
     return {"tudo": (1080, 1920), "alerta": (800, 300), "meta": (800, 200 if cats else 130)}[piece]
 
 
 # ------------------------------------------------------------------ o que mostrar
-def build_state(config, stats: SessionStats, gifters: RankBoard) -> dict[str, Any]:
+def _ranked(board: RankBoard | None, count: int, photos: bool) -> list[dict[str, Any]]:
+    return [{"name": single_line(p.nickname or "@" + p.username), "coins": p.likes,
+             **({"photo": p.avatar_url} if photos and _safe_url(p.avatar_url) else {})}
+            for p in (board.ranking()[:count] if board is not None else ()) if p.likes > 0]
+
+
+def build_state(config, stats: SessionStats, gifters: RankBoard, likes: RankBoard | None = None) -> dict[str, Any]:
     value = int(getattr(stats, config.overlay_goal_kind, 0) if config.overlay_goal_kind in GOAL_KINDS
                 else stats.diamonds)
     step = max(1, config.overlay_goal_target)
@@ -76,9 +83,10 @@ def build_state(config, stats: SessionStats, gifters: RankBoard) -> dict[str, An
         "color": valid_color(config.overlay_color), "seconds": config.overlay_alert_seconds,
         "top_title": "Top presenteadores",
         "photos": config.overlay_top_photos,
-        "top": [{"name": single_line(p.nickname or "@" + p.username), "coins": p.likes,
-                 **({"photo": p.avatar_url} if config.overlay_top_photos and _safe_url(p.avatar_url) else {})}
-                for p in gifters.ranking()[:config.overlay_top_count] if p.likes > 0],
+        "top": _ranked(gifters, config.overlay_top_count, config.overlay_top_photos),
+        "likes_title": "Top curtidas", "likes_height": piece_size("curtidas", config)[1] / 20,
+        "likes_photos": config.overlay_likes_photos, "likes_in_all": config.overlay_likes_in_all,
+        "likes": _ranked(likes, config.overlay_likes_count, config.overlay_likes_photos),
         "goal": {"title": title, "value": value, "target": step * (laps + 1), "laps": laps},
     }
 
@@ -96,12 +104,14 @@ def activity_alert(activity: Activity) -> dict[str, Any]:
 
 def example_state(config) -> dict[str, Any]:
     """Top e meta de mentira, com as opções escolhidas: para a prévia e para posicionar as peças."""
-    stats, board = SessionStats(), GiftBoard()
+    stats, board, likes = SessionStats(), GiftBoard(), LikeBoard()
     stats.diamonds = stats.follows = stats.likes = stats.messages = max(1, config.overlay_goal_target * 65 // 100)
     now = datetime.now().astimezone()
-    for index, name in enumerate(("Ana", "Bruno", "Carla", "Diego", "Elisa", "Fábio", "Gabi", "Hugo", "Íris", "João")):
+    names = ("Ana", "Bruno", "Carla", "Diego", "Elisa", "Fábio", "Gabi", "Hugo", "Íris", "João")
+    for index, name in enumerate(names):
         board.add_count(name, name, 5000 // (index + 1), now)
-    return build_state(config, stats, board)
+        likes.add_count(names[index - 3], names[index - 3], 1800 // (index + 1), now)
+    return build_state(config, stats, board, likes)
 
 
 def example_alerts(config, image: str = "") -> list[dict[str, Any]]:

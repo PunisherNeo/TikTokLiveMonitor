@@ -394,3 +394,26 @@ def test_photo_survives_resume():
     board.add_count("bia", "Bia", 3, datetime.now().astimezone())
     restore_board(again, json.loads(json.dumps(dump_board(board))))
     assert [p.avatar_url for p in again.ranking()] == ["https://p16.tiktok/a.webp", None]
+
+
+def test_top_likes(window, server, wait):
+    photo = "https://p16.tiktok/a.webp"
+    window.open_overlay_page()
+    page = window.overlay_page
+    page.enabled.setChecked(True)
+    page.piece_buttons["curtidas"].click()
+    page.likes_count.setValue(2)
+    assert page.likes_count.isVisible() and not page.top_count.isVisible()
+    assert page.size_label.text().startswith("500 × 204") and page.link("curtidas", False).endswith("/curtidas")
+    assert httpx.get(page.link("curtidas", False)).status_code == 200
+    listener = Listener(window.config.overlay_port)
+    window.user_input.setText("live_exemplo")
+    window.connect_button.click()
+    assert wait(lambda: window.monitor.state == "connected")
+    server.send(fake.like("ana", "Ana", 10, avatarThumb={"urlList": [photo]}), fake.like("bia", "Bia", 30),
+                fake.like("caio", "Caio", 5), fake.like("ana", "Ana", 15))
+    assert wait(lambda: listener.last("estado")["likes"] == [{"name": "Bia", "coins": 30},
+                                                             {"name": "Ana", "coins": 25, "photo": photo}])
+    assert listener.last("estado")["top"] == [] and not listener.last("estado")["likes_in_all"]
+    page.likes_in_all.setChecked(True)
+    assert wait(lambda: listener.last("estado")["likes_in_all"])

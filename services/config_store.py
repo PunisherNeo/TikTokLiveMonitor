@@ -49,6 +49,9 @@ class Config:
     overlay_alert_share: bool = False
     overlay_top_count: int = 3
     overlay_top_photos: bool = True    # foto de perfil ao lado do nome
+    overlay_likes_count: int = 3       # ranking de curtidas
+    overlay_likes_photos: bool = True
+    overlay_likes_in_all: bool = False  # mostrar também na peça "Tudo junto"
     overlay_goal_kind: str = "diamonds"
     overlay_goal_target: int = 1000
     overlay_goal_title: str = ""       # vazio: "Meta de moedas", conforme o que conta
@@ -72,7 +75,7 @@ class Config:
 
 RANGES = {"tts_speed": (50, 200), "tts_volume": (0, 100), "tts_max_chars": (20, 500), "tts_fan_level": (1, 50),
           "overlay_port": (80, 65535), "overlay_alert_min": (1, 50000), "overlay_alert_seconds": (2, 20),
-          "overlay_top_count": (1, 10), "overlay_sound_volume": (0, 100), "overlay_goal_target": (1, 100_000_000),
+          "overlay_top_count": (1, 10), "overlay_likes_count": (1, 10), "overlay_sound_volume": (0, 100), "overlay_goal_target": (1, 100_000_000),
           "resume_minutes": (0, 1440)}
 
 

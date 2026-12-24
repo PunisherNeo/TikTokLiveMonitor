@@ -889,7 +889,7 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------- overlay (OBS / LIVE Studio)
     def _update_overlay(self) -> None:
         if self.overlay.running and not self._overlay_example:
-            self.overlay.set_state(build_state(self.config, self.monitor.stats, self.gifters))
+            self.overlay.set_state(build_state(self.config, self.monitor.stats, self.gifters, self.likes))
 
     def show_overlay_example(self) -> None:
         """Dados de mentira na live por alguns segundos, para posicionar as peças na cena."""

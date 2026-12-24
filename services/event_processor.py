@@ -172,7 +172,7 @@ class EventProcessor:
             return
         nickname, username, _ = _person(event)
         self._on_like(LikeBatch(self._now(), nickname, username, _positive(getattr(event, "count", 0)) or 1,
-                                _positive(getattr(event, "total", 0))))
+                                _positive(getattr(event, "total", 0)), _avatar_url(getattr(event, "user", None))))
 
     # ------------------------------------- seguidores, compartilhamentos, entradas
     def handle_follow(self, event: Any) -> None:

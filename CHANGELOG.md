@@ -1,5 +1,10 @@
 # Novidades
 
+## 1.31.0
+
+- **Overlay: Top curtidas.** Uma peça nova com quem mais curtiu a live, com foto, nos quatro estilos. Ela tem o próprio link; copie na aba Overlay da live.
+- Para ela aparecer também na peça "Tudo junto", ao lado do Top presenteadores, marque **Mostrar também no "Tudo junto"**.
+
 ## 1.30.1
 
 - **Leitura do chat mais direta:** com o nome ligado, fala só o nome e a mensagem ("Ana: boa noite"), sem o "disse".

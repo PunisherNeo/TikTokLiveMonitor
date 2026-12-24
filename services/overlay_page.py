@@ -9,7 +9,7 @@ PAGE = r"""<!DOCTYPE html>
 html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; }
 body { font-family: "Segoe UI", "Noto Sans", sans-serif; color: #fff; }
 html[data-v=alerta], html[data-v=meta] { font-size: 2.5vw; }     /* feitas para 800 px de largura */
-html[data-v=top] { font-size: 4vw; }                              /* 500 px */
+html:is([data-v=top], [data-v=curtidas]) { font-size: 4vw; }                              /* 500 px */
 html[data-v=tudo] { font-size: min(2vw, 2vh); }
 .caixa { background: rgba(8, 13, 26, .84); border: .1rem solid rgba(255, 255, 255, .14); border-radius: 1rem; }
 [hidden] { display: none !important; }
@@ -35,23 +35,23 @@ html[data-v=tudo] { font-size: min(2vw, 2vh); }
 @keyframes bate { 40% { transform: scale(1.35); } }
 @keyframes flutua { 50% { transform: translateY(-.45rem); } }
 
-#top { position: absolute; inset: 0; padding: .4rem; }
-#top .caixa { padding: 1rem 1.2rem 1.1rem; }
-#top h2 { font-size: 1.15rem; font-weight: 700; color: var(--cor); margin-bottom: .5rem; }
-#top li { display: flex; align-items: center; gap: .7rem; list-style: none; padding: .32rem 0; font-size: 1.25rem; }
-#top .pos { flex: none; width: 1.9rem; height: 1.9rem; border-radius: 50%; display: grid; place-items: center;
+:is(#top, #curtidas) { position: absolute; inset: 0; padding: .4rem; }
+:is(#top, #curtidas) .caixa { padding: 1rem 1.2rem 1.1rem; }
+:is(#top, #curtidas) h2 { font-size: 1.15rem; font-weight: 700; color: var(--cor); margin-bottom: .5rem; }
+:is(#top, #curtidas) li { display: flex; align-items: center; gap: .7rem; list-style: none; padding: .32rem 0; font-size: 1.25rem; }
+:is(#top, #curtidas) .pos { flex: none; width: 1.9rem; height: 1.9rem; border-radius: 50%; display: grid; place-items: center;
   font-size: 1.05rem; font-weight: 800; color: #0a1020; background: #6b7a94; }
-#top li:nth-child(1) .pos { background: var(--ouro); } #top li:nth-child(2) .pos { background: var(--prata); }
-#top li:nth-child(3) .pos { background: var(--bronze); }
-#top .nome { flex: 1; font-weight: 600; }
+:is(#top, #curtidas) li:nth-child(1) .pos { background: var(--ouro); } :is(#top, #curtidas) li:nth-child(2) .pos { background: var(--prata); }
+:is(#top, #curtidas) li:nth-child(3) .pos { background: var(--bronze); }
+:is(#top, #curtidas) .nome { flex: 1; font-weight: 600; }
 /* foto de perfil; enquanto não carrega (ou se não houver), a inicial do nome */
-#top .foto { flex: none; position: relative; width: 2.3rem; height: 2.3rem; margin: -.2rem 0; border-radius: 50%; overflow: hidden;
+:is(#top, #curtidas) .foto { flex: none; position: relative; width: 2.3rem; height: 2.3rem; margin: -.2rem 0; border-radius: 50%; overflow: hidden;
   display: grid; place-items: center; font-size: 1.1rem; font-weight: 700; color: #fff; background: #44506b;
   border: .13rem solid #6b7a94; }
-#top .foto img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-#top li:nth-child(1) .foto { border-color: var(--ouro); } #top li:nth-child(2) .foto { border-color: var(--prata); }
-#top li:nth-child(3) .foto { border-color: var(--bronze); }
-#top .valor { flex: none; color: var(--ouro); font-weight: 700; font-variant-numeric: tabular-nums; }
+:is(#top, #curtidas) .foto img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+:is(#top, #curtidas) li:nth-child(1) .foto { border-color: var(--ouro); } :is(#top, #curtidas) li:nth-child(2) .foto { border-color: var(--prata); }
+:is(#top, #curtidas) li:nth-child(3) .foto { border-color: var(--bronze); }
+:is(#top, #curtidas) .valor { flex: none; color: var(--ouro); font-weight: 700; font-variant-numeric: tabular-nums; }
 
 #meta { position: absolute; inset: 0; padding: .4rem; }
 #meta .caixa { padding: .9rem 1.2rem 1.1rem; }
@@ -105,26 +105,26 @@ html[data-t=gatinhos] .aviso .letreiro.cor { stroke: var(--miolo); }
 @keyframes balanca { 25% { transform: rotate(-2.5deg); } 75% { transform: rotate(2.5deg); } }
 @keyframes pisca { 0%, 88%, 92%, 96%, 100% { opacity: 1; } 90%, 94% { opacity: .35; } }
 
-html[data-t=gatinhos][data-v=top] { font-size: min(4vw, 100vh / var(--altura)); }
-html[data-t=gatinhos] #top { padding: 1rem; }
-html[data-t=gatinhos][data-v=top] #top { padding-top: 7.2rem; }
-html[data-t=gatinhos] #top .caixa { padding: .9rem 1.3rem 1rem; }
-html[data-t=gatinhos] #top h2 { display: flex; align-items: center; gap: .6rem; font-size: 1.35rem; color: #fff;
+html[data-t=gatinhos]:is([data-v=top], [data-v=curtidas]) { font-size: min(4vw, 100vh / var(--altura)); }
+html[data-t=gatinhos] :is(#top, #curtidas) { padding: 1rem; }
+html[data-t=gatinhos]:is([data-v=top], [data-v=curtidas]) :is(#top, #curtidas) { padding-top: 7.2rem; }
+html[data-t=gatinhos] :is(#top, #curtidas) .caixa { padding: .9rem 1.3rem 1rem; }
+html[data-t=gatinhos] :is(#top, #curtidas) h2 { display: flex; align-items: center; gap: .6rem; font-size: 1.35rem; color: #fff;
   text-shadow: 0 0 .2rem var(--cor), 0 0 .8rem var(--cor); margin-bottom: .35rem; }
-#top .placa { width: 2.3rem; height: 2.3rem; margin: .1rem; }
-html[data-t=gatinhos] #top li { font-size: 1.35rem; padding: .14rem 0; }
-html[data-t=gatinhos] #top .foto { background: #4a2a78; }
-html[data-t=gatinhos] #top .pos { width: 2.3rem; height: 2.3rem; border-radius: 0; background: none !important;
+:is(#top, #curtidas) .placa { width: 2.3rem; height: 2.3rem; margin: .1rem; }
+html[data-t=gatinhos] :is(#top, #curtidas) li { font-size: 1.35rem; padding: .14rem 0; }
+html[data-t=gatinhos] :is(#top, #curtidas) .foto { background: #4a2a78; }
+html[data-t=gatinhos] :is(#top, #curtidas) .pos { width: 2.3rem; height: 2.3rem; border-radius: 0; background: none !important;
   position: relative; padding-top: .72rem; font-size: 1rem; color: #1b0a30; }
-#top .pata { position: absolute; inset: 0; z-index: -1; fill: #8f7bb0; }
-#top .pos { z-index: 0; }
-#top li:nth-child(1) .pata { fill: var(--ouro); } #top li:nth-child(2) .pata { fill: var(--prata); }
-#top li:nth-child(3) .pata { fill: var(--bronze); }
+:is(#top, #curtidas) .pata { position: absolute; inset: 0; z-index: -1; fill: #8f7bb0; }
+:is(#top, #curtidas) .pos { z-index: 0; }
+:is(#top, #curtidas) li:nth-child(1) .pata { fill: var(--ouro); } :is(#top, #curtidas) li:nth-child(2) .pata { fill: var(--prata); }
+:is(#top, #curtidas) li:nth-child(3) .pata { fill: var(--bronze); }
 /* a gatinha espia por trás do painel: a janela corta o que passa da borda */
-#top .espia { position: absolute; right: 1.6rem; top: 0; width: 9rem; height: 7.25rem; overflow: hidden; }
-#top .espia .bicho { left: .7rem; top: .6rem; height: 10.755rem; animation: espia 7s ease-in-out infinite; }
+:is(#top, #curtidas) .espia { position: absolute; right: 1.6rem; top: 0; width: 9rem; height: 7.25rem; overflow: hidden; }
+:is(#top, #curtidas) .espia .bicho { left: .7rem; top: .6rem; height: 10.755rem; animation: espia 7s ease-in-out infinite; }
 @keyframes espia { 0%, 70%, 100% { transform: none; } 78%, 84% { transform: translateY(3.1rem); } 92% { transform: translateY(-.2rem); } }
-html[data-t=gatinhos][data-v=tudo] #top .espia { display: none; }
+html[data-t=gatinhos][data-v=tudo] :is(#top, #curtidas) .espia { display: none; }
 
 html[data-t=gatinhos][data-v=meta] { font-size: min(2.5vw, 10vh); }
 html[data-t=gatinhos] #meta { padding: 0 1rem; display: flex; align-items: flex-end; padding-bottom: 1.1rem; }
@@ -144,15 +144,15 @@ html[data-t=gatinhos] #meta.batida .caixa { border-color: #eafff0;
 html[data-t=gatinhos] #meta.batida .barra { background-color: var(--verde); }
 html[data-t=gatinhos] #meta.batida .valor { color: #eafff0; text-shadow: 0 0 .7rem var(--verde); }
 html[data-t=gatinhos][data-v=tudo] #meta { inset: 1rem .6rem auto; height: 10.6rem; }
-html[data-t=gatinhos][data-v=tudo] #top { inset: 12rem auto auto .6rem; width: 24rem; }
+html[data-t=gatinhos][data-v=tudo] :is(#top, #curtidas) { inset: 12rem auto auto .6rem; width: 24rem; }
 html[data-t=gatinhos][data-v=tudo] #alerta { height: 15rem; }
 
 /* "Gatinho fofo neon": o mesmo painel, com o gatinho parado, só piscando (a cauda dele fica à direita) */
 html[data-g=fofo] .bicho { animation: none !important; }
 html[data-g=fofo] .aviso .bicho { left: -2.8rem; bottom: -.6rem; height: 12.9rem; }
 html[data-g=fofo] .aviso { padding-left: 8.2rem; }
-html[data-g=fofo] #top .espia { width: 9.4rem; }
-html[data-g=fofo] #top .espia .bicho { left: .8rem; top: .5rem; height: 11.6rem; }
+html[data-g=fofo] :is(#top, #curtidas) .espia { width: 9.4rem; }
+html[data-g=fofo] :is(#top, #curtidas) .espia .bicho { left: .8rem; top: .5rem; height: 11.6rem; }
 html[data-g=fofo] #meta .bicho.gata { left: .1rem; height: 9.2rem; }
 html[data-g=fofo] #meta .caixa { padding-left: 8.4rem; }
 
@@ -191,22 +191,22 @@ html[data-t=fofo] .aviso .img svg { width: 4rem; height: 4rem; }
 html[data-t=fofo] .aviso .vezes { order: 2; margin: 0; }
 html[data-t=fofo] .aviso .vezes.longo { font-size: 2.1rem; }
 
-html[data-t=fofo][data-v=top] { font-size: min(4vw, 100vh / var(--altura)); }
-html[data-t=fofo] #top { padding: 1rem; }
-html[data-t=fofo][data-v=top] #top { padding-top: 7.6rem; }
-html[data-t=fofo] #top .caixa { padding: 1rem 1.4rem .9rem; }
-html[data-t=fofo] #top h2 { font-size: 1.4rem; }
-html[data-t=fofo] #top li { font-size: 1.35rem; padding: .2rem 0; }
-html[data-t=fofo] #top .valor { color: var(--folha); }
-html[data-t=fofo] #top .foto { background: #b98a63; border-color: var(--tinta); }
+html[data-t=fofo]:is([data-v=top], [data-v=curtidas]) { font-size: min(4vw, 100vh / var(--altura)); }
+html[data-t=fofo] :is(#top, #curtidas) { padding: 1rem; }
+html[data-t=fofo]:is([data-v=top], [data-v=curtidas]) :is(#top, #curtidas) { padding-top: 7.6rem; }
+html[data-t=fofo] :is(#top, #curtidas) .caixa { padding: 1rem 1.4rem .9rem; }
+html[data-t=fofo] :is(#top, #curtidas) h2 { font-size: 1.4rem; }
+html[data-t=fofo] :is(#top, #curtidas) li { font-size: 1.35rem; padding: .2rem 0; }
+html[data-t=fofo] :is(#top, #curtidas) .valor { color: var(--folha); }
+html[data-t=fofo] :is(#top, #curtidas) .foto { background: #b98a63; border-color: var(--tinta); }
 /* as posições são os olhos do gatinho */
-html[data-t=fofo] #top .pos { --iris: #6f9a4a; --luz: #d9c04a; width: 2.2rem; height: 2.2rem; color: #fff; font-size: 1rem; padding-top: .1rem;
+html[data-t=fofo] :is(#top, #curtidas) .pos { --iris: #6f9a4a; --luz: #d9c04a; width: 2.2rem; height: 2.2rem; color: #fff; font-size: 1rem; padding-top: .1rem;
   background: radial-gradient(circle, #14100e 0 50%, var(--luz) 54%, var(--iris) 66%, #14100e 71%); }
-html[data-t=fofo] #top li:nth-child(1) .pos { --iris: #e0940f; --luz: #ffd75e; }
-html[data-t=fofo] #top li:nth-child(2) .pos { --iris: #8d9aa8; --luz: #eef3f7; }
-html[data-t=fofo] #top li:nth-child(3) .pos { --iris: #b0602f; --luz: #f0ae7a; }
-html[data-t=fofo] #top .gato { right: 1.6rem; bottom: calc(100% - .75rem); height: 7.8rem; z-index: 1; }
-html[data-t=fofo][data-v=tudo] #top .gato { display: none; }
+html[data-t=fofo] :is(#top, #curtidas) li:nth-child(1) .pos { --iris: #e0940f; --luz: #ffd75e; }
+html[data-t=fofo] :is(#top, #curtidas) li:nth-child(2) .pos { --iris: #8d9aa8; --luz: #eef3f7; }
+html[data-t=fofo] :is(#top, #curtidas) li:nth-child(3) .pos { --iris: #b0602f; --luz: #f0ae7a; }
+html[data-t=fofo] :is(#top, #curtidas) .gato { right: 1.6rem; bottom: calc(100% - .75rem); height: 7.8rem; z-index: 1; }
+html[data-t=fofo][data-v=tudo] :is(#top, #curtidas) .gato { display: none; }
 
 html[data-t=fofo][data-v=meta] { font-size: min(2.5vw, 10vh); }
 html[data-t=fofo] #meta { padding: 0 1rem 1rem; display: flex; align-items: flex-end; }
@@ -220,7 +220,7 @@ html[data-t=fofo] #meta.batida .caixa { border-color: var(--folha); }
 html[data-t=fofo] #meta.batida .barra { background: var(--folha); border-right: 0; }
 html[data-t=fofo] #meta.batida .valor { color: var(--folha); }
 html[data-t=fofo][data-v=tudo] #meta { inset: 1rem .6rem auto; height: 10rem; }
-html[data-t=fofo][data-v=tudo] #top { inset: 11.6rem auto auto .6rem; width: 24rem; }
+html[data-t=fofo][data-v=tudo] :is(#top, #curtidas) { inset: 11.6rem auto auto .6rem; width: 24rem; }
 html[data-t=fofo][data-v=tudo] #alerta { height: 15rem; }
 
 /* Só na prévia dentro do programa: um fundo para enxergar as peças. */
@@ -233,13 +233,21 @@ html[data-f=escuro] body { background: #14171f; }
 html[data-f=claro] body { background: #e8ebf1; }
 
 html[data-v=tudo] #meta { inset: 1.5rem 1.5rem auto; padding: 0; }
-html[data-v=tudo] #top { inset: 8.5rem auto auto 1.5rem; width: 21rem; padding: 0; }
+html[data-v=tudo] :is(#top, #curtidas) { inset: 8.5rem auto auto 1.5rem; width: 21rem; padding: 0; }
 html[data-v=tudo] #alerta { inset: auto 0 22% 0; height: 12rem; }
+/* o ranking de curtidas: igual ao de presenteadores, à direita no "Tudo junto" */
+html[data-v=tudo] #curtidas { left: auto !important; right: 1.5rem !important; }
+html[data-t=gatinhos][data-v=tudo] #curtidas, html[data-t=fofo][data-v=tudo] #curtidas { right: .6rem !important; }
+#curtidas .valor { color: #ff7ab8 !important; display: flex; align-items: center; gap: .35rem; }
+html[data-t=fofo] #curtidas .valor { color: #c23d5a !important; }
+#curtidas .valor svg { width: .95em; height: .95em; fill: currentColor; }
 </style></head><body>
 <div id="meta" hidden><div class="caixa"><div class="bicho gata enfeite t-gatinhos"></div>
 <div class="gato enfeite t-fofo"><img data-arte="fofo"><img class="olhos" data-arte="fofo-olhos"></div><div class="linha"><span class="nome"></span><span class="valor"></span></div>
 <div class="trilho"><div class="barra"><img class="novelo enfeite t-gatinhos" data-arte="novelo"></div></div></div></div>
 <div id="top" hidden><div class="espia enfeite t-gatinhos"><div class="bicho"></div></div><div class="caixa">
+<div class="gato enfeite t-fofo"><img data-arte="fofo"><img class="olhos" data-arte="fofo-olhos"></div><h2></h2><ol></ol></div></div>
+<div id="curtidas" hidden><div class="espia enfeite t-gatinhos"><div class="bicho"></div></div><div class="caixa">
 <div class="gato enfeite t-fofo"><img data-arte="fofo"><img class="olhos" data-arte="fofo-olhos"></div><h2></h2><ol></ol></div></div>
 <div id="alerta" hidden></div>
 <script>
@@ -268,10 +276,10 @@ function figura(nome, classe) {
 }
 const retrato = () => layout === "fofoneon" ? [figura("fofo-neon"), figura("fofo-olhos", "olhos")] : [figura("gatinha")];
 let fotos = new Map();                       // a mesma imagem é reaproveitada: a lista muda sem piscar
-function foto(p, usadas) {
+function foto(p, usadas, lista) {
   const bola = el("span", "foto", (Array.from(p.name.replace(/^@/, ""))[0] || "?").toUpperCase());
   if (!p.photo) return bola;
-  const chave = p.name + "|" + p.photo.split("?")[0];
+  const chave = lista + p.name + "|" + p.photo.split("?")[0];
   let i = usadas.has(chave) ? null : fotos.get(chave);
   if (!i || (i.falhou && Date.now() - i.falhou > 30000)) {
     i = el("img");
@@ -284,12 +292,22 @@ function foto(p, usadas) {
   bola.append(i);
   return bola;
 }
+function ranking(lista, titulo, letreiro, pessoas, fotografias, usadas) {
+  $(lista + " h2").replaceChildren(...(tema === "gatinhos" ? [placa(letreiro, "placa cor")] : []), titulo);
+  $(lista + " ol").replaceChildren(...pessoas.map((p, i) => {
+    const li = el("li"), pos = el("span", "pos", i + 1), valor = el("span", "valor", n(p.coins));
+    if (tema === "gatinhos") pos.append(placa("pata", "pata"));
+    if (lista === "#curtidas") valor.append(placa("coracao", "curtiu"));
+    li.append(pos, ...(fotografias ? [foto(p, usadas, lista)] : []), el("span", "nome", p.name), valor);
+    return li;
+  }));
+}
 function estado(s) {
   const raiz = document.documentElement;
   raiz.style.setProperty("--cor", s.color);
   raiz.style.setProperty("--miolo", mistura(s.color, 255, .72));
   raiz.style.setProperty("--sombra", mistura(s.color, 0, .45));
-  raiz.style.setProperty("--altura", s.top_height || 14);
+  raiz.style.setProperty("--altura", (vista === "curtidas" ? s.likes_height : s.top_height) || 14);
   if (layout !== s.theme) {
     layout = s.theme;
     raiz.dataset.t = tema = layout === "fofoneon" ? "gatinhos" : layout;      // mesmo painel, outro gatinho
@@ -301,15 +319,10 @@ function estado(s) {
   segundos = s.seconds;
   document.documentElement.dataset.f = s.fundo || "";
   $("#top").hidden = !tem("top") || !s.top.length;
-  $("#top h2").replaceChildren(...(tema === "gatinhos" ? [placa("gato", "placa cor")] : []), s.top_title);
   const usadas = new Map();
-  $("#top ol").replaceChildren(...s.top.map((p, i) => {
-    const li = el("li");
-    const pos = el("span", "pos", i + 1);
-    if (tema === "gatinhos") pos.append(placa("pata", "pata"));
-    li.append(pos, ...(s.photos ? [foto(p, usadas)] : []), el("span", "nome", p.name), el("span", "valor", n(p.coins)));
-    return li;
-  }));
+  ranking("#top", s.top_title, "gato", s.top, s.photos, usadas);
+  $("#curtidas").hidden = !(vista === "curtidas" || (vista === "tudo" && s.likes_in_all)) || !s.likes.length;
+  ranking("#curtidas", s.likes_title, "coracao", s.likes, s.likes_photos, usadas);
   fotos = usadas;
   const g = s.goal, pronto = g.value >= g.target;
   $("#meta").hidden = !tem("meta");
@@ -335,13 +348,14 @@ function desenho(tipo) {
 const PLACA = {                             // os letreiros de neon do layout "Gatinhos neon"
   gato: "M10 22 9 6l10 7q5-1 10 0L39 6l-1 16q3 8-2 14-6 6-12 6t-12-6q-5-6-2-14ZM15 25q5 0 6 5-6 1-6-5ZM33 25q-5 0-6 5 6 1 6-5ZM2 28l5 1M2 35l6-1M46 28l-5 1M46 35l-6-1",
   pata: "M24 22c7 0 14 9 14 15 0 5-5 6-8 5-4-1-8-1-12 0-3 1-8 0-8-5 0-6 7-15 14-15ZM7 16a4 5.500 0 1 0 .01 0ZM18 5a4 5.500 0 1 0 .01 0ZM30 5a4 5.500 0 1 0 .01 0ZM41 16a4 5.500 0 1 0 .01 0Z",
+  coracao: "M24 42C10 32 5 25 5 17 5 5 19 4 24 13 29 4 43 5 43 17 43 25 38 32 24 42Z",
   amor: "M8 6h32q4 0 4 4v20q0 4-4 4H22l-9 8v-8H8q-4 0-4-4V10q0-4 4-4ZM24 28c-6-4-9-7-9-11 0-5 7-6 9-1 2-5 9-4 9 1 0 4-3 7-9 11Z",
   estrela: "M24 5l5.500 12.500L43 19 33 28l3 14-12-7-12 7 3-14L5 19l13.500-1.500Z"};
 function placa(nome, classe) {
   const svg = desenho("gift");
   svg.setAttribute("viewBox", "0 0 48 48");
   svg.firstChild.setAttribute("d", PLACA[nome]);
-  svg.setAttribute("class", classe === "pata" ? classe : "neon " + classe);
+  svg.setAttribute("class", classe === "pata" || classe === "curtiu" ? classe : "neon " + classe);
   return svg;
 }
 const LETREIRO = {gift: "pata", follow: "amor", share: "estrela"};

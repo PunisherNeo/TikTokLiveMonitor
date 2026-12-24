@@ -122,8 +122,8 @@ def armies(mine, theirs, battle_id=900):
                                          "armies": {"11": {"hostscore": str(mine)}, "22": {"hostscore": str(theirs)}}})
 
 
-def like(username, nickname, count, total=0, msg_id=None):
-    return LikeEvent.from_dict({"common": common("WebcastLikeMessage", msg_id), "user": user(username, nickname),
+def like(username, nickname, count, total=0, msg_id=None, **person):
+    return LikeEvent.from_dict({"common": common("WebcastLikeMessage", msg_id), "user": user(username, nickname) | person,
                                 "count": count, "total": total})
 
 

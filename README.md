@@ -186,12 +186,13 @@ A aba **Overlay da live** (ícone de tela com estrela) tem peças para a sua cen
 |---|---|---|
 | Alerta de presentes e novos seguidores | `http://localhost:8777/alerta` | 800 × 300 |
 | Top presenteadores | `http://localhost:8777/top` | 500 × 256 (3 pessoas) |
+| Top curtidas | `http://localhost:8777/curtidas` | 500 × 256 (3 pessoas) |
 | Barra de meta (moedas, seguidores, curtidas ou comentários) | `http://localhost:8777/meta` | 800 × 130 |
 | Tudo junto | `http://localhost:8777/tudo` | 1080 × 1920 |
 
-Em **Layout > Estilo** há quatro visuais: **Padrão**, **Gatinhos neon**, **Gatinho fofo** e **Gatinho fofo neon**. Nos três de gatinho, o top usa 500 × 424 (3 pessoas) e a meta 800 × 200; a aba mostra o tamanho certo de cada peça. As fontes Fredoka e Grandstander, usadas neles, têm licença SIL OFL (`assets/overlay/`).
+Em **Layout > Estilo** há quatro visuais: **Padrão**, **Gatinhos neon**, **Gatinho fofo** e **Gatinho fofo neon**. Nos três de gatinho, cada top usa 500 × 424 (3 pessoas) e a meta 800 × 200; a aba mostra o tamanho certo de cada peça. As fontes Fredoka e Grandstander, usadas neles, têm licença SIL OFL (`assets/overlay/`).
 
-O top mostra a foto de perfil que o TikTok manda junto com o presente (opção **Mostrar a foto do perfil**); sem ela, aparece a inicial do nome.
+O top mostra a foto de perfil que o TikTok manda junto com o presente (opção **Mostrar a foto do perfil**); sem ela, aparece a inicial do nome. O **Top curtidas** funciona igual; marque **Mostrar também no "Tudo junto"** para ele aparecer lá, à direita.
 
 Em **Som dos alertas**, escolha o som genérico ou um para cada tipo de alerta. O som toca no computador quando o alerta aparece; para o público ouvir, capture o áudio do computador. Presentes e eventos com som próprio na aba de sons tocam só o deles.
 

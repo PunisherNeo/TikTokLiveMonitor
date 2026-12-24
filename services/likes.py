@@ -54,7 +54,7 @@ class RankBoard:
 
 class LikeBoard(RankBoard):
     def add(self, batch: LikeBatch) -> None:
-        self.add_count(batch.username, batch.nickname, batch.count, batch.timestamp)
+        self.add_count(batch.username, batch.nickname, batch.count, batch.timestamp, batch.avatar_url)
 
 
 class CommentBoard(RankBoard):

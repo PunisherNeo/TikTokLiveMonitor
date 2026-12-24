@@ -18,9 +18,10 @@ from ui.overlay_preview import OverlayPreview
 from ui.theme import Palette
 
 # peça -> (nome, descrição)
-PIECES = {"tudo": ("Tudo junto", "As três peças numa fonte só, do tamanho da tela da live"),
+PIECES = {"tudo": ("Tudo junto", "As peças numa fonte só, do tamanho da tela da live"),
           "alerta": ("Alerta", "Aparece quando chega um presente ou um novo seguidor"),
           "top": ("Top presenteadores", "Quem mais enviou moedas nesta live"),
+          "curtidas": ("Top curtidas", "Quem mais curtiu nesta live"),
           "meta": ("Barra de meta", "Quanto falta para a meta da live")}
 UPLOAD = "enviar"
 BACKGROUNDS = {"live": "Live", "escuro": "Escuro", "claro": "Claro"}
@@ -132,6 +133,12 @@ class OverlayPage(QFrame):
         self.top_photos = QCheckBox("Mostrar a foto do perfil")
         self.top_photos.setToolTip("Quem não tem foto, ou cuja foto não carregar, aparece com a inicial do nome")
         self.top_photos.setChecked(c.overlay_top_photos)
+        self.likes_count = _spin(1, 10, c.overlay_likes_count, 1, " pessoa(s)")
+        self.likes_photos = QCheckBox("Mostrar a foto do perfil")
+        self.likes_photos.setChecked(c.overlay_likes_photos)
+        self.likes_in_all = QCheckBox("Mostrar também no \"Tudo junto\"")
+        self.likes_in_all.setToolTip("Fica à direita, ao lado do Top presenteadores")
+        self.likes_in_all.setChecked(c.overlay_likes_in_all)
         self.goal_kind = QComboBox()
         for key, label in GOAL_KINDS.items():
             self.goal_kind.addItem(label, key)
@@ -163,6 +170,8 @@ class OverlayPage(QFrame):
                                                ("Tempo na tela", self.seconds), ("", self.follow), ("", self.share))),
             "som": self._section("Som dos alertas", sound_rows),
             "top": self._section("Top presenteadores", (("Mostrar", self.top_count), ("", self.top_photos))),
+            "curtidas": self._section("Top curtidas", (("Mostrar", self.likes_count), ("", self.likes_photos),
+                                                       ("", self.likes_in_all))),
             "meta": self._section("Barra de meta", (("Contar", self.goal_kind), ("Meta", self.goal_target),
                                                     ("Título", self.goal_title), ("", self.goal_repeat))),
             "geral": self._section("Conexão", (("Porta", self.port),))}
@@ -251,9 +260,9 @@ class OverlayPage(QFrame):
         self.color.clicked.connect(self._pick_color)
         self.enabled.toggled.connect(lambda _on: (self._save(), self.apply_server()))
         self.port.valueChanged.connect(lambda _v: (self._save(), self._port_timer.start()))
-        for box in (self.min_coins, self.seconds, self.top_count, self.goal_target):
+        for box in (self.min_coins, self.seconds, self.top_count, self.likes_count, self.goal_target):
             box.valueChanged.connect(self._save)
-        for check in (self.follow, self.share, self.top_photos, self.goal_repeat):
+        for check in (self.follow, self.share, self.top_photos, self.likes_photos, self.likes_in_all, self.goal_repeat):
             check.toggled.connect(self._save)
         self.goal_kind.currentIndexChanged.connect(self._save)
         self.theme.currentIndexChanged.connect(self._theme_changed)
@@ -392,6 +401,9 @@ class OverlayPage(QFrame):
         c.overlay_alert_share = self.share.isChecked()
         c.overlay_top_count = self.top_count.value()
         c.overlay_top_photos = self.top_photos.isChecked()
+        c.overlay_likes_count = self.likes_count.value()
+        c.overlay_likes_photos = self.likes_photos.isChecked()
+        c.overlay_likes_in_all = self.likes_in_all.isChecked()
         c.overlay_goal_kind = self.goal_kind.currentData()
         c.overlay_goal_target = self.goal_target.value()
         c.overlay_goal_title = self.goal_title.text().strip()

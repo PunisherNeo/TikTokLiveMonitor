@@ -292,6 +292,7 @@ class LikeBatch:
     username: str
     count: int
     room_total: int | None       # total de curtidas da live, segundo o TikTok
+    avatar_url: str | None = None
 
 
 ACTIVITY_TEXT = {"follow": "começou a seguir você", "share": "compartilhou a live", "join": "entrou na live"}
