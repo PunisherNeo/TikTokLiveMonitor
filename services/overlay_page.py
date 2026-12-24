@@ -1,6 +1,8 @@
 """A página que o OBS / TikTok LIVE Studio mostra. Um arquivo só, sem nada baixado de fora
 (menos a imagem do presente e as fotos de perfil, que vêm do TikTok). O fundo é transparente."""
 
+from services import mascot_page
+
 PAGE = r"""<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><title>Overlay TikTok LIVE Monitor</title>
 <style>
@@ -308,7 +310,7 @@ html[data-g=anonovo][data-v=tudo] #meta { inset: 1rem 1rem auto; height: 10rem; 
 html[data-g=anonovo][data-v=tudo] #top { top: 11rem; }
 html[data-g=anonovo][data-v=tudo] #curtidas { top: 11rem; }
 html[data-g=anonovo][data-v=tudo] #alerta { height: 16rem; }
-</style></head><body>
+/*MASCOTE*/</style></head><body>
 <div id="meta" hidden><div class="caixa"><div class="bicho gata enfeite t-gatinhos"></div>
 <div class="gato enfeite t-fofo"><img data-arte="fofo"><img class="olhos" data-arte="fofo-olhos"></div><div class="linha"><span class="nome"></span><span class="valor"></span></div>
 <div class="trilho"><div class="barra"><img class="novelo enfeite t-gatinhos" data-arte="novelo"></div></div></div></div>
@@ -316,6 +318,7 @@ html[data-g=anonovo][data-v=tudo] #alerta { height: 16rem; }
 <div class="gato enfeite t-fofo"><img data-arte="fofo"><img class="olhos" data-arte="fofo-olhos"></div><h2></h2><ol></ol></div></div>
 <div id="curtidas" hidden><div class="espia enfeite t-gatinhos"><div class="bicho"></div></div><div class="caixa">
 <div class="gato enfeite t-fofo"><img data-arte="fofo"><img class="olhos" data-arte="fofo-olhos"></div><h2></h2><ol></ol></div></div>
+<div id="mascote" hidden></div>
 <div id="alerta" hidden></div>
 <script>
 "use strict";
@@ -437,6 +440,7 @@ function estado(s) {
       i.src = `/arte/${tema === "clean" && i.dataset.arte === "fofo" ? sentado() : i.dataset.arte}.webp`;
   }
   segundos = s.seconds;
+  mascote(s.mascot);
   document.documentElement.dataset.f = s.fundo || "";
   $("#top").hidden = !tem("top") || !s.top.length;
   const usadas = new Map();
@@ -550,8 +554,11 @@ function agenda() {
   }, 1000 * (fila.length > 3 ? Math.min(segundos, 2.5) : segundos));
 }
 
+//MASCOTE
 const canal = new EventSource(tem("alerta") ? "/eventos?alertas=1" : "/eventos");    // se o programa fechar, reconecta sozinho quando ele voltar
 canal.addEventListener("estado", e => estado(JSON.parse(e.data)));
 canal.addEventListener("alerta", e => alerta(JSON.parse(e.data)));
+canal.addEventListener("reacao", e => reagir(JSON.parse(e.data)));
 </script></body></html>
 """
+PAGE = PAGE.replace("/*MASCOTE*/", mascot_page.CSS).replace("//MASCOTE\n", mascot_page.JS)

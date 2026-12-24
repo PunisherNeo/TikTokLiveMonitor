@@ -400,6 +400,7 @@ def test_battle_gifts_go_to_the_right_host(window, server, wait):
     # Da sua live para o adversário; o mesmo aviso também chega pela live dele.
     to_rival = fake.gift("fiel", "Fiel", 99, "Perfume", gift_type=2, price=20, to=rival, msg_id=901)
     server.send(to_rival)
+    assert wait(lambda: len(window._crossed) == 1)              # a sua live avisa primeiro: a cor do nome depende disso
     server.send(to_rival, room=fake.ROOM2)
     # Da live do adversário para você, e um presente normal para você.
     server.send(fake.gift("visita", "Visita", 98, "Leão", gift_type=2, price=500, to=me, msg_id=902), room=fake.ROOM2)

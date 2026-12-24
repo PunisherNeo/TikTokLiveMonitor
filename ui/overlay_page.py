@@ -12,8 +12,10 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QColorDialog, QComboBox,
 
 from services.alert_sounds import KINDS, AlertSounds
 from services.config_store import ConfigStore
+from services.mascot import reaction
 from services.overlay import (GOAL_KINDS, THEMES, OverlayServer, overlay_url, piece_size, valid_color,
                               valid_theme)
+from ui.mascot_panel import MascotPanel
 from ui.overlay_preview import OverlayPreview
 from ui.theme import Palette
 
@@ -22,7 +24,8 @@ PIECES = {"tudo": ("Tudo junto", "As peças numa fonte só, do tamanho da tela d
           "alerta": ("Alerta", "Aparece quando chega um presente ou um novo seguidor"),
           "top": ("Top presenteadores", "Quem mais enviou moedas nesta live"),
           "curtidas": ("Top curtidas", "Quem mais curtiu nesta live"),
-          "meta": ("Barra de meta", "Quanto falta para a meta da live")}
+          "meta": ("Barra de meta", "Quanto falta para a meta da live"),
+          "mascote": ("Mascote", "O gatinho que reage a presentes, seguidores e batalhas")}
 UPLOAD = "enviar"
 BACKGROUNDS = {"live": "Live", "escuro": "Escuro", "claro": "Claro"}
 HELP = ("<b>OBS:</b> Fontes &gt; + &gt; Navegador. Cole o link em URL e use a largura e a altura indicadas.<br><br>"
@@ -174,7 +177,9 @@ class OverlayPage(QFrame):
                                                        ("", self.likes_in_all))),
             "meta": self._section("Barra de meta", (("Contar", self.goal_kind), ("Meta", self.goal_target),
                                                     ("Título", self.goal_title), ("", self.goal_repeat))),
+            "mascote": MascotPanel(store, palette),
             "geral": self._section("Conexão", (("Porta", self.port),))}
+        self.mascot: MascotPanel = self._sections["mascote"]
         for section in self._sections.values():
             options.addWidget(section)
         options.addStretch(1)
@@ -191,6 +196,7 @@ class OverlayPage(QFrame):
         scroll.viewport().setAutoFillBackground(False)
         scroll.setWidget(inner)
         scroll.setFixedWidth(345)
+        self._options = scroll
 
         # ---- prévia e links (direita)
         self.preview = OverlayPreview(c, preview_data, on_log)
@@ -267,6 +273,8 @@ class OverlayPage(QFrame):
         self.goal_kind.currentIndexChanged.connect(self._save)
         self.theme.currentIndexChanged.connect(self._theme_changed)
         self.goal_title.textChanged.connect(self._save)
+        self.mascot.changed.connect(self._save)
+        self.mascot.test_requested.connect(self.show_reaction)
         self.set_palette(palette)
         self.show_piece("tudo")
         self.apply_server()
@@ -334,10 +342,19 @@ class OverlayPage(QFrame):
         self.piece = piece
         self.piece_buttons[piece].setChecked(True)
         for key, section in self._sections.items():
-            section.setVisible(piece in ("tudo", key) or key in ("layout", "geral")
-                               or (key == "som" and piece == "alerta"))
+            section.setVisible(key == piece or key == "geral" or (key == "som" and piece == "alerta")
+                               or (piece != "mascote" and key == "layout")
+                               or (piece == "tudo" and key != "mascote"))
+        self._options.setFixedWidth(400 if piece == "mascote" else 345)
         self.replay.setVisible(piece in ("tudo", "alerta"))
         self._show_size()
+
+    def show_reaction(self, event: str) -> None:
+        """Mostra na prévia como ele reage, com um nome de exemplo."""
+        detail = {"gift": "Rosa ×5", "big": "Leão"}.get(event, "")
+        data = reaction(self.store.config, event, "Ana", detail)
+        if data is not None:
+            self.preview.react(data)
 
     def _show_size(self) -> None:
         self.size_label.setText(self.size_text())
@@ -447,6 +464,7 @@ class OverlayPage(QFrame):
 
     def set_palette(self, palette: Palette) -> None:
         self._p = palette
+        self.mascot.set_palette(palette)
         self.back.setIcon(qta.icon("mdi6.arrow-left", color=palette.accent))
         self.color.setIcon(qta.icon("mdi6.circle", color=self._color))
         self.replay.setIcon(qta.icon("mdi6.replay", color=palette.accent))

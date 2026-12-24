@@ -1,5 +1,12 @@
 # Novidades
 
+## 1.34.0
+
+- **Overlay: Mascote.** O gatinho fofo ganhou uma aba só dele, dentro do overlay, com link próprio.
+- **Guarda-roupa:** 24 itens entre chapéus, óculos, acessórios de pescoço, roupas, capa e asas. Dá para combinar, mudar a cor de cada um, sortear e salvar os seus visuais. Já vem com 11 visuais prontos, como Natal, Gamer, Craque e Super-herói.
+- **Expressões animadas:** feliz, comemorando, apaixonado, piscadinha, surpreso, triste, bravo e dormindo.
+- **Reações:** ele agradece presentes pelo nome, recebe novos seguidores, comemora meta batida e vitória na batalha e fica triste na derrota. Você escolhe a expressão de cada momento.
+
 ## 1.33.0
 
 - **Overlay: estilo "Ano Novo".** O gatinho de chapéu e gravata-borboleta, com fogos que abrem e somem, confete caindo e uma faísca na ponta da barra de meta. O fundo é transparente, como no Clean. Escolha em Layout > Estilo.

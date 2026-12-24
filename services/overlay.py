@@ -20,10 +20,11 @@ from models.events import Activity, GiftReceived, SessionStats, single_line
 from services.app_log import logger
 from services.gift_images import _safe_url
 from services.likes import GiftBoard, LikeBoard, RankBoard
+from services.mascot import art as mascot_art, mascot_state
 from services.overlay_page import PAGE
 from services.paths import resource_path
 
-VIEWS = ("alerta", "top", "curtidas", "meta", "tudo")
+VIEWS = ("alerta", "top", "curtidas", "meta", "mascote", "tudo")
 # O TikTok LIVE Studio não aceita "localhost" nem 127.0.0.1 como link: exige um nome com ponto.
 # localtest.me é um domínio público que sempre aponta para o próprio computador (127.0.0.1).
 STUDIO_HOST = "localtest.me"
@@ -41,7 +42,7 @@ CLEAN = ("clean", "anonovo")             # sem painel, direto sobre a live
 ART = {f"{font}.woff2": f"assets/overlay/{font}.woff2" for font in ("fredoka", "grandstander")} | {
     f"{name}.webp": f"assets/overlay/gatinhos/{name}.webp" for name in ("gatinha", "novelo")} | {
     f"{name}.webp": f"assets/overlay/fofo/{name}.webp" for name in (
-        "fofo", "fofo-neon", "fofo-olhos", "fofo-papel", "fofo-anonovo")}
+        "fofo", "fofo-neon", "fofo-olhos", "fofo-papel", "fofo-anonovo")} | mascot_art()
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
@@ -60,6 +61,8 @@ def valid_theme(name: str) -> str:
 
 def piece_size(piece: str, config) -> tuple[int, int]:
     """Largura e altura da fonte no OBS / LIVE Studio."""
+    if piece == "mascote":
+        return 500, 700
     theme = valid_theme(config.overlay_theme)
     cats = theme in ("gatinhos", "fofo", "fofoneon")         # os bichos passam da borda do painel
     if piece in ("top", "curtidas"):
@@ -94,6 +97,7 @@ def build_state(config, stats: SessionStats, gifters: RankBoard, likes: RankBoar
         "likes_title": "Top curtidas", "likes_height": piece_size("curtidas", config)[1] / 20,
         "likes_photos": config.overlay_likes_photos, "likes_in_all": config.overlay_likes_in_all,
         "likes": _ranked(likes, config.overlay_likes_count, config.overlay_likes_photos),
+        "mascot": mascot_state(config),
         "goal": {"title": title, "value": value, "target": step * (laps + 1), "laps": laps},
     }
 
@@ -197,6 +201,10 @@ class OverlayServer:
 
     def alert(self, data: dict[str, Any]) -> None:
         self._send("alerta", json.dumps(data, ensure_ascii=False))
+
+    def react(self, data: dict[str, Any]) -> None:
+        """Uma reação do mascote."""
+        self._send("reacao", json.dumps(data, ensure_ascii=False))
 
     def _send(self, event: str, data: str) -> None:
         message = f"event: {event}\ndata: {data}\n\n".encode("utf-8")      # o JSON não tem quebras de linha

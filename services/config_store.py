@@ -65,6 +65,13 @@ class Config:
     overlay_sound_gift: str = "generico"
     overlay_sound_follow: str = "generico"
     overlay_sound_share: str = "generico"
+    # Mascote do overlay (services/mascot.py)
+    mascot_look: dict = field(default_factory=dict)         # parte do corpo -> {"item", "hue"}
+    mascot_looks: dict = field(default_factory=dict)        # visuais salvos pelo usuário: nome -> look
+    mascot_reactions: dict = field(default_factory=dict)    # acontecimento -> {"face"}
+    mascot_bubble: bool = True
+    mascot_big_gift: int = 100         # moedas para contar como presente grande
+    mascot_sleep: int = 5              # minutos sem novidade até dormir; 0 = nunca
     goals_daily: bool = False          # guardar e zerar o placar das metas todo dia
     goals_daily_time: str = "06:00"
     goals_daily_from: str = ""         # não zera por um horário anterior a este momento
@@ -74,7 +81,7 @@ class Config:
     splitter_log: list[int] = field(default_factory=list)
 
 
-RANGES = {"tts_speed": (50, 200), "tts_volume": (0, 100), "tts_max_chars": (20, 500), "tts_fan_level": (1, 50),
+RANGES = {"tts_speed": (50, 200), "tts_volume": (0, 100), "tts_max_chars": (20, 500), "tts_fan_level": (1, 50), "mascot_big_gift": (1, 100_000), "mascot_sleep": (0, 120),
           "overlay_port": (80, 65535), "overlay_alert_min": (1, 50000), "overlay_alert_seconds": (2, 20),
           "overlay_top_count": (1, 10), "overlay_likes_count": (1, 10), "overlay_sound_volume": (0, 100), "overlay_goal_target": (1, 100_000_000),
           "resume_minutes": (0, 1440)}

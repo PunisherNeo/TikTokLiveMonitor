@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFrame, 
                                QMainWindow, QMenu, QMessageBox, QPushButton, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
 from models.events import (Activity, BattleRecord, BattleUpdate, ChatMessage, GiftReceived, Identity, StickersSent,
-                           format_int, format_moment, person_label)
+                           format_int, format_moment, person_label, single_line)
 from services.alert_sounds import AlertSounds
 from services.blacklist import RESOLVED, STATUS_LABELS, Blacklist
 from services.tts import TtsWorker, audience_text, may_be_read, speech_for
@@ -41,6 +41,7 @@ from ui.battle import BattleBar, BattleHistoryDialog, load_battles
 from ui.blacklist_page import BlacklistPage
 from ui.goals_page import GoalsPage
 from ui.interactions_page import InteractionsPage
+from services.mascot import BATTLE_EVENTS, reaction
 from services.overlay import (OverlayServer, activity_alert, build_state, example_alerts, example_state,
                               gift_alert)
 from ui.overlay_page import OverlayPage
@@ -221,6 +222,7 @@ class MainWindow(QMainWindow):
         self._alert_shown.connect(self._alert_appeared)
         self._sticker_played: dict[str, float] = {}      # pessoa -> quando uma figurinha dela tocou
         self._overlay_example = False            # mostrando dados de exemplo
+        self._goal_seen: tuple | None = None     # última situação da barra de meta, para o mascote comemorar
         self._overlay_timer = QTimer(self, singleShot=True, interval=15000)
         self._overlay_timer.timeout.connect(self._end_overlay_example)
         self._sound_problems: set[str] = set()
@@ -764,6 +766,10 @@ class MainWindow(QMainWindow):
     def _gift_units(self, gift: GiftReceived, added: int) -> None:
         if self.overlay.running and (gift.diamond_total or 0) >= self.config.overlay_alert_min:
             self._overlay_alert(gift_alert(gift), gift.gift_id)
+        self._mascot("big" if (gift.diamond_total or 0) >= self.config.mascot_big_gift else "gift",
+                     gift.nickname or "@" + gift.username, gift.gift_label()
+                     + (f" ×{format_int(gift.quantity)}" if gift.quantity > 1 else ""),
+                     f"{gift.username}/{gift.gift_id}")
         if self.interactions.settings.repeat:                      # uma vez por unidade, a cada toque do combo
             self._play_sound(gift.gift_id, gift.gift_label(), times=added)
 
@@ -863,6 +869,7 @@ class MainWindow(QMainWindow):
             for page in self.ranking_pages:
                 page.mark_dirty()
         if activity.kind in ("follow", "share"):
+            self._mascot(activity.kind, activity.nickname or "@" + activity.username)
             if self.overlay.running and (self.config.overlay_alert_follow if activity.kind == "follow"
                                          else self.config.overlay_alert_share):
                 self._overlay_alert(activity_alert(activity),
@@ -889,13 +896,32 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------- overlay (OBS / LIVE Studio)
     def _update_overlay(self) -> None:
         if self.overlay.running and not self._overlay_example:
-            self.overlay.set_state(build_state(self.config, self.monitor.stats, self.gifters, self.likes))
+            state = build_state(self.config, self.monitor.stats, self.gifters, self.likes)
+            self.overlay.set_state(state)
+            self._watch_goal(state["goal"])
+
+    def _mascot(self, event: str, name: str = "", detail: str = "", key: str = "") -> None:
+        """O mascote do overlay reage a algo que aconteceu na live."""
+        if self.overlay.running:
+            data = reaction(self.config, event, single_line(name), single_line(detail), key)
+            if data is not None:
+                self.overlay.react(data)
+
+    def _watch_goal(self, goal: dict) -> None:
+        """Comemora quando a barra de meta enche. Trocar de meta ou de live não conta como bater."""
+        c = self.config
+        which = (c.overlay_goal_kind, c.overlay_goal_target, c.overlay_goal_repeat, self.monitor.session_id)
+        filled = goal["laps"] if c.overlay_goal_repeat else int(goal["value"] >= goal["target"])
+        before, self._goal_seen = self._goal_seen, (which, filled)
+        if before is not None and before[0] == which and filled > before[1]:
+            self._mascot("goal")
 
     def show_overlay_example(self) -> None:
         """Dados de mentira na live por alguns segundos, para posicionar as peças na cena."""
         self._overlay_example = True
         self.overlay.set_state(example_state(self.config))
         self._overlay_alert(example_alerts(self.config, self._example_gift_image())[0], None)
+        self._mascot("gift", "Ana", "Rosa ×5")
         self._overlay_timer.start()
 
     def _example_gift_image(self) -> str:
@@ -1260,6 +1286,8 @@ class MainWindow(QMainWindow):
         self.battle_bar.show_battle(update, self.monitor.username)
         rival = update.opponent
         if update.phase == "end":
+            if update.result in BATTLE_EVENTS:
+                self._mascot(BATTLE_EVENTS[update.result])
             if self.config.battle_disconnect and self._rival_was_opponent():
                 self._rival_off_timer.start()
                 self.monitor.log.emit("info", f"Batalha encerrada: a live de @{self.rival.username} será desconectada "
@@ -1269,6 +1297,7 @@ class MainWindow(QMainWindow):
         if update.phase == "start":
             names = ", ".join(p.label() for p in update.opponents)
             self.monitor.log.emit("warning", f"Batalha iniciada contra {names}.")
+            self._mascot("start")
             if rival and self.config.battle_auto:
                 self.battle_button.setChecked(True)
                 self._connect_rival(rival.username, rival.room_id)

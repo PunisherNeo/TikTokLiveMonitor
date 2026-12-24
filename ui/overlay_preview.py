@@ -87,6 +87,9 @@ class OverlayPreview(QFrame):
         self._next_alert = time.monotonic() + self._config.overlay_alert_seconds + 1.5
         return chosen["kind"]
 
+    def react(self, data: dict) -> None:
+        self.server.react(data)
+
     def _tick(self) -> None:
         if self.server.joined != self._pages:            # página recém-aberta: mostra um alerta logo
             self._pages = self.server.joined
