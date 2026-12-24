@@ -241,6 +241,34 @@ html[data-t=gatinhos][data-v=tudo] #curtidas, html[data-t=fofo][data-v=tudo] #cu
 #curtidas .valor { color: #ff7ab8 !important; display: flex; align-items: center; gap: .35rem; }
 html[data-t=fofo] #curtidas .valor { color: #c23d5a !important; }
 #curtidas .valor svg { width: .95em; height: .95em; fill: currentColor; }
+
+/* ------------------------------------------------- layout "Clean": sem painel, tudo direto sobre a live */
+html[data-t=clean] { --ouro: #FFD15C; --sombra-texto: 0 0 .12em #000, 0 0 .12em #000, .05em .07em .1em #000c, 0 .1em .4em #0009; }
+html[data-t=clean] body { font-family: Fredoka, "Segoe UI", "Noto Sans", sans-serif; font-weight: 600; text-shadow: var(--sombra-texto); }
+html[data-t=clean] :is(.nome, .acao, .moedas, .vezes, .valor, h2) { font-weight: 600 !important; }
+html[data-t=clean] .caixa { background: none !important; border: 0; border-radius: 0; box-shadow: none; }
+html[data-t=clean] svg { filter: drop-shadow(0 0 .08rem #000) drop-shadow(0 .08rem .2rem #0009); }
+html[data-t=clean]:is([data-v=top], [data-v=curtidas]) { font-size: min(4vw, 100vh / var(--altura)); }
+html[data-t=clean] :is(#top, #curtidas) { padding: .6rem 1rem; }
+html[data-t=clean] :is(#top, #curtidas) .caixa { position: relative; padding: 6.5rem 0 0; }
+html[data-t=clean] :is(#top, #curtidas) .gato { display: block; left: .5rem; top: 0; height: 6.9rem;
+  filter: drop-shadow(0 0 .06rem #fffc) drop-shadow(0 0 .3rem #fff6); }
+html[data-t=clean] :is(#top, #curtidas) h2 { position: relative; font-size: 1.75rem; line-height: 1.2; margin: 0 0 .3rem; }
+html[data-t=clean] :is(#top, #curtidas) li { display: grid; grid-template-columns: auto 1fr; gap: 0 .8rem; align-items: center; padding: 0;
+  height: 3.3rem; }
+html[data-t=clean] :is(#top, #curtidas) .foto { grid-row: 1 / 3; width: 2.9rem; height: 2.9rem; margin: 0; font-size: 1.4rem;
+  background: #4a3a63; border-width: .16rem; box-shadow: 0 .1rem .4rem #0009; }
+html[data-t=clean] :is(#top, #curtidas) .nome { align-self: end; font-size: 1.35rem; line-height: 1.15; padding-left: .1em; }
+html[data-t=clean] :is(#top, #curtidas) .valor { align-self: start; display: flex; align-items: center; gap: .35rem; font-size: 1.15rem;
+  line-height: 1.2; padding-left: .1em; }
+html[data-t=clean] :is(#top, #curtidas) li:not(.com-foto) .nome, html[data-t=clean] :is(#top, #curtidas) li:not(.com-foto) .valor { grid-column: 1 / 3; }
+html[data-t=clean] :is(#top, #curtidas) .valor svg { width: 1em; height: 1em; fill: currentColor; fill-rule: evenodd; }
+html[data-t=clean] #meta .caixa { padding: .9rem .8rem; }
+html[data-t=clean] #meta .trilho { background: #0007; box-shadow: 0 .1rem .4rem #0007; border: .12rem solid #fffc; height: 1.6rem; }
+html[data-t=clean] .aviso svg { stroke-width: 2; }
+html[data-t=clean][data-v=tudo] #meta { inset: 1rem 1rem auto; }
+html[data-t=clean][data-v=tudo] #top { inset: 7rem auto auto 1.8rem; width: 21rem; }
+html[data-t=clean][data-v=tudo] #curtidas { inset: 7rem 1.8rem auto auto; width: 21rem; }
 </style></head><body>
 <div id="meta" hidden><div class="caixa"><div class="bicho gata enfeite t-gatinhos"></div>
 <div class="gato enfeite t-fofo"><img data-arte="fofo"><img class="olhos" data-arte="fofo-olhos"></div><div class="linha"><span class="nome"></span><span class="valor"></span></div>
@@ -298,7 +326,9 @@ function ranking(lista, titulo, letreiro, pessoas, fotografias, usadas) {
     const li = el("li"), pos = el("span", "pos", i + 1), valor = el("span", "valor", n(p.coins));
     if (tema === "gatinhos") pos.append(placa("pata", "pata"));
     if (lista === "#curtidas") valor.append(placa("coracao", "curtiu"));
-    li.append(pos, ...(fotografias ? [foto(p, usadas, lista)] : []), el("span", "nome", p.name), valor);
+    else if (tema === "clean") valor.append(placa("moeda", "curtiu"));
+    li.classList.toggle("com-foto", !!fotografias);
+    li.append(...(tema === "clean" ? [] : [pos]), ...(fotografias ? [foto(p, usadas, lista)] : []), el("span", "nome", p.name), valor);
     return li;
   }));
 }
@@ -314,7 +344,9 @@ function estado(s) {
     raiz.dataset.g = layout === "fofoneon" ? "fofo" : "";
     for (const b of document.querySelectorAll(".t-gatinhos.bicho, .t-gatinhos .bicho"))
       b.replaceChildren(...(tema === "gatinhos" ? retrato() : []));
-    for (const i of document.querySelectorAll(`img.t-${tema}, .t-${tema} img[data-arte]`)) i.src = `/arte/${i.dataset.arte}.webp`;
+    const arte = tema === "clean" ? "fofo" : tema;                             // o mesmo gatinho sentado
+    for (const i of document.querySelectorAll(`img.t-${arte}, .t-${arte} img[data-arte]`))
+      i.src = `/arte/${tema === "clean" && i.dataset.arte === "fofo" ? "fofo-neon" : i.dataset.arte}.webp`;
   }
   segundos = s.seconds;
   document.documentElement.dataset.f = s.fundo || "";
@@ -349,6 +381,7 @@ const PLACA = {                             // os letreiros de neon do layout "G
   gato: "M10 22 9 6l10 7q5-1 10 0L39 6l-1 16q3 8-2 14-6 6-12 6t-12-6q-5-6-2-14ZM15 25q5 0 6 5-6 1-6-5ZM33 25q-5 0-6 5 6 1 6-5ZM2 28l5 1M2 35l6-1M46 28l-5 1M46 35l-6-1",
   pata: "M24 22c7 0 14 9 14 15 0 5-5 6-8 5-4-1-8-1-12 0-3 1-8 0-8-5 0-6 7-15 14-15ZM7 16a4 5.500 0 1 0 .01 0ZM18 5a4 5.500 0 1 0 .01 0ZM30 5a4 5.500 0 1 0 .01 0ZM41 16a4 5.500 0 1 0 .01 0Z",
   coracao: "M24 42C10 32 5 25 5 17 5 5 19 4 24 13 29 4 43 5 43 17 43 25 38 32 24 42Z",
+  moeda: "M24 4a20 20 0 1 0 .01 0ZM24 10a14 14 0 1 1-.01 0ZM24 15a9 9 0 1 0 .01 0Z",
   amor: "M8 6h32q4 0 4 4v20q0 4-4 4H22l-9 8v-8H8q-4 0-4-4V10q0-4 4-4ZM24 28c-6-4-9-7-9-11 0-5 7-6 9-1 2-5 9-4 9 1 0 4-3 7-9 11Z",
   estrela: "M24 5l5.500 12.500L43 19 33 28l3 14-12-7-12 7 3-14L5 19l13.500-1.500Z"};
 function placa(nome, classe) {

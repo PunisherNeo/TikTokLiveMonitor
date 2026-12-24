@@ -250,9 +250,14 @@ def test_ready_made_layout(window, wait):
     page.theme.setCurrentIndex(page.theme.findData("fofoneon"))
     assert c.overlay_color.upper() == THEMES["fofoneon"][1]
     assert wait(lambda: shown.last("estado")["theme"] == "fofoneon")
+    page.piece_buttons["top"].click()
+    page.theme.setCurrentIndex(page.theme.findData("clean"))
+    assert page.size_label.text().startswith("500 × 398")
+    assert wait(lambda: shown.last("estado")["top_title"] == "Top gifters")
     page.set_color("#ff0000")                                            # cor escolhida: não muda com o layout
     page.theme.setCurrentIndex(page.theme.findData("padrao"))
     assert c.overlay_theme == "padrao" and c.overlay_color == "#ff0000"
+    assert wait(lambda: shown.last("estado")["top_title"] == "Top presenteadores")
 
     base = f"http://127.0.0.1:{page.preview.server.port}/arte/"
     for name in ART:

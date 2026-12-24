@@ -190,7 +190,7 @@ A aba **Overlay da live** (ícone de tela com estrela) tem peças para a sua cen
 | Barra de meta (moedas, seguidores, curtidas ou comentários) | `http://localhost:8777/meta` | 800 × 130 |
 | Tudo junto | `http://localhost:8777/tudo` | 1080 × 1920 |
 
-Em **Layout > Estilo** há quatro visuais: **Padrão**, **Gatinhos neon**, **Gatinho fofo** e **Gatinho fofo neon**. Nos três de gatinho, cada top usa 500 × 424 (3 pessoas) e a meta 800 × 200; a aba mostra o tamanho certo de cada peça. As fontes Fredoka e Grandstander, usadas neles, têm licença SIL OFL (`assets/overlay/`).
+Em **Layout > Estilo** há cinco visuais: **Padrão**, **Gatinhos neon**, **Gatinho fofo**, **Gatinho fofo neon** e **Clean** (sem painel: só a foto, o nome e a quantidade sobre a live, com o gatinho em cima do título; cada top usa 500 × 398 para 3 pessoas). Nos três de gatinho com painel, cada top usa 500 × 424 (3 pessoas) e a meta 800 × 200; a aba mostra o tamanho certo de cada peça. As fontes Fredoka e Grandstander, usadas neles, têm licença SIL OFL (`assets/overlay/`).
 
 O top mostra a foto de perfil que o TikTok manda junto com o presente (opção **Mostrar a foto do perfil**); sem ela, aparece a inicial do nome. O **Top curtidas** funciona igual; marque **Mostrar também no "Tudo junto"** para ele aparecer lá, à direita.
 

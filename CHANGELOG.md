@@ -1,5 +1,9 @@
 # Novidades
 
+## 1.32.0
+
+- **Overlay: estilo novo "Clean".** Fundo transparente, sem painel: só a foto, o nome e a quantidade de moedas ou curtidas, com o gatinho sentado em cima do título "Top gifters". Escolha em Layout > Estilo. Os estilos antigos continuam iguais.
+
 ## 1.31.0
 
 - **Overlay: Top curtidas.** Uma peça nova com quem mais curtiu a live, com foto, nos quatro estilos. Ela tem o próprio link; copie na aba Overlay da live.
