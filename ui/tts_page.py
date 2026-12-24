@@ -65,7 +65,7 @@ class TtsPage(QFrame):
         self.prefix_hint = QLabel()
         self.prefix_hint.setObjectName("muted")
         self.prefix_hint.setWordWrap(True)
-        self.read_name = QCheckBox("Falar o nome de quem escreveu (\"Ana disse: …\")")
+        self.read_name = QCheckBox("Falar o nome de quem escreveu (\"Ana: …\")")
         self.read_name.setChecked(config.tts_read_name)
         self.skip_blocked = QCheckBox("Não ler quem está na lista de alerta (pendente ou banido)")
         self.skip_blocked.setChecked(config.tts_skip_blocked)

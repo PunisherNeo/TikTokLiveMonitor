@@ -34,7 +34,7 @@ class Config:
     tts_superfans: bool = False
     tts_fans: bool = False             # fã-clube (Heart Me) a partir do nível abaixo
     tts_fan_level: int = 1
-    tts_read_name: bool = True         # "Ana disse: …"
+    tts_read_name: bool = True         # "Ana: …"
     tts_voice: str = ""                # "win:Microsoft Maria…" ou "piper:pt_BR-faber-medium"
     tts_speed: int = 100               # % da velocidade normal
     tts_volume: int = 80

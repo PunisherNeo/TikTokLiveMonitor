@@ -208,7 +208,7 @@ def speech_for(message: str, nickname: str, prefix: str, read_name: bool, limit:
     if not text:
         return None
     name = clean_for_speech(nickname, 40)
-    return f"{name} disse: {text}" if read_name and name else text
+    return f"{name}: {text}" if read_name and name else text
 
 
 def may_be_read(config, follows: bool | None, super_fan: bool, fan_level: int) -> bool:

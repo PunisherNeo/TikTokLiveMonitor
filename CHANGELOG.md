@@ -1,5 +1,9 @@
 # Novidades
 
+## 1.30.1
+
+- **Leitura do chat mais direta:** com o nome ligado, fala só o nome e a mensagem ("Ana: boa noite"), sem o "disse".
+
 ## 1.30.0
 
 - **Leitura do chat: escolha quem pode ser lido.** Em Sons > Leitura do chat, desmarque **Todo mundo** e escolha seguidores, super fãs ou o fã-clube (Heart Me) a partir do nível que você quiser. Basta a pessoa estar em um dos grupos marcados.

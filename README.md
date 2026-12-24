@@ -164,7 +164,7 @@ Na lista de resumos, **Juntar** une dois ou mais resumos da mesma pessoa, e **Pr
 
 ## Leitura do chat em voz alta
 
-Na aba de sons, o botão **Leitura do chat** abre as opções. Marque "Ler o chat em voz alta" e escolha um prefixo (padrão `!`): só as mensagens que começam com ele são lidas (`!boa noite` vira "Ana disse: boa noite"). Com o prefixo vazio, todas as mensagens são lidas.
+Na aba de sons, o botão **Leitura do chat** abre as opções. Marque "Ler o chat em voz alta" e escolha um prefixo (padrão `!`): só as mensagens que começam com ele são lidas (`!boa noite` vira "Ana: boa noite"). Com o prefixo vazio, todas as mensagens são lidas.
 
 **Quem pode ser lido:** com "Todo mundo" desmarcado, só são lidos os grupos escolhidos: seguidores, super fãs (assinatura mensal) ou membros do fã-clube (Heart Me) a partir de um nível de 1 a 50. Basta estar em um deles. Selo inativo no fã-clube não conta; quem mandar um Heart Me durante a live entra na hora, no nível 1. Suas próprias mensagens são sempre lidas.
 

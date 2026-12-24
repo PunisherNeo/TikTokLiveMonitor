@@ -84,13 +84,13 @@ def install_fake(store: tts.PiperStore, voice: tts.PiperVoice):
 
 
 def test_speech_text():
-    assert tts.speech_for("!oi gente", "Ana", "!", True, 150) == "Ana disse: oi gente"
+    assert tts.speech_for("!oi gente", "Ana", "!", True, 150) == "Ana: oi gente"
     assert tts.speech_for("oi gente", "Ana", "!", True, 150) is None                 # sem o prefixo
     assert tts.speech_for("!", "Ana", "!", True, 150) is None                        # só o prefixo
     assert tts.speech_for("!LER bom dia", "Ana", "!ler", False, 150) == "bom dia"   # maiúsculas tanto faz
     assert tts.speech_for("bom dia", "Ana", "", False, 150) == "bom dia"            # sem prefixo: todas
     text = tts.speech_for("! kkkkkkkkkk 😂😂 olha https://site.com/x", "Bia 🌸", "!", True, 150)
-    assert text == "Bia disse: kkk olha link"
+    assert text == "Bia: kkk olha link"
     long = tts.speech_for("!" + "palavra " * 100, "Ana", "!", False, 50)
     assert len(long) <= 50 and not long.endswith(" ")
 
@@ -229,7 +229,7 @@ def test_page_choose_preview_download_and_read_chat(window, server, wait):
     assert wait(lambda: len(window.played) == 3)
     assert window.played[2] == (".wav", 0.6, False)               # na fila, com o volume da leitura
     spoken = sorted(window.tts.audio.glob("*.txt"), key=lambda p: p.stat().st_mtime)
-    assert spoken[-1].read_text("utf-8") == "Ana disse: boa noite pessoal|0.67"
+    assert spoken[-1].read_text("utf-8") == "Ana: boa noite pessoal|0.67"
     wait(lambda: False, timeout=0.5)
     assert len(window.played) == 3                                # nem sem prefixo, nem da lista de alerta
 
