@@ -12,6 +12,7 @@ class UpdateBanner(QFrame):
     update_requested = Signal()
     notes_requested = Signal()
     dismissed = Signal()
+    site_requested = Signal()
 
     def __init__(self, palette: Palette, parent=None):
         super().__init__(parent)
@@ -21,6 +22,7 @@ class UpdateBanner(QFrame):
         self.text.setObjectName("statusText")
         self.detail = QLabel()
         self.detail.setObjectName("muted")
+        self.detail.setWordWrap(True)
         self.bar = QProgressBar()
         self.bar.setRange(0, 100)
         self.bar.setTextVisible(False)
@@ -30,6 +32,9 @@ class UpdateBanner(QFrame):
         self.notes = QPushButton("Novidades")
         self.update_button = QPushButton("Atualizar agora")
         self.update_button.setObjectName("primary")
+        self.site = QPushButton("Baixar pelo site")
+        self.site.setToolTip("Abre a página da versão. Baixe o arquivo, feche o programa e coloque o novo no lugar do antigo.")
+        self.site.hide()
         self.later = QPushButton("Depois")
         self.later.setObjectName("flat")
         row = QHBoxLayout(self)
@@ -40,10 +45,12 @@ class UpdateBanner(QFrame):
         row.addWidget(self.detail, 1)
         row.addWidget(self.bar)
         row.addWidget(self.notes)
+        row.addWidget(self.site)
         row.addWidget(self.update_button)
         row.addWidget(self.later)
         self.notes.clicked.connect(self.notes_requested)
         self.update_button.clicked.connect(self.update_requested)
+        self.site.clicked.connect(self.site_requested)
         self.later.clicked.connect(self.dismissed)
         self.set_palette(palette)
         self.hide()
@@ -65,6 +72,8 @@ class UpdateBanner(QFrame):
 
     def failed(self, message: str) -> None:
         self.detail.setText(f"Não deu certo: {message}.")
+        self.detail.setToolTip(self.detail.text())
+        self.site.show()
         self.bar.hide()
         for button in (self.update_button, self.later):
             button.setEnabled(True)

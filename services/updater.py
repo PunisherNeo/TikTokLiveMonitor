@@ -10,6 +10,8 @@ import hashlib
 import os
 import re
 import sys
+import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -117,30 +119,74 @@ def download(release: Release, target: Path, progress=lambda done, total: None) 
         partial.unlink(missing_ok=True)
 
 
+def _retry(action, attempts: int = 6, wait: float = .5):
+    """O antivírus costuma segurar um .exe novo por alguns instantes: insiste antes de desistir."""
+    for attempt in range(attempts):
+        try:
+            return action()
+        except PermissionError:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(wait)
+
+
+def _free_old_name(executable: Path) -> Path:
+    """Um nome livre para o .exe atual. A cópia da atualização passada pode ainda estar aberta (uma janela
+    esquecida, um processo que não terminou): o Windows não deixa apagá-la, então usa outro nome."""
+    for number in range(1, 100):
+        old = executable.with_name(f"{executable.stem}.old{number if number > 1 else ''}.exe")
+        try:
+            old.unlink(missing_ok=True)
+            return old
+        except OSError:
+            logger.info("%s está em uso; tentando outro nome", old.name)
+    raise UpdateError("há cópias antigas demais do programa em uso; reinicie o computador e tente de novo")
+
+
 def install(new_file: Path, executable: Path) -> Path:
     """Coloca o novo .exe no lugar do atual. Devolve o caminho a abrir."""
-    old = executable.with_name(executable.stem + ".old.exe")
-    old.unlink(missing_ok=True)
-    os.replace(executable, old)            # o .exe em uso pode ser renomeado, não apagado
+    old = _free_old_name(executable)
+    _retry(lambda: os.replace(executable, old))      # o .exe em uso pode ser renomeado, não apagado
     try:
-        os.replace(new_file, executable)
+        _retry(lambda: os.replace(new_file, executable))
     except OSError:
-        os.replace(old, executable)        # desfaz para não deixar o usuário sem programa
+        _retry(lambda: os.replace(old, executable))  # desfaz para não deixar o usuário sem programa
         raise
     return executable
 
 
+def check_folder(executable: Path) -> None:
+    """Antes de baixar 50 MB: dá para gravar na pasta do programa?"""
+    probe = executable.with_name(executable.name + ".teste")
+    try:
+        probe.write_bytes(b"")
+        probe.unlink()
+    except OSError as ex:
+        raise UpdateError(f"o Windows não deixa gravar na pasta do programa ({executable.parent}). Mova o programa "
+                          "para outra pasta, como Documentos, e tente de novo") from ex
+
+
 def cleanup_previous(executable: Path | None = None) -> None:
-    """Apaga o .exe antigo deixado pela última atualização (já não está em uso)."""
+    """Apaga os .exe antigos deixados pelas atualizações (os que já não estão em uso)."""
     executable = executable or current_executable()
     if executable is None:
         return
-    for leftover in (executable.with_name(executable.stem + ".old.exe"),
-                     executable.with_name(executable.name + ".new")):
+    leftovers = [path for path in executable.parent.glob("*.exe")
+                 if re.fullmatch(re.escape(executable.stem) + r"\.old\d*\.exe", path.name, re.IGNORECASE)]
+    for leftover in (*leftovers, executable.with_name(executable.name + ".new")):
         try:
             leftover.unlink(missing_ok=True)
         except OSError:
             pass
+
+
+def end_process_after(seconds: float) -> None:
+    """Se algo travar ao fechar, não deixa o programa preso escondido (e o .exe dele em uso)."""
+    if not getattr(sys, "frozen", False):        # pelo código-fonte (e nos testes) não encerra nada
+        return
+    timer = threading.Timer(seconds, os._exit, (0,))
+    timer.daemon = True
+    timer.start()
 
 
 class CheckWorker(QThread):
@@ -160,6 +206,13 @@ class CheckWorker(QThread):
             self.failed.emit(f"erro inesperado ({type(ex).__name__})")
 
 
+def _discard(path: Path) -> None:
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
 class DownloadWorker(QThread):
     progress = Signal(int)          # porcentagem
     ready = Signal(str)             # caminho do .exe instalado
@@ -173,15 +226,19 @@ class DownloadWorker(QThread):
     def run(self) -> None:
         new_file = self.executable.with_name(self.executable.name + ".new")
         try:
+            check_folder(self.executable)
             download(self.release, new_file,
                      lambda done, total: self.progress.emit(int(done * 100 / total) if total else 0))
             self.ready.emit(str(install(new_file, self.executable)))
         except UpdateError as ex:
+            _discard(new_file)
             self.failed.emit(str(ex))
         except OSError as ex:
-            new_file.unlink(missing_ok=True)
-            self.failed.emit(f"não foi possível trocar o arquivo do programa ({ex.strerror or ex})")
+            logger.exception("Falha ao trocar o arquivo do programa")
+            _discard(new_file)
+            self.failed.emit(f"o Windows não deixou trocar o arquivo do programa ({ex.strerror or ex}). Feche outras "
+                             "janelas do programa e tente de novo, ou clique em Baixar pelo site")
         except Exception as ex:
             logger.exception("Falha ao atualizar")
-            new_file.unlink(missing_ok=True)
+            _discard(new_file)
             self.failed.emit(f"erro inesperado ({type(ex).__name__})")

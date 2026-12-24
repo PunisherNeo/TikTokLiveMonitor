@@ -1,5 +1,11 @@
 # Novidades
 
+## 1.26.1
+
+- **Correção: "não foi possível trocar o arquivo do programa (Acesso negado)" ao atualizar.** Isso acontecia quando uma cópia antiga do programa ainda estava em uso. Agora a atualização continua mesmo assim, e insiste por alguns segundos se o antivírus estiver segurando o arquivo.
+- Se a pasta do programa não permitir gravação, a mensagem explica o que fazer. Quando a atualização falha, aparece também **Baixar pelo site**.
+- Se algo travar ao fechar, o programa termina sozinho em 1 minuto, em vez de ficar aberto escondido.
+
 ## 1.26.0
 
 - **Relatórios: escolha as datas no calendário.** O ícone de calendário, ao lado de Semana, Mês e os outros, abre um calendário: clique no primeiro dia e no último. Também dá para digitar as datas ou usar atalhos, como Últimos 30 dias. Os dias com live têm um pontinho.

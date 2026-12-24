@@ -29,7 +29,7 @@ from services.summary import (LiveSummary, build_summary, duration_text, load_su
                               save_summary)
 from services.sound_player import SoundPlayer
 from services.app_log import logger
-from services.updater import CheckWorker, DownloadWorker, current_executable, is_newer
+from services.updater import CheckWorker, DownloadWorker, current_executable, end_process_after, is_newer
 from services.usernames import clean_username
 from version import VERSION
 from services.monitor import STOPPING, Monitor
@@ -58,6 +58,7 @@ from ui.widgets import (BADGE, IMAGE, GripSplitter, HistoryPanel, HistoryView, L
 REFRESH_MS = 100
 RIVAL_OFF_MS = 60_000        # depois do fim da batalha, tempo até sair da live do adversário
 CANCELLED = "cancelou"
+CLOSE_LIMIT = 60             # segundos para o programa terminar depois de fechar a janela
 ALERT_GRACE = .7             # segundos esperando a página avisar que o alerta apareceu
 ALERT_WAIT_MAX = 60          # numa chuva de presentes, o som não fica esperando mais que isso
 RESUME_CHOICES = {0: "Não perguntar", 30: "Perguntar se voltar em até 30 minutos", 60: "Perguntar se voltar em até 1 hora",
@@ -597,6 +598,8 @@ class MainWindow(QMainWindow):
         self.battle_bar.auto.toggled.connect(self._set_battle_auto)
         self.update_banner.update_requested.connect(self._start_update)
         self.update_banner.notes_requested.connect(self._show_release_notes)
+        self.update_banner.site_requested.connect(
+            lambda: QDesktopServices.openUrl(QUrl(self._release.page_url)) if self._release else None)
         self.update_banner.dismissed.connect(self._skip_update)
         self._update_timer = QTimer(self, interval=UPDATE_EVERY_MS)
         self._update_timer.timeout.connect(self.check_updates)
@@ -1785,6 +1788,7 @@ class MainWindow(QMainWindow):
                 self.monitor.log.emit("error", f"Não foi possível salvar as configurações ({ex.strerror}).")
 
     def closeEvent(self, event) -> None:
+        end_process_after(CLOSE_LIMIT)
         self.config.window_maximized = self.isMaximized()
         self._remember_layout()
         self._save_timer.stop()
