@@ -22,6 +22,11 @@ BATTLE_STARTED = {4, 7}       # OPEN, ACCEPT
 BATTLE_ENDED = {5, 6}         # FINISH, CUT_SHORT
 BATTLE_CANCELLED = {2, 3}     # REJECT, CANCEL
 
+# Selos ao lado do nome (BadgeSceneType da TikTokLive) e situação no fã-clube
+BADGE_SUBSCRIBER = (4, 7)     # SUBSCRIBER, NEW_SUBSCRIBER
+BADGE_FANS = 10
+FAN_INACTIVE = 2
+
 STREAK_TIMEOUT = 60.0    # segundos sem atualização até dar a sequência por encerrada
 
 
@@ -403,7 +408,8 @@ def _identity(event: Any) -> Identity | None:
     follow_info = getattr(user, "follow_info", None)
     status = getattr(follow_info, "follow_status", None) if follow_info is not None else None
     status = status if isinstance(status, int) else None
-    if info is None and status is None:
+    fan_level, super_fan = _fan_level(user), _super_fan(user)
+    if info is None and status is None and fan_level is None and not super_fan:
         return None
     try:
         moderator_badge = bool(getattr(user, "is_moderator", False))
@@ -412,8 +418,38 @@ def _identity(event: Any) -> Identity | None:
     return Identity(follower=bool(getattr(info, "is_follower_of_anchor", False)) or (status or 0) >= 1,
                     mutual=bool(getattr(info, "is_mutual_following_with_anchor", False)) or (status or 0) >= 2,
                     moderator=bool(getattr(info, "is_moderator_of_anchor", False)) or moderator_badge,
-                    subscriber=bool(getattr(info, "is_subscriber_of_anchor", False)),
-                    gift_giver=bool(getattr(info, "is_gift_giver_of_anchor", False)))
+                    subscriber=bool(getattr(info, "is_subscriber_of_anchor", False)) or super_fan,
+                    gift_giver=bool(getattr(info, "is_gift_giver_of_anchor", False)),
+                    fan_level=fan_level, follow_known=info is not None or status is not None)
+
+
+def _badges(user: Any, scenes: tuple[int, ...]) -> list[Any]:
+    return [b for b in getattr(user, "badge_list", None) or [] if _enum_value(getattr(b, "scene_type", 0)) in scenes]
+
+
+def _fan_level(user: Any) -> int | None:
+    """Nível no fã-clube do dono da live (entra-se com o presente Heart Me). O TikTok informa em até três
+    lugares, e nem sempre em todos. 0: fora do fã-clube ou com o selo inativo. None: não informou."""
+    club = getattr(getattr(user, "fans_club", None), "data", None)
+    info = getattr(user, "fans_club_info", None)
+    if club is not None and _enum_value(getattr(club, "user_fans_club_status", 0)) == FAN_INACTIVE:
+        return 0
+    if info is not None and getattr(info, "is_sleeping", False):
+        return 0
+    levels = [_positive(getattr(club, "level", 0)), _positive(getattr(info, "fans_level", 0))]
+    levels += [_positive(getattr(getattr(b, "privilege_log_extra", None), "level", 0))
+               for b in _badges(user, (BADGE_FANS,))]
+    known = [level for level in levels if level]
+    if known:
+        return max(known)
+    # Os selos vieram, mas sem o do fã-clube: a pessoa não faz parte.
+    return 0 if club is not None or info is not None or getattr(user, "badge_list", None) else None
+
+
+def _super_fan(user: Any) -> bool:
+    """Super fã: a assinatura mensal da live."""
+    return (bool(getattr(getattr(user, "subscribe_info", None), "is_subscribed_to_anchor", False))
+            or bool(_badges(user, BADGE_SUBSCRIBER)))
 
 
 def _person(event: Any) -> tuple[str, str, Any]:

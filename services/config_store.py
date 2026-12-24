@@ -29,6 +29,11 @@ class Config:
     # Leitura do chat em voz alta
     tts_enabled: bool = False
     tts_prefix: str = "!"              # só mensagens que começam com isso ("" = todas)
+    tts_everyone: bool = True          # False: só os grupos abaixo (basta estar em um deles)
+    tts_followers: bool = True
+    tts_superfans: bool = False
+    tts_fans: bool = False             # fã-clube (Heart Me) a partir do nível abaixo
+    tts_fan_level: int = 1
     tts_read_name: bool = True         # "Ana disse: …"
     tts_voice: str = ""                # "win:Microsoft Maria…" ou "piper:pt_BR-faber-medium"
     tts_speed: int = 100               # % da velocidade normal
@@ -65,7 +70,7 @@ class Config:
     splitter_log: list[int] = field(default_factory=list)
 
 
-RANGES = {"tts_speed": (50, 200), "tts_volume": (0, 100), "tts_max_chars": (20, 500),
+RANGES = {"tts_speed": (50, 200), "tts_volume": (0, 100), "tts_max_chars": (20, 500), "tts_fan_level": (1, 50),
           "overlay_port": (80, 65535), "overlay_alert_min": (1, 50000), "overlay_alert_seconds": (2, 20),
           "overlay_top_count": (1, 10), "overlay_sound_volume": (0, 100), "overlay_goal_target": (1, 100_000_000),
           "resume_minutes": (0, 1440)}

@@ -5,11 +5,11 @@ import qtawesome as qta
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-                               QListWidgetItem, QMessageBox, QProgressBar, QPushButton, QSlider, QSpinBox,
+                               QListWidgetItem, QMessageBox, QProgressBar, QPushButton, QScrollArea, QSlider, QSpinBox,
                                QVBoxLayout)
 
 from services.config_store import ConfigStore
-from services.tts import TtsWorker, Voice, piper_voice
+from services.tts import TtsWorker, Voice, audience_text, piper_voice
 from ui.theme import Palette
 
 KIND_TEXT = {"windows": "voz do Windows", "piper": "voz neural (Piper)", "kokoro": "voz neural (Kokoro)",
@@ -69,6 +69,22 @@ class TtsPage(QFrame):
         self.read_name.setChecked(config.tts_read_name)
         self.skip_blocked = QCheckBox("Não ler quem está na lista de alerta (pendente ou banido)")
         self.skip_blocked.setChecked(config.tts_skip_blocked)
+        self.everyone = QCheckBox("Todo mundo")
+        self.everyone.setChecked(config.tts_everyone)
+        self.everyone.setToolTip("Desmarque para ler só alguns grupos. Suas próprias mensagens são sempre lidas.")
+        self.followers = QCheckBox("Seguidores")
+        self.followers.setChecked(config.tts_followers)
+        self.superfans = QCheckBox("Super fãs")
+        self.superfans.setChecked(config.tts_superfans)
+        self.superfans.setToolTip("Quem tem a assinatura mensal da sua live")
+        self.fans = QCheckBox("Fã-clube (Heart Me) a partir do nível")
+        self.fans.setChecked(config.tts_fans)
+        self.fans.setToolTip("Quem entrou no seu fã-clube com o presente Heart Me e está com o selo ativo.\n"
+                             "Quem mandar um Heart Me durante a live entra na hora, no nível 1.")
+        self.fan_level = QSpinBox()
+        self.fan_level.setRange(1, 50)
+        self.fan_level.setValue(config.tts_fan_level)
+        self.fan_level.setAccessibleName("Nível mínimo no fã-clube")
         self.speed = _slider(50, 200, config.tts_speed)
         self.speed.setSingleStep(10)
         self.speed.setPageStep(10)
@@ -124,6 +140,22 @@ class TtsPage(QFrame):
         left.setSpacing(12)
         left.addWidget(self.enabled)
         left.addLayout(grid)
+        who = QGridLayout()
+        who.setHorizontalSpacing(16)
+        who.setVerticalSpacing(8)
+        who_title = QLabel("Quem pode ser lido")
+        who_title.setToolTip("Basta estar em um dos grupos marcados")
+        who.addWidget(who_title, 0, 0)
+        who.addWidget(self.everyone, 0, 1)
+        who.addWidget(self.followers, 1, 0)
+        who.addWidget(self.superfans, 1, 1)
+        fans_row = QHBoxLayout()
+        fans_row.addWidget(self.fans)
+        fans_row.addWidget(self.fan_level)
+        fans_row.addStretch(1)
+        who.addLayout(fans_row, 2, 0, 1, 2)
+        who.setColumnStretch(1, 1)
+        left.addLayout(who)
         left.addWidget(self.read_name)
         left.addWidget(self.skip_blocked)
         test_title = QLabel("Testar a voz escolhida")
@@ -137,9 +169,18 @@ class TtsPage(QFrame):
         left.addLayout(stop_row)
         left.addWidget(self.status)
         left.addStretch(1)
-        left_box = QFrame()
-        left_box.setLayout(left)
-        left_box.setFixedWidth(470)
+        inner = QFrame()
+        inner.setObjectName("plain")
+        inner.setStyleSheet("QFrame#plain { background: transparent; }")
+        inner.setLayout(left)
+        left_box = QScrollArea()                 # em janela baixa, rola em vez de espremer
+        left_box.setWidget(inner)
+        left_box.setWidgetResizable(True)
+        left_box.setFrameShape(QFrame.NoFrame)
+        left_box.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        left_box.setStyleSheet("QScrollArea { background: transparent; }")
+        left_box.viewport().setAutoFillBackground(False)
+        left_box.setFixedWidth(490)
 
         # ---- vozes (direita)
         voices_title = QLabel("Vozes em português do Brasil")
@@ -186,12 +227,14 @@ class TtsPage(QFrame):
 
         self.back.clicked.connect(self.back_requested)
         self.sounds.clicked.connect(self.sounds_requested)
-        for widget in (self.enabled, self.read_name, self.skip_blocked):
+        for widget in (self.enabled, self.read_name, self.skip_blocked, self.everyone, self.followers, self.superfans,
+                       self.fans):
             widget.toggled.connect(self._save)
         self.prefix.textChanged.connect(self._save)
         self.speed.valueChanged.connect(self._save)
         self.volume.valueChanged.connect(self._save)
         self.max_chars.valueChanged.connect(self._save)
+        self.fan_level.valueChanged.connect(self._save)
         self.voice_list.currentItemChanged.connect(lambda *_: self._update_buttons())
         self.voice_list.itemDoubleClicked.connect(lambda _item: self.use_selected())
         self.preview.clicked.connect(self.preview_selected)
@@ -428,6 +471,11 @@ class TtsPage(QFrame):
         config.tts_prefix = self.prefix.text().strip()
         config.tts_read_name = self.read_name.isChecked()
         config.tts_skip_blocked = self.skip_blocked.isChecked()
+        config.tts_everyone = self.everyone.isChecked()
+        config.tts_followers = self.followers.isChecked()
+        config.tts_superfans = self.superfans.isChecked()
+        config.tts_fans = self.fans.isChecked()
+        config.tts_fan_level = self.fan_level.value()
         config.tts_speed = self.speed.value()
         config.tts_volume = self.volume.value()
         config.tts_max_chars = self.max_chars.value()
@@ -441,13 +489,19 @@ class TtsPage(QFrame):
         self.speed_label.setText(f"{self.speed.value() / 100:.1f}×".replace(".", ","))
         self.volume_label.setText(f"{self.volume.value()}%")
         config = self.store.config
+        for widget in (self.followers, self.superfans, self.fans):
+            widget.setEnabled(not config.tts_everyone)
+        self.fan_level.setEnabled(config.tts_fans and not config.tts_everyone)
         voice = self.voice(config.tts_voice)
         if not config.tts_enabled:
             self._status("A leitura está desligada.")
         elif voice is None or not voice.installed:
             self._status("Escolha uma voz na lista ao lado para começar a ler.", error=True)
+        elif not audience_text(config):
+            self._status("Nenhum grupo marcado: só as suas próprias mensagens serão lidas.", error=True)
         else:
-            self._status(f"Lendo o chat com a voz {voice.name}.")
+            who = "" if config.tts_everyone else f" Só {audience_text(config)}."
+            self._status(f"Lendo o chat com a voz {voice.name}.{who}")
 
     def _status(self, text: str, error: bool = False) -> None:
         self.status.setText(text)

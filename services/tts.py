@@ -211,6 +211,21 @@ def speech_for(message: str, nickname: str, prefix: str, read_name: bool, limit:
     return f"{name} disse: {text}" if read_name and name else text
 
 
+def may_be_read(config, follows: bool | None, super_fan: bool, fan_level: int) -> bool:
+    """Se a pessoa está em algum dos grupos escolhidos para a leitura."""
+    return (config.tts_everyone or (config.tts_followers and bool(follows)) or (config.tts_superfans and super_fan)
+            or (config.tts_fans and fan_level >= config.tts_fan_level))
+
+
+def audience_text(config) -> str:
+    """Ex.: "seguidores, super fãs ou fã-clube nível 5+"."""
+    groups = [text for on, text in ((config.tts_followers, "seguidores"), (config.tts_superfans, "super fãs"),
+                                    (config.tts_fans, f"fã-clube nível {config.tts_fan_level}+")) if on]
+    if config.tts_everyone:
+        return "todo mundo"
+    return " ou ".join([", ".join(groups[:-1]), groups[-1]] if len(groups) > 1 else groups)
+
+
 # ------------------------------------------------------------ vozes do Windows
 _LANGS = {"416": "Português (Brasil)", "816": "Português (Portugal)", "409": "Inglês (EUA)",
           "809": "Inglês (Reino Unido)", "c0a": "Espanhol", "40a": "Espanhol", "80a": "Espanhol (México)",

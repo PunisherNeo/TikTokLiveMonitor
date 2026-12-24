@@ -38,10 +38,10 @@ def common(method, msg_id=None):
             "createTime": str(int(time.time() * 1000))}
 
 
-def comment(username, nickname, text, msg_id=None, follows=None, mutual=False, moderator=False, status=None):
+def comment(username, nickname, text, msg_id=None, follows=None, mutual=False, moderator=False, status=None, **person):
     """follows: None = o TikTok não manda a identidade; True/False = segue ou não o dono da live.
     status: o "status de seguir" nos dados da pessoa (0 não segue, 1 segue, 2 amigos)."""
-    data = {"common": common("WebcastChatMessage", msg_id), "user": user(username, nickname), "content": text}
+    data = {"common": common("WebcastChatMessage", msg_id), "user": user(username, nickname) | person, "content": text}
     if status is not None:
         data["user"]["followInfo"] = {"followStatus": str(status), "followerCount": "10"}
     if follows is not None:

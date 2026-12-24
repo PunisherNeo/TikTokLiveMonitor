@@ -17,14 +17,14 @@ from models.events import (Activity, BattleRecord, BattleUpdate, ChatMessage, Gi
                            format_int, format_moment, person_label)
 from services.alert_sounds import AlertSounds
 from services.blacklist import RESOLVED, STATUS_LABELS, Blacklist
-from services.tts import TtsWorker, speech_for
+from services.tts import TtsWorker, audience_text, may_be_read, speech_for
 from services.config_store import ConfigStore
 from services.friendly_errors import KEY_HINT
 from services.goals import GoalBoard, Reached
 from services.interactions import FOLLOW_ID, SHARE_ID, STICKER_ID, InteractionStore, sticker_key
 from services.library_sync import LibrarySyncWorker
 from services.event_processor import LimitedMemory
-from services.likes import CommentBoard, FollowBook, GiftBoard, LikeBoard
+from services.likes import CommentBoard, FanBook, FollowBook, GiftBoard, LikeBoard
 from services.live_session import SAVE_EVERY, LiveFile, SavedLive, dump_board, restore_board
 from services.summary import (LiveSummary, build_summary, duration_text, load_summaries, plural, replace_summary,
                               save_summary)
@@ -80,6 +80,10 @@ def badges(identity: Identity | None) -> tuple[tuple[str, str], ...]:
     return tuple((name, BADGE) for name in names if name)
 
 
+def _follows(identity: Identity | None) -> bool | None:
+    return identity.follows if identity is not None and identity.follow_known else None
+
+
 def identity_tip(identity: Identity | None, host: str) -> str:
     if identity is None:
         return ""
@@ -98,7 +102,7 @@ def chat_line(message: ChatMessage, mark: Mark = None, host: str = "você") -> L
         (f": {one_line(message.message)}", "text"),
     ), tooltip=_tip(mark[1] if mark else "", identity_tip(message.identity, host)), nickname=message.nickname,
         username=message.username, message=message.message, live_username=message.live_username,
-        follows=message.identity.follows if message.identity else None, kind="chat")
+        follows=_follows(message.identity), kind="chat")
 
 
 def social_line(activity: Activity) -> Line:
@@ -130,7 +134,7 @@ def gift_line(gift: GiftReceived, mark: Mark = None, host: str = "você") -> Lin
         (gift.coins_text(), "muted" if gift.diamond_total is None else "diamond"),
     ), tooltip="\n".join(details), nickname=gift.nickname, username=gift.username,
         message=f"enviou {gift.gift_label()} × {format_int(gift.quantity)}", live_username=gift.live_username,
-        follows=gift.identity.follows if gift.identity else None, kind="gift")
+        follows=_follows(gift.identity), kind="gift")
 
 
 def goal_text(reached: Reached) -> str:
@@ -180,6 +184,7 @@ class MainWindow(QMainWindow):
         self.comments = CommentBoard()
         self.gifters = GiftBoard()
         self.follow_book = FollowBook()
+        self.fan_book = FanBook()
         self._session_battles: list[BattleRecord] = []
         self._earlier_results: list[str | None] = []      # batalhas de antes da interrupção
         self.live_file = LiveFile(store.path.parent / "sessao.json")
@@ -205,6 +210,7 @@ class MainWindow(QMainWindow):
                 store.config.tts_voice = voice
                 store.save()
         self._tts_dropped = False
+        self._tts_filtered = False               # já avisou que alguém ficou de fora nesta live
         self.overlay = OverlayServer(on_shown=self._alert_shown.emit)
         self.alert_sounds = AlertSounds(self.config, self.interactions)
         self._alert_ids = itertools.count(1)
@@ -912,6 +918,14 @@ class MainWindow(QMainWindow):
         text = speech_for(message.message, message.nickname, c.tts_prefix, c.tts_read_name, c.tts_max_chars)
         if text is None:
             return
+        host = message.username.casefold() == message.live_username.casefold()      # você mesmo: sempre lê
+        if not host and not may_be_read(c, self.follow_book.follows(message.username),
+                                        self.fan_book.super_fan(message.username), self.fan_book.level(message.username)):
+            if not self._tts_filtered:
+                self._tts_filtered = True
+                self.monitor.log.emit("info", f"Leitura em voz alta: uma mensagem não foi lida porque só vale para "
+                                              f"{audience_text(c) or 'ninguém (nenhum grupo marcado)'}.")
+            return
         if not self.tts.speak(c.tts_voice, text, c.tts_speed / 100, c.tts_volume / 100) and not self._tts_dropped:
             self._tts_dropped = True
             self.monitor.log.emit("info", "Leitura em voz alta: muitas mensagens de uma vez, algumas não serão lidas.")
@@ -944,6 +958,8 @@ class MainWindow(QMainWindow):
             page.mark_dirty()
             page.refresh_if_needed()
         self.follow_book.reset()
+        self.fan_book.reset()
+        self._tts_filtered = False
         self._session_battles.clear()
         self._earlier_results = []
         self._session_start = datetime.now().astimezone()
@@ -1163,9 +1179,10 @@ class MainWindow(QMainWindow):
 
     # ----------------------------------------------------- eventos da live
     def _my_chat(self, message: ChatMessage) -> None:
-        self._read_aloud(message)
         self.comments.add_count(message.username, message.nickname, 1, message.timestamp)
         self.follow_book.learn(message.username, message.identity)
+        self.fan_book.learn(message.username, message.identity)
+        self._read_aloud(message)
         self.comments_page.mark_dirty()
         self._remember(self._my_seen, message.username)
         self._chat_buffer.append(chat_line(message, self._mark_mine(message.username)))
@@ -1174,6 +1191,7 @@ class MainWindow(QMainWindow):
         self._remember(self._my_seen, gift.username)
         self.gifters.add(gift)
         self.follow_book.learn(gift.username, gift.identity)
+        self.fan_book.gift(gift)
         self.gifts_page.mark_dirty()
         crossed = (gift.event_id or id(gift)) in self._crossed
         mark = ("rival", "Enviado da live do adversário para você") if crossed else self._mark_mine(gift.username)

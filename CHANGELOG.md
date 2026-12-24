@@ -1,5 +1,11 @@
 # Novidades
 
+## 1.30.0
+
+- **Leitura do chat: escolha quem pode ser lido.** Em Sons > Leitura do chat, desmarque **Todo mundo** e escolha seguidores, super fãs ou o fã-clube (Heart Me) a partir do nível que você quiser. Basta a pessoa estar em um dos grupos marcados.
+- Quem mandar um Heart Me durante a live passa a ser lido na hora, como nível 1.
+- Ao passar o mouse sobre os selos do chat, aparece também o nível da pessoa no seu fã-clube.
+
 ## 1.29.0
 
 - **Voz do Google Tradutor na leitura do chat.** É a voz feminina que lê as traduções em português, a primeira da lista em Sons > **Leitura do chat**. Não precisa baixar nada, mas só funciona com internet: o texto das mensagens lidas vai para o Google.

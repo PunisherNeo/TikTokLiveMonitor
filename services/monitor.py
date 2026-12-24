@@ -193,7 +193,7 @@ class Monitor(QObject):
         self.stats.add_message()
         if not self.opponent and self._identity_checked < IDENTITY_SAMPLE:
             self._identity_checked += 1
-            self._identity_seen += message.identity is not None
+            self._identity_seen += message.identity is not None and message.identity.follow_known
             if self._identity_checked == IDENTITY_SAMPLE:
                 if self._identity_seen == 0:
                     self.log.emit("warning", "O TikTok não está informando quem segue você nesta live: os selos e o "

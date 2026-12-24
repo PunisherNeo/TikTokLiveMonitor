@@ -142,7 +142,7 @@ Os três primeiros ganham coroa ou medalha, e a coluna "Segue você?" mostra que
 
 ## Quem segue você
 
-Junto de cada comentário e presente, o TikTok informa se a pessoa segue o dono da live. Ele vem no status de seguir dos dados da pessoa ou na "identidade" do comentário. O programa mostra um selo depois do nome (segue, vocês se seguem, moderador, assinante). O botão ao lado da busca do chat filtra só quem segue ou só quem não segue. O TikTok não documenta essa informação oficialmente: se ela não vier, a pessoa fica sem selo e aparece como "—" nos rankings.
+Junto de cada comentário e presente, o TikTok informa se a pessoa segue o dono da live. Ele vem no status de seguir dos dados da pessoa ou na "identidade" do comentário. O programa mostra um selo depois do nome (segue, vocês se seguem, moderador, super fã). O botão ao lado da busca do chat filtra só quem segue ou só quem não segue. O TikTok não documenta essa informação oficialmente: se ela não vier, a pessoa fica sem selo e aparece como "—" nos rankings.
 
 ## Atividade e resumo da live
 
@@ -165,6 +165,8 @@ Na lista de resumos, **Juntar** une dois ou mais resumos da mesma pessoa, e **Pr
 ## Leitura do chat em voz alta
 
 Na aba de sons, o botão **Leitura do chat** abre as opções. Marque "Ler o chat em voz alta" e escolha um prefixo (padrão `!`): só as mensagens que começam com ele são lidas (`!boa noite` vira "Ana disse: boa noite"). Com o prefixo vazio, todas as mensagens são lidas.
+
+**Quem pode ser lido:** com "Todo mundo" desmarcado, só são lidos os grupos escolhidos: seguidores, super fãs (assinatura mensal) ou membros do fã-clube (Heart Me) a partir de um nível de 1 a 50. Basta estar em um deles. Selo inativo no fã-clube não conta; quem mandar um Heart Me durante a live entra na hora, no nível 1. Suas próprias mensagens são sempre lidas.
 
 Vozes disponíveis:
 - **Google Tradutor** (feminina): a voz que lê as traduções em português do Brasil. Não há o que baixar, mas precisa de internet: o texto de cada mensagem lida vai para o Google. É o mesmo caminho do [gTTS](https://github.com/pndurette/gTTS), que não é um serviço oficial do Google e pode ser limitado ou mudar sem aviso.

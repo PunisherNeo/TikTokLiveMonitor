@@ -90,7 +90,7 @@ class FollowBook:
         self._known: dict[str, bool] = {}
 
     def learn(self, username: str, identity: Identity | None) -> None:
-        if username and identity is not None:
+        if username and identity is not None and identity.follow_known:
             self._known[username.casefold()] = identity.follows
 
     def followed(self, username: str) -> None:
@@ -108,3 +108,41 @@ class FollowBook:
 
     def reset(self) -> None:
         self._known.clear()
+
+
+HEART_ME = 7934                  # o presente de 1 moeda que coloca a pessoa no fã-clube
+
+
+class FanBook:
+    """Nível no fã-clube e super fãs vistos nesta live: nem toda mensagem traz essa informação."""
+
+    def __init__(self):
+        self._levels: dict[str, int] = {}
+        self._joined: set[str] = set()           # mandaram Heart Me agora: contam mesmo se o selo demorar a mudar
+        self._super: set[str] = set()
+
+    def learn(self, username: str, identity: Identity | None) -> None:
+        key = username.casefold()
+        if not key or identity is None:
+            return
+        if identity.fan_level is not None:
+            self._levels[key] = identity.fan_level
+        if identity.subscriber:
+            self._super.add(key)
+
+    def gift(self, gift: GiftReceived) -> None:
+        self.learn(gift.username, gift.identity)
+        if gift.username and (gift.gift_id == HEART_ME or gift.gift_name.strip().casefold() == "heart me"):
+            self._joined.add(gift.username.casefold())
+
+    def level(self, username: str) -> int:
+        key = username.casefold()
+        return max(self._levels.get(key, 0), 1 if key in self._joined else 0)
+
+    def super_fan(self, username: str) -> bool:
+        return username.casefold() in self._super
+
+    def reset(self) -> None:
+        self._levels.clear()
+        self._joined.clear()
+        self._super.clear()

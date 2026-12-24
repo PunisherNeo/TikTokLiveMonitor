@@ -46,6 +46,8 @@ class Identity:
     moderator: bool = False
     subscriber: bool = False         # assinante / super fã
     gift_giver: bool = False         # já enviou presente para o criador alguma vez
+    fan_level: int | None = None     # nível no fã-clube (Heart Me); 0 = fora ou inativo; None = não informado
+    follow_known: bool = True        # False: o TikTok não disse se a pessoa segue
 
     @property
     def follows(self) -> bool:
@@ -58,16 +60,18 @@ class Identity:
         elif self.follower:
             parts = [f"Segue {host}"]
         else:
-            parts = [f"Não segue {host}"]
+            parts = [f"Não segue {host}"] if self.follow_known else []
         if self.moderator:
             parts.append("Moderador")
         if self.subscriber:
-            parts.append("Assinante")
+            parts.append("Super fã")
+        if self.fan_level:
+            parts.append(f"Fã-clube nível {self.fan_level}")
         return " · ".join(parts)
 
     def to_record(self) -> dict[str, bool]:
         return {"segue": self.follows, "mutuo": self.mutual, "moderador": self.moderator,
-                "assinante": self.subscriber}
+                "assinante": self.subscriber, "nivel_fa": self.fan_level}
 
 
 @dataclass(frozen=True, slots=True)
