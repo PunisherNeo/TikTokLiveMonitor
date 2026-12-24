@@ -85,6 +85,10 @@ def _valid(default, value, name: str = "") -> bool:
     return isinstance(value, str)
 
 
+# Saíram do menu e ficam sempre ligadas: um "desligado" salvo por uma versão antiga não vale mais.
+ALWAYS_ON = {"auto_scroll_chat", "auto_scroll_gifts", "check_updates", "show_summary", "battle_disconnect"}
+
+
 class ConfigStore:
     def __init__(self, path: Path):
         self.path = path
@@ -107,7 +111,7 @@ class ConfigStore:
                 pass
             return config
         for item in fields(Config):
-            if item.name in raw and _valid(getattr(config, item.name), raw[item.name], item.name):
+            if item.name in raw and item.name not in ALWAYS_ON and _valid(getattr(config, item.name), raw[item.name], item.name):
                 setattr(config, item.name, raw[item.name])
         if config.theme not in ("dark", "light"):
             config.theme = "dark"

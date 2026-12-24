@@ -19,6 +19,7 @@ from services.alert_sounds import AlertSounds
 from services.blacklist import RESOLVED, STATUS_LABELS, Blacklist
 from services.tts import TtsWorker, speech_for
 from services.config_store import ConfigStore
+from services.friendly_errors import KEY_HINT
 from services.goals import GoalBoard, Reached
 from services.interactions import FOLLOW_ID, SHARE_ID, STICKER_ID, InteractionStore, sticker_key
 from services.library_sync import LibrarySyncWorker
@@ -471,14 +472,8 @@ class MainWindow(QMainWindow):
 
         self.reconnect_action = option("Reconectar automaticamente", "auto_reconnect", lambda value: (
             self.monitor.set_auto_reconnect(value), self.rival.set_auto_reconnect(value)))
-        option("Rolagem automática no chat", "auto_scroll_chat", lambda value: [
-            setattr(p.view, "auto_scroll", value) for p in (self.chat_panel, self.rival_chat)])
-        option("Rolagem automática nos presentes", "auto_scroll_gifts", lambda value: [
-            setattr(p.view, "auto_scroll", value) for p in (self.gift_panel, self.rival_gifts)])
         self.ask_action = option("Perguntar o que gravar ao conectar", "ask_history", self._set_ask_history)
-        option("Procurar atualizações automaticamente", "check_updates", self._set_check_updates)
-        option("Mostrar o resumo da live ao desconectar", "show_summary", lambda value: None)
-        option("Sair da live do adversário 1 minuto depois da batalha", "battle_disconnect", lambda value: None)
+        option("Mostrar novos seguidores e compartilhamentos no chat", "social_in_chat", lambda value: None)
         self.resume_menu = menu.addMenu("Continuar a mesma live depois de uma queda")
         group = QActionGroup(self.resume_menu)
         for minutes, text in RESUME_CHOICES.items():
@@ -488,13 +483,16 @@ class MainWindow(QMainWindow):
             action.triggered.connect(lambda _=False, m=minutes: (setattr(self.config, "resume_minutes", m),
                                                                  self._save_timer.start()))
             group.addAction(action)
-        option("Mostrar novos seguidores e compartilhamentos no chat", "social_in_chat", lambda value: None)
         menu.addSeparator()
         self.summary_action = menu.addAction("Ver resumo desta live")
         self.summary_action.triggered.connect(lambda: self.show_summary())
-        menu.addAction("Overlay da live (OBS / LIVE Studio)…").triggered.connect(self.open_overlay_page)
         menu.addAction("Resumos das lives anteriores…").triggered.connect(self.show_summary_history)
-        menu.addAction("Chave da Euler Stream (opcional)…").triggered.connect(self._edit_key)
+        # Só aparece depois de um erro que se resolve com a chave (a mensagem manda abrir este menu).
+        self.key_action = menu.addAction("Chave da Euler Stream…")
+        self.key_action.triggered.connect(self._edit_key)
+        self.key_action.setVisible(False)
+        for monitor in (self.monitor, self.rival):
+            monitor.log.connect(self._offer_key)
         menu.addAction("Verificar atualizações agora").triggered.connect(lambda: self.check_updates(manual=True))
         version = menu.addAction(f"Versão {VERSION}")
         version.setEnabled(False)
@@ -1596,13 +1594,6 @@ class MainWindow(QMainWindow):
         self.monitor.log.emit("success", "Versão nova instalada. Reabrindo…")
         self.close()
 
-    def _set_check_updates(self, enabled: bool) -> None:
-        if enabled:
-            self._update_timer.start()
-            self.check_updates()
-        else:
-            self._update_timer.stop()
-
     def _info(self, title: str, text: str) -> None:
         box = QMessageBox(QMessageBox.Information, title, text, parent=self)
         box.addButton("OK", QMessageBox.AcceptRole)
@@ -1617,6 +1608,10 @@ class MainWindow(QMainWindow):
         if enabled:                       # volta a perguntar também nas lives marcadas "não perguntar"
             for choice in self.config.history_choices.values():
                 choice["ask"] = True
+
+    def _offer_key(self, _level: str, text: str) -> None:
+        if KEY_HINT in text:
+            self.key_action.setVisible(True)
 
     def _edit_key(self) -> None:
         dialog = QDialog(self)

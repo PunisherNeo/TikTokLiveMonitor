@@ -9,6 +9,7 @@ from PySide6.QtGui import QGuiApplication, QTextCursor
 from services.blacklist import Blacklist
 from services.config_store import ConfigStore
 from services.monitor import Monitor
+from services.friendly_errors import KEY_HINT
 from services.secret_store import SecretStore
 from ui.main_window import MainWindow
 from ui.widgets import HistoryView
@@ -298,3 +299,23 @@ def test_blacklist_file_corruption_is_preserved(tmp_path):
     blacklist.add("a", "A", "m", "l")
     assert not blacklist.add("A", "A", "m", "l")
     assert len(Blacklist(path).entries()) == 1
+
+
+def test_settings_menu_is_short(window, tmp_path):
+    def shown():
+        return [a.text() for a in window.settings_button.menu().actions() if a.isVisible() and a.text()]
+    assert shown()[:4] == ["Reconectar automaticamente", "Perguntar o que gravar ao conectar",
+                           "Mostrar novos seguidores e compartilhamentos no chat",
+                           "Continuar a mesma live depois de uma queda"]
+    assert not any(word in text for text in shown() for word in ("Rolagem", "Overlay", "Chave", "adversário"))
+    window.monitor.log.emit("error", f"Informe uma {KEY_HINT}.")       # só quando a conexão pede
+    assert "Chave da Euler Stream…" in shown()
+
+
+def test_hidden_options_are_always_on(tmp_path):
+    path = tmp_path / "antigo.json"
+    path.write_text('{"auto_scroll_chat": false, "check_updates": false, "show_summary": false, '
+                    '"battle_disconnect": false, "auto_reconnect": false}', encoding="utf-8")
+    config = ConfigStore(path).config
+    assert config.auto_scroll_chat and config.check_updates and config.show_summary and config.battle_disconnect
+    assert not config.auto_reconnect

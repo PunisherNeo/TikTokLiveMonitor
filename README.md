@@ -55,7 +55,7 @@ Quando uma batalha começa, o programa avisa no log, entra no modo batalha e con
 - À esquerda ficam seu chat e seus presentes; à direita, os do adversário.
 - A barra mostra o placar ao vivo e, no fim, vitória, derrota ou empate.
 - No seu chat, o nome aparece em **vermelho** quando a pessoa também apareceu na live do adversário. No chat do adversário, aparece em **verde** quem também esteve na sua live.
-- Um minuto depois do fim da batalha, o programa sai da live do adversário, a não ser que outra batalha comece antes. Dá para desligar em Configurações > "Sair da live do adversário 1 minuto depois da batalha".
+- Um minuto depois do fim da batalha, o programa sai da live do adversário, a não ser que outra batalha comece antes.
 - O botão **Batalhas** mostra o histórico, com adversário, placar e resultado.
 - Os números do adversário não entram nos seus contadores nem nas metas.
 - Arquivos: `batalhas.txt` e `batalhas.jsonl` na pasta do dia; o chat e os presentes do adversário ficam em `adversarios/<usuario>` dentro da pasta do dia.
@@ -81,7 +81,7 @@ A lista é só um controle seu: o programa não bane ninguém no TikTok. Ela fic
 
 ## Se a conexão falhar
 
-Veja o **Log do Sistema** na parte de baixo da janela. A entrada na live passa pelo servidor da Euler Stream, usado pela biblioteca TikTokLive, que limita o número de conexões. Se aparecer aviso de limite, crie uma chave gratuita em eulerstream.com e cole em Configurações (engrenagem) > Chave da Euler Stream. Os detalhes técnicos ficam em `logs\monitor.log`.
+Veja o **Log do Sistema** na parte de baixo da janela. A entrada na live passa pelo servidor da Euler Stream, usado pela biblioteca TikTokLive, que limita o número de conexões. Se aparecer aviso de limite, crie uma chave gratuita em eulerstream.com e cole em Configurações (engrenagem) > Chave da Euler Stream, opção que aparece depois desse aviso. Os detalhes técnicos ficam em `logs\monitor.log`.
 
 ## Atualizações
 

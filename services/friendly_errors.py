@@ -5,6 +5,9 @@ import asyncio
 from dataclasses import dataclass
 
 
+KEY_HINT = "chave no menu de configurações"      # a janela mostra a opção da chave ao ver este trecho
+
+
 @dataclass(frozen=True)
 class Failure:
     text: str
@@ -43,7 +46,7 @@ def describe(ex: BaseException, username: str) -> Failure:
             reason = item.reason
             if reason == tte.SignAPIError.ErrorReason.RATE_LIMIT:
                 return Failure("Limite de conexões do servidor de assinatura (Euler Stream) atingido. "
-                               "Aguarde alguns minutos ou informe uma chave gratuita no menu de configurações.",
+                               f"Aguarde alguns minutos ou informe uma {KEY_HINT} (é gratuita).",
                                True, 60)
             if reason == tte.SignAPIError.ErrorReason.CONNECT_ERROR:
                 return Failure("Sem conexão com o servidor de assinatura (Euler Stream). "
@@ -51,7 +54,7 @@ def describe(ex: BaseException, username: str) -> Failure:
             status = getattr(item.response, "status_code", None)
             if status in (401, 403):
                 return Failure("O servidor de assinatura (Euler Stream) recusou o acesso. "
-                               "Confira a chave no menu de configurações.", False)
+                               f"Confira a {KEY_HINT}.", False)
             return Failure("O servidor de assinatura (Euler Stream) não conseguiu preparar a conexão"
                            f"{f' (código {status})' if status else ''}. Tente de novo em instantes.", True, 15)
     # A biblioteca falha ao montar o erro 429 quando o servidor omite um cabeçalho.

@@ -1,5 +1,11 @@
 # Novidades
 
+## 1.28.1
+
+- **Menu de configurações mais curto.** Rolagem automática (chat e presentes), procurar atualizações, resumo ao desconectar e sair da live do adversário depois da batalha saíram do menu e ficam sempre ligados.
+- "Continuar a mesma live depois de uma queda" passou para o fim das opções.
+- O overlay abre pelo ícone no alto da janela. A chave da Euler Stream só aparece no menu se a conexão avisar que precisa dela.
+
 ## 1.28.0
 
 - **Overlay com foto de perfil:** o Top presenteadores mostra a foto de cada pessoa numa bolinha ao lado do nome, nos quatro estilos. Quem não tem foto aparece com a inicial do nome. Para esconder, desmarque **Mostrar a foto do perfil** nas opções do top.
