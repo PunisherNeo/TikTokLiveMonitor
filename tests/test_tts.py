@@ -198,7 +198,8 @@ def test_page_choose_preview_download_and_read_chat(window, server, wait):
     assert [k for k in keys if k.startswith("kokoro")] == ["kokoro-hq:pm_alex", "kokoro-hq:pf_dora",
                                                            "kokoro-hq:pm_santa"]
     assert keys.index("kokoro-hq:pm_alex") < keys.index("piper:pt_BR-dii-medium")
-    assert keys[0] == "piper:pt_BR-cadu-medium" and "63 MB para baixar" in page.voice_list.item(0).text()
+    assert keys[:2] == ["google:pt-BR", "piper:pt_BR-cadu-medium"]
+    assert "63 MB para baixar" in page.voice_list.item(1).text()
     assert "Escolha uma voz" in page.status.text() or "desligada" in page.status.text()
 
     page.select("piper:pt_BR-faber-medium")

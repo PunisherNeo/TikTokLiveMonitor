@@ -167,6 +167,7 @@ Na lista de resumos, **Juntar** une dois ou mais resumos da mesma pessoa, e **Pr
 Na aba de sons, o botão **Leitura do chat** abre as opções. Marque "Ler o chat em voz alta" e escolha um prefixo (padrão `!`): só as mensagens que começam com ele são lidas (`!boa noite` vira "Ana disse: boa noite"). Com o prefixo vazio, todas as mensagens são lidas.
 
 Vozes disponíveis:
+- **Google Tradutor** (feminina): a voz que lê as traduções em português do Brasil. Não há o que baixar, mas precisa de internet: o texto de cada mensagem lida vai para o Google. É o mesmo caminho do [gTTS](https://github.com/pndurette/gTTS), que não é um serviço oficial do Google e pode ser limitado ou mudar sem aviso.
 - **Vozes do Windows:** as que já vêm instaladas no computador (ex.: Maria, Daniel). Para ter mais, instale o pacote de voz do idioma em Configurações do Windows > Hora e idioma > Fala.
 - **Vozes neurais Piper** ([rhasspy/piper](https://github.com/rhasspy/piper), licença MIT): Cadu, Edresson, Faber e Jeff. O programa baixa o leitor (22 MB, do GitHub) e cada voz (cerca de 63 MB, do Hugging Face) só quando você pede, em `%LOCALAPPDATA%\TikTokLiveMonitor\voz`. Depois funcionam sem internet.
 

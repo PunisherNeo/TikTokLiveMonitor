@@ -1,4 +1,4 @@
-"""Leitura em voz alta: vozes do Windows, vozes Piper e vozes Kokoro (baixadas sob demanda).
+"""Leitura em voz alta: vozes do Windows, do Google Tradutor, Piper e Kokoro (estas baixadas sob demanda).
 
 Vozes do Windows: as que já vêm instaladas (Maria, Daniel…), pelas duas listas do
 sistema (a clássica e a "OneCore" do Windows 10/11).
@@ -39,6 +39,7 @@ from typing import Callable
 from PySide6.QtCore import QThread, Signal
 
 from services.app_log import logger
+from services.google_voice import GoogleVoice, GoogleVoiceError, change_speed
 
 PIPER_ZIP_URL = "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip"
 PIPER_ZIP_SIZE = 22_477_236
@@ -151,9 +152,9 @@ KOKORO_MB = 350                       # modelo completo, com as três vozes
 
 @dataclass(frozen=True)
 class Voice:
-    key: str                 # "win:<id do sistema>", "piper:<voz>" ou "kokoro-hq:<voz>"
+    key: str                 # "win:<id do sistema>", "piper:<voz>", "kokoro-hq:<voz>" ou GOOGLE.key
     name: str
-    kind: str                # "windows", "piper" ou "kokoro"
+    kind: str                # "windows", "google", "piper" ou "kokoro"
     language: str            # "Português (Brasil)", "Inglês"…
     installed: bool
     detail: str = ""         # ex.: "63 MB para baixar"
@@ -169,6 +170,10 @@ class Voice:
     @property
     def commercial(self) -> bool:
         return "não comercial" not in self.license
+
+
+GOOGLE = Voice("google:pt-BR", "Google Tradutor", "google", BRAZIL, True, "precisa de internet", "feminina",
+               source="Google")
 
 
 class TtsError(Exception):
@@ -757,6 +762,7 @@ class TtsWorker(QThread):
         self.audio = folder / "falas"
         self.piper = PiperStore(folder)
         self.kokoro = KokoroStore(folder)
+        self.google = GoogleVoice()
         self._jobs: queue.Queue[Job | None] = queue.Queue()
         self._pending_speech = 0
         self._count = 0
@@ -799,7 +805,7 @@ class TtsWorker(QThread):
     def voices(self) -> list[Voice]:
         if self._windows_cache is None:
             self._windows_cache = windows_voices()
-        return self._windows_cache + self.piper.list() + self.kokoro.list()
+        return self._windows_cache + [GOOGLE] + self.piper.list() + self.kokoro.list()
 
     def current_key(self, key: str) -> str:
         """A voz escolhida, trocada pela de alta qualidade ou "" se ela saiu do programa."""
@@ -819,6 +825,7 @@ class TtsWorker(QThread):
         self._jobs.put(None)
         self.wait(5000)
         self.piper.stop()
+        self.google.close()
 
     def _put(self, job: Job) -> None:
         self._jobs.put(job)
@@ -882,6 +889,9 @@ class TtsWorker(QThread):
             return
         if job.kind == "preview" and kokoro is not None and not self.kokoro.installed():
             raise TtsError("as vozes Kokoro não têm amostra online: baixe o pacote para ouvir a prévia")
+        if job.voice == GOOGLE.key:
+            self.ready.emit(str(self._google(job)), job.volume, job.tag)
+            return
         target = self._new_file(".wav")
         if voice is not None:
             self.piper.synth(voice, job.text, job.speed, target)
@@ -894,6 +904,22 @@ class TtsWorker(QThread):
         else:
             raise TtsError("escolha uma voz para a leitura")
         self.ready.emit(str(target), job.volume, job.tag)
+
+    def _google(self, job: Job) -> Path:
+        try:
+            audio = self.google.mp3(job.text)
+        except GoogleVoiceError as ex:
+            raise TtsError(str(ex)) from ex
+        target = self._new_file(".mp3")
+        target.write_bytes(audio)
+        if abs(job.speed - 1) < .05:
+            return target
+        changed = target.with_suffix(".wav")           # o Google só manda na velocidade normal
+        try:
+            return changed if change_speed(target, changed, job.speed) else target
+        except Exception:
+            logger.warning("Não deu para mudar a velocidade da voz do Google", exc_info=True)
+            return target
 
     def _new_file(self, suffix: str) -> Path:
         self.audio.mkdir(parents=True, exist_ok=True)

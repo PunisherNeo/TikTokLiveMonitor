@@ -12,9 +12,11 @@ from services.config_store import ConfigStore
 from services.tts import TtsWorker, Voice, piper_voice
 from ui.theme import Palette
 
-KIND_TEXT = {"windows": "voz do Windows", "piper": "voz neural (Piper)", "kokoro": "voz neural (Kokoro)"}
-KIND_ORDER = {"piper": 0, "kokoro": 1, "windows": 2}
-ICONS = {"windows": "mdi6.microsoft-windows", "piper": "mdi6.waveform", "kokoro": "mdi6.creation"}
+KIND_TEXT = {"windows": "voz do Windows", "piper": "voz neural (Piper)", "kokoro": "voz neural (Kokoro)",
+             "google": "voz online"}
+KIND_ORDER = {"google": 0, "piper": 1, "kokoro": 2, "windows": 3}
+ICONS = {"windows": "mdi6.microsoft-windows", "piper": "mdi6.waveform", "kokoro": "mdi6.creation", "google": "mdi6.google-translate"}
+NOTHING_TO_DOWNLOAD = ("windows", "google")
 
 
 def _slider(low: int, high: int, value: int) -> QSlider:
@@ -210,7 +212,7 @@ class TtsPage(QFrame):
     # ------------------------------------------------------------ vozes
     def reload(self) -> None:
         selected = self.selected_key()
-        # As de uso não comercial por último; antes, Piper, Kokoro e Windows.
+        # As de uso não comercial por último; antes, Google, Piper, Kokoro e Windows.
         self._voices = sorted(self.worker.voices(),
                               key=lambda v: (not v.commercial, KIND_ORDER[v.kind], v.name.casefold()))
         self.voice_list.blockSignals(True)
@@ -244,6 +246,10 @@ class TtsPage(QFrame):
     def _describe(self, voice: Voice) -> str:
         if voice.kind == "windows":
             return "Voz que já vem instalada no Windows. Funciona sem internet."
+        if voice.kind == "google":
+            return ("A voz do Google Tradutor. Não precisa baixar, mas só funciona com internet: cada mensagem lida é "
+                    "enviada ao Google. Não é um serviço oficial para programas, então o Google pode limitar o uso; "
+                    "tenha outra voz baixada de reserva.")
         if voice.kind == "kokoro":
             text = ("Voz neural Kokoro (licença Apache 2.0, uso comercial permitido), lida pelo sherpa-onnx. "
                     "As três vozes vêm num pacote só")
@@ -285,9 +291,9 @@ class TtsPage(QFrame):
         self.preview.setEnabled(voice is not None and (voice.installed or voice.has_sample))
         self.preview.setToolTip("" if self.preview.isEnabled() or voice is None else
                                 "Esta voz não tem amostra online: baixe para ouvir")
-        self.download.setVisible(voice is not None and voice.kind != "windows" and not voice.installed)
+        self.download.setVisible(voice is not None and voice.kind not in NOTHING_TO_DOWNLOAD and not voice.installed)
         self.download.setEnabled(not busy)
-        self.remove.setVisible(voice is not None and voice.kind != "windows" and voice.installed)
+        self.remove.setVisible(voice is not None and voice.kind not in NOTHING_TO_DOWNLOAD and voice.installed)
         self.use.setEnabled(voice is not None and not busy and voice.key != self.store.config.tts_voice)
         self.use.setText("Baixar e usar esta voz" if voice is not None and not voice.installed else "Usar esta voz")
         self.voice_info.setText(self._describe(voice) if voice else "")
@@ -325,7 +331,7 @@ class TtsPage(QFrame):
 
     def remove_selected(self) -> None:
         voice = self.voice()
-        if voice is not None and voice.kind != "windows" and voice.installed:
+        if voice is not None and voice.kind not in NOTHING_TO_DOWNLOAD and voice.installed:
             self.worker.remove(voice.key)
 
     def confirm_non_commercial(self, voice: Voice) -> bool:

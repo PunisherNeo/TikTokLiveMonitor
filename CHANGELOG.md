@@ -1,5 +1,10 @@
 # Novidades
 
+## 1.29.0
+
+- **Voz do Google Tradutor na leitura do chat.** É a voz feminina que lê as traduções em português, a primeira da lista em Sons > **Leitura do chat**. Não precisa baixar nada, mas só funciona com internet: o texto das mensagens lidas vai para o Google.
+- A velocidade escolhida vale para ela também, sem mudar o tom da voz.
+
 ## 1.28.1
 
 - **Menu de configurações mais curto.** Rolagem automática (chat e presentes), procurar atualizações, resumo ao desconectar e sair da live do adversário depois da batalha saíram do menu e ficam sempre ligados.
