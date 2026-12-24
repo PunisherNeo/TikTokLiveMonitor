@@ -55,8 +55,8 @@ QLabel#statusText {{ font-weight: 600; }}
 QLineEdit {{ background: {p.field}; border: 1px solid {p.border_strong}; border-radius: 8px;
     padding: 7px 10px; selection-background-color: {p.selection}; selection-color: {p.text}; }}
 QLineEdit:focus {{ border-color: {p.accent}; }}
-QSpinBox {{ background: {p.field}; border: 1px solid {p.border_strong}; border-radius: 8px; padding: 6px 8px; }}
-QSpinBox:focus {{ border-color: {p.accent}; }}
+QSpinBox, QTimeEdit {{ background: {p.field}; border: 1px solid {p.border_strong}; border-radius: 8px; padding: 6px 8px; }}
+QSpinBox:focus, QTimeEdit:focus {{ border-color: {p.accent}; }}
 QSpinBox::up-button, QSpinBox::down-button {{ width: 18px; border: none; background: transparent; }}
 QComboBox {{ background: {p.field}; border: 1px solid {p.border_strong}; border-radius: 8px; padding: 6px 10px; }}
 QComboBox::drop-down {{ border: none; background: transparent; width: 26px; }}

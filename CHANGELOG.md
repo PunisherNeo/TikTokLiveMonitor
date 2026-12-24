@@ -1,5 +1,12 @@
 # Novidades
 
+## 1.27.0
+
+- **Metas de moedas: zerar todo dia.** No alto da página das metas (troféu), marque **Zerar todo dia às** e escolha o horário. A cada 24 horas o placar é guardado e começa do zero. Vem desligado.
+- **Placares anteriores:** nada se perde ao zerar. Escolha um placar guardado na lista ao lado de "Placar" para ver as moedas e as recompensas de cada pessoa, e marcar entregas que ficaram pendentes.
+- O botão **Zerar placar** também passou a guardar o placar antes.
+- As faixas de metas continuam iguais depois de zerar.
+
 ## 1.26.1
 
 - **Correção: "não foi possível trocar o arquivo do programa (Acesso negado)" ao atualizar.** Isso acontecia quando uma cópia antiga do programa ainda estava em uso. Agora a atualização continua mesmo assim, e insiste por alguns segundos se o antivírus estiver segurando o arquivo.

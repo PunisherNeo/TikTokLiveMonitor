@@ -2,16 +2,18 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import datetime
 
 import qtawesome as qta
-from PySide6.QtCore import QItemSelectionModel, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QItemSelectionModel, QSize, Qt, QTime, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QGuiApplication
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QFrame, QHBoxLayout, QHeaderView, QLabel, QFormLayout,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFrame, QHBoxLayout, QHeaderView, QLabel, QFormLayout,
                                QLineEdit, QMessageBox, QPushButton, QSpinBox, QStackedLayout, QTableWidget, QTableWidgetItem,
-                               QVBoxLayout, QWidget)
+                               QTimeEdit, QVBoxLayout, QWidget)
 
 from models.events import format_int, person_label
-from services.goals import GoalBoard, Reward, Supporter
+from services.config_store import ConfigStore
+from services.goals import GoalBoard, Reward, Supporter, parse_time
 from ui.theme import Palette
 from ui.widgets import fold, one_line
 
@@ -67,10 +69,13 @@ class GoalsPage(QFrame):
     changed = Signal()
     back_requested = Signal()
 
-    def __init__(self, board: GoalBoard, palette: Palette, on_log: Callable[[str, str], None], parent=None):
+    def __init__(self, board: GoalBoard, palette: Palette, on_log: Callable[[str, str], None], store: ConfigStore,
+                 parent=None):
         super().__init__(parent)
         self.setObjectName("card")
-        self.board = board
+        self.current = board                     # o que está contando agora
+        self.board = board                       # o que está na tela (pode ser um guardado)
+        self._store = store
         self._p = palette
         self._log = on_log
         self._dirty = False
@@ -86,6 +91,21 @@ class GoalsPage(QFrame):
         top.setSpacing(12)
         top.addWidget(title)
         top.addWidget(self.summary, 1)
+        config = store.config
+        self.daily = QCheckBox("Zerar todo dia às")
+        self.daily.setChecked(config.goals_daily)
+        self.daily.setToolTip("A cada 24 horas, nesse horário, o placar é guardado em Placares anteriores e começa do\n"
+                              "zero. Se o programa estiver fechado na hora, isso acontece quando ele abrir.")
+        at = parse_time(config.goals_daily_time)
+        self.daily_time = QTimeEdit(QTime(at.hour, at.minute))
+        self.daily_time.setDisplayFormat("HH:mm")
+        self.daily_time.setButtonSymbols(QTimeEdit.NoButtons)
+        self.daily_time.setAccessibleName("Horário de zerar o placar")
+        self.daily_time.setToolTip("Escolha um horário em que você não costuma estar em live")
+        self.daily_time.setFixedWidth(66)
+        self.daily_time.setEnabled(config.goals_daily)
+        top.addWidget(self.daily)
+        top.addWidget(self.daily_time)
         top.addWidget(self.back)
 
         # ---- faixas
@@ -137,6 +157,7 @@ class GoalsPage(QFrame):
         left_box = QWidget()
         left_box.setLayout(left)
         left_box.setFixedWidth(330)
+        self._tier_box = left_box
         left.setContentsMargins(0, 0, 0, 0)
 
         # ---- placar
@@ -152,7 +173,12 @@ class GoalsPage(QFrame):
         self.only_pending = QCheckBox("Só com recompensa a entregar")
         head = QHBoxLayout()
         head.setSpacing(10)
+        self.which = QComboBox()
+        self.which.setAccessibleName("Qual placar mostrar")
+        self.which.setToolTip("Os placares anteriores ficam guardados, e dá para marcar entregas neles")
+        self.which.setMinimumWidth(225)
         head.addWidget(board_title)
+        head.addWidget(self.which)
         head.addStretch(1)
         head.addWidget(self.only_pending)
         head.addWidget(self.search)
@@ -209,6 +235,10 @@ class GoalsPage(QFrame):
         self.undeliver.clicked.connect(lambda: self._mark(False))
         self.copy.clicked.connect(self._copy)
         self.reset.clicked.connect(self._reset)
+        self.which.currentIndexChanged.connect(self._choose_board)
+        self.daily.clicked.connect(self._daily_clicked)
+        self.daily_time.timeChanged.connect(self._daily_time_changed)
+        self._fill_boards()
         self.search.textChanged.connect(self.reload)
         self.only_pending.toggled.connect(self.reload)
         self.table.itemSelectionChanged.connect(self._update_buttons)
@@ -226,6 +256,9 @@ class GoalsPage(QFrame):
 
     def reload(self) -> None:
         self._dirty = False
+        past = self.board is not self.current
+        self._tier_box.setEnabled(not past)          # as faixas de um placar guardado não mudam mais
+        self.reset.setVisible(not past)
         self._reload_tiers()
         selected = {name.casefold() for name in self.selected()}
         terms = fold(self.search.text()).split()
@@ -250,7 +283,9 @@ class GoalsPage(QFrame):
         self.table.setUpdatesEnabled(True)
         total = len(self.board.supporters())
         pending = self.board.pending_count()
-        parts = [f"Contando desde {self.board.since_text()}", f"{total} {'pessoa' if total == 1 else 'pessoas'}"]
+        period = f"De {self.board.since_text()} a {self.board.until_text()}" if past else \
+            f"Contando desde {self.board.since_text()}"
+        parts = [period, f"{total} {'pessoa' if total == 1 else 'pessoas'}"]
         if pending:
             parts.append(f"{pending} {'recompensa' if pending == 1 else 'recompensas'} a entregar")
         self.summary.setText(" · ".join(parts))
@@ -326,7 +361,11 @@ class GoalsPage(QFrame):
 
     # ----------------------------------------------------------------- ações
     def _changed(self) -> None:
-        self.mark_dirty()
+        if self.board is self.current:
+            self.mark_dirty()
+        else:
+            self._save_board(self.board)
+            self._fill_boards()                      # o "a entregar" da lista mudou
         self.reload()
         self.changed.emit()
 
@@ -393,18 +432,109 @@ class GoalsPage(QFrame):
     def _reset(self) -> None:
         box = QMessageBox(QMessageBox.Question, "Zerar placar",
                           "Zerar as moedas de todas as pessoas e começar a contar de novo?\n"
-                          "As faixas de metas continuam iguais.", parent=self)
+                          "O placar de agora fica guardado na lista de placares anteriores, e as faixas de metas "
+                          "continuam iguais.", parent=self)
         confirm = box.addButton("Zerar", QMessageBox.AcceptRole)
         box.addButton("Cancelar", QMessageBox.RejectRole)
         box.exec()
         if box.clickedButton() is confirm:
-            self.board.reset()
-            self._changed()
-            self._log("info", "Placar das metas zerado.")
+            self.start_new_board("Placar das metas guardado e zerado.")
+
+    # ---------------------------------------------------- placares guardados
+    def start_new_board(self, message: str) -> bool:
+        """Guarda o placar atual e começa outro."""
+        had_people = bool(self.current.supporters())
+        self._save_timer.stop()
+        try:
+            self.current.store_and_reset()
+        except OSError as ex:
+            self._log("error", f"O placar das metas não foi zerado: não deu para guardá-lo ({ex.strerror or ex}).")
+            self._save_timer.start()
+            return False
+        self._save()
+        self._fill_boards()
+        self.reload()
+        self.changed.emit()
+        if had_people:
+            self._log("info", message)
+        return True
+
+    def check_day(self, now: datetime | None = None) -> None:
+        """Chamado de tempos em tempos: chegou a hora de zerar?"""
+        config = self._store.config
+        now = now or datetime.now().astimezone()
+        if config.goals_daily and self.current.is_due(parse_time(config.goals_daily_time), now,
+                                                      config.goals_daily_from):
+            if not self.start_new_board("Novo dia: o placar das metas foi guardado em Placares anteriores e zerado."):
+                config.goals_daily_from = now.isoformat(timespec="seconds")      # não insiste a cada minuto
+
+    def _fill_boards(self) -> None:
+        shown = self.board.path
+        self.which.blockSignals(True)
+        self.which.clear()
+        self.which.addItem("Atual", self.current)
+        for board in self.current.previous():
+            if board.path == shown:
+                self.board = board
+            pending = board.pending_count()
+            self.which.addItem(f"Até {board.until_text()[:5]} {board.until_text()[-5:]}" + (f" · {pending} a entregar" if pending else ""), board)
+        index = next((i for i in range(self.which.count()) if self.which.itemData(i).path == shown), 0)
+        self.which.setCurrentIndex(index)
+        self.board = self.which.itemData(index)
+        self.which.setVisible(self.which.count() > 1)
+        self.which.blockSignals(False)
+
+    def _choose_board(self, index: int) -> None:
+        self.board = self.which.itemData(index) or self.current
+        self.table.clearSelection()
+        self.reload()
+
+    def _ask_first_reset(self) -> bool | None:
+        """Ao ligar com um placar que já passou de um dia: zerar já? None = desistiu."""
+        box = QMessageBox(QMessageBox.Question, "Zerar todo dia",
+                          f"O placar de agora conta desde {self.current.since_text()}. Quer guardar e zerar já, ou "
+                          f"deixar para a próxima vez, às {self.daily_time.time().toString('HH:mm')}?", parent=self)
+        now = box.addButton("Zerar já", QMessageBox.AcceptRole)
+        later = box.addButton("Só na próxima", QMessageBox.DestructiveRole)
+        box.addButton("Cancelar", QMessageBox.RejectRole)
+        box.exec()
+        return True if box.clickedButton() is now else False if box.clickedButton() is later else None
+
+    def _daily_clicked(self, on: bool) -> None:
+        now = datetime.now().astimezone()
+        at = parse_time(self.daily_time.time().toString("HH:mm"))
+        reset_now = False
+        if on and self.current.supporters() and self.current.is_due(at, now):
+            answer = self._ask_first_reset()
+            if answer is None:
+                self.daily.setChecked(False)
+                return
+            reset_now = answer
+        self._save_daily(now)
+        if reset_now:
+            self.start_new_board("Placar das metas guardado e zerado.")
+
+    def _daily_time_changed(self, _time) -> None:
+        self._save_daily(datetime.now().astimezone())
+
+    def _save_daily(self, now: datetime) -> None:
+        """Vale daqui para a frente: mudar o horário não zera por uma hora que já passou."""
+        config = self._store.config
+        config.goals_daily = self.daily.isChecked()
+        config.goals_daily_time = self.daily_time.time().toString("HH:mm")
+        config.goals_daily_from = now.isoformat(timespec="seconds")
+        self.daily_time.setEnabled(config.goals_daily)
+        try:
+            self._store.save()
+        except OSError as ex:
+            self._log("error", f"Não foi possível salvar as configurações ({ex.strerror or ex}).")
 
     def _save(self) -> None:
+        self._save_board(self.current)
+
+    def _save_board(self, board: GoalBoard) -> None:
         try:
-            self.board.save()
+            board.save()
         except OSError as ex:
             self._log("error", f"Não foi possível salvar as metas ({ex.strerror or ex}).")
 

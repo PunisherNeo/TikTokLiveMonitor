@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, time, timedelta
 from pathlib import Path
 
 from models.events import GiftReceived, format_int
+from services.app_log import logger
 
 DEFAULT_TIERS = [(300, "Nome no mural", True), (1000, "Recompensa especial", False)]
 
@@ -56,14 +58,36 @@ class Reward:
         return max(0, self.earned - self.delivered)
 
 
+def parse_time(text: str) -> time:
+    match = re.fullmatch(r"(\d{1,2}):(\d{2})", text or "")
+    hour, minute = (int(match[1]), int(match[2])) if match else (6, 0)
+    return time(hour, minute) if hour < 24 and minute < 60 else time(6, 0)
+
+
+def last_turn(now: datetime, at: time) -> datetime:
+    """A última vez que o relógio passou por esse horário."""
+    turn = now.replace(hour=at.hour, minute=at.minute, second=0, microsecond=0)
+    return turn if turn <= now else turn - timedelta(days=1)
+
+
+def _moment(text: str) -> datetime | None:
+    try:
+        return datetime.fromisoformat(text).astimezone()
+    except (TypeError, ValueError):
+        return None
+
+
 class GoalBoard:
-    """Soma as moedas por pessoa desde o último "zerar". Gravado em metas.json."""
+    """Soma as moedas por pessoa desde o último "zerar". Gravado em metas.json.
+
+    Ao zerar, o placar inteiro (com as entregas) vai para a pasta metas_anteriores, num arquivo igual a este."""
 
     def __init__(self, path: Path):
         self.path = path
         self.warning: str | None = None
         self.tiers: list[Tier] = [Tier(c, r, repeat) for c, r, repeat in DEFAULT_TIERS]
         self.since = _now()
+        self.until = ""                      # só nos placares guardados: quando terminou
         self._people: dict[str, Supporter] = {}
         self._load()
 
@@ -93,17 +117,23 @@ class GoalBoard:
             return
         self.tiers = sorted(tiers, key=lambda t: t.coins)
         self.since = str(raw.get("since") or self.since)
+        self.until = str(raw.get("until") or "")
         self._people = people
 
     def save(self) -> None:
+        self._write(self.path, {})
+
+    def _write(self, path: Path, extra: dict) -> None:
         data = {
             "since": self.since,
+            **({"until": self.until} if self.until else {}),
+            **extra,
             "tiers": [{"coins": t.coins, "reward": t.reward, "repeat": t.repeat} for t in self.tiers],
             "supporters": [vars(p) for p in self._people.values()],
         }
-        temp = self.path.with_suffix(".json.tmp")
+        temp = path.with_suffix(".json.tmp")
         temp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.replace(temp, self.path)
+        os.replace(temp, path)
 
     # -------------------------------------------------------------- metas
     def set_tier(self, coins: int, reward: str, repeat: bool = False) -> None:
@@ -182,11 +212,45 @@ class GoalBoard:
         self._people.clear()
         self.since = _now()
 
+    # --------------------------------------------------- zerar guardando
+    @property
+    def archive(self) -> Path:
+        return self.path.parent / "metas_anteriores"
+
+    def is_due(self, at: time, now: datetime, not_before: str = "") -> bool:
+        """Já passou do horário de zerar desde que esta contagem começou?"""
+        starts = [m for m in (_moment(self.since), _moment(not_before)) if m is not None]
+        return bool(starts) and max(starts) < last_turn(now, at)
+
+    def store_and_reset(self) -> Path | None:
+        """Guarda o placar em metas_anteriores e começa outro. Se não der para guardar, não zera (OSError)."""
+        saved = None
+        if self._people:
+            self.archive.mkdir(parents=True, exist_ok=True)
+            now = datetime.now()
+            saved = self.archive / f"{now:%Y-%m-%d_%H%M%S}.json"
+            self._write(saved, {"until": _now()})
+        self.reset()
+        return saved
+
+    def previous(self, limit: int = 120) -> list["GoalBoard"]:
+        """Placares guardados, do mais novo para o mais antigo."""
+        result = []
+        for path in sorted(self.archive.glob("????-??-??_??????.json"), reverse=True)[:limit]:
+            board = GoalBoard(path)
+            if board.warning:
+                logger.warning(board.warning)
+            elif board.supporters():
+                result.append(board)
+        return result
+
     def since_text(self) -> str:
-        try:
-            return f"{datetime.fromisoformat(self.since):%d/%m/%Y %H:%M}"
-        except ValueError:
-            return ""
+        moment = _moment(self.since)
+        return f"{moment:%d/%m/%Y %H:%M}" if moment else ""
+
+    def until_text(self) -> str:
+        moment = _moment(self.until)
+        return f"{moment:%d/%m/%Y %H:%M}" if moment else ""
 
 
 def _now() -> str:

@@ -71,7 +71,7 @@ O ícone de troféu abre as metas. Cadastre faixas (por exemplo, 300 moedas = no
 
 Quando alguém atinge uma faixa, aparece um aviso nos presentes e no log ("3ª vez", quando repete), e o troféu mostra quantas recompensas faltam entregar. Selecione a pessoa e use **Entregar 1** (uma de cada vez) ou **Entregar tudo**.
 
-A contagem continua entre sessões e reaberturas do programa até você clicar em **Zerar placar**. Presentes sem preço informado não entram. Tudo fica em `metas.json`.
+A contagem continua entre sessões e reaberturas do programa até você clicar em **Zerar placar**. Com **Zerar todo dia às** ligado, ela recomeça a cada 24 horas no horário escolhido (se o programa estiver fechado, ao abrir). Nos dois casos, o placar antigo fica guardado em `metas_anteriores` e pode ser escolhido na lista ao lado de "Placar". Presentes sem preço informado não entram. Tudo fica em `metas.json`.
 
 ## Blacklist
 

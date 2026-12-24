@@ -319,7 +319,7 @@ class MainWindow(QMainWindow):
         self.pages = QStackedWidget()
         self.pages.addWidget(self.body)
         self.pages.addWidget(self.blacklist_page)
-        self.goals_page = GoalsPage(self.goals, self._p, self.monitor.log.emit)
+        self.goals_page = GoalsPage(self.goals, self._p, self.monitor.log.emit, self.store)
         self.pages.addWidget(self.goals_page)
         follows = self.follow_book.follows
         self.gifts_page = GiftsPage(self.gifters, self._p, self.monitor.log.emit, follows)
@@ -630,6 +630,10 @@ class MainWindow(QMainWindow):
         self.monitor.stats_changed.connect(lambda: setattr(self, "_stats_dirty", True))
         self.monitor.log.connect(self._add_log)
         self._recover_interrupted()
+        self.goals_page.check_day()
+        self._day_timer = QTimer(self, interval=20_000)
+        self._day_timer.timeout.connect(self.goals_page.check_day)
+        self._day_timer.start()
 
     # -------------------------------------------------------------- conexão
     def _toggle_connection(self) -> None:

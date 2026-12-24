@@ -8,7 +8,7 @@ from models.events import BattleRecord, GiftReceived
 from services.blacklist import Blacklist
 from services.config_store import ConfigStore
 from services.event_processor import EventProcessor
-from services.goals import GoalBoard
+from services.goals import GoalBoard, last_turn, parse_time
 from services.monitor import Monitor
 from services.secret_store import SecretStore
 from ui.battle import load_battles
@@ -491,3 +491,85 @@ def test_leaves_rival_after_battle(window, server, wait):
     window.config.battle_disconnect = False
     finish(4)
     assert not timer.isActive()
+
+
+# ------------------------------------------------- zerar o placar todo dia
+def at(day, hour, minute=0):
+    return datetime(2026, 12, day, hour, minute).astimezone()
+
+
+def test_daily_turn(tmp_path):
+    six = parse_time("06:00")
+    assert parse_time("x") == six and parse_time("25:00") == six and parse_time("23:30").hour == 23
+    assert last_turn(at(20, 5, 59), six) == at(19, 6) and last_turn(at(20, 6), six) == at(20, 6)
+    board = GoalBoard(tmp_path / "metas.json")
+    board.since = at(20, 22).isoformat()
+    assert not board.is_due(six, at(21, 5, 59))           # live que atravessa a meia-noite não é cortada
+    assert board.is_due(six, at(21, 6)) and board.is_due(six, at(25, 1))
+    assert not board.is_due(six, at(21, 9), at(21, 8).isoformat())      # ligou às 8h: só no dia seguinte
+    assert board.is_due(six, at(22, 6), at(21, 8).isoformat())
+
+
+def test_store_and_reset_keeps_everything(tmp_path):
+    board = GoalBoard(tmp_path / "metas.json")
+    assert board.store_and_reset() is None and board.previous() == []         # vazio não gera arquivo
+    board.add_gift(gift("ana", 900))
+    board.deliver_one(["ana"])
+    tiers = list(board.tiers)
+    board.store_and_reset()
+    assert board.supporters() == [] and board.tiers == tiers
+    old, = board.previous()
+    assert old.get("ana").coins == 900 and old.pending_count() == 2 and old.until_text() and old.since_text()
+    old.mark_delivered(["ana"])
+    old.save()
+    again, = board.previous()
+    assert again.pending_count() == 0 and again.until == old.until
+
+
+def test_store_failure_does_not_reset(tmp_path):
+    board = GoalBoard(tmp_path / "metas.json")
+    board.add_gift(gift("ana", 900))
+    (tmp_path / "metas_anteriores").write_text("não é pasta")
+    with pytest.raises(OSError):
+        board.store_and_reset()
+    assert board.get("ana").coins == 900
+
+
+def test_daily_reset_on_page(window, monkeypatch):
+    page, config = window.goals_page, window.config
+    assert not config.goals_daily and page.which.isHidden()
+    window.goals.add_gift(gift("ana", 900))
+    window.goals.since = at(20, 22).isoformat()
+    page.check_day(at(21, 7))
+    assert window.goals.get("ana")                          # desligado: nunca zera
+    config.goals_daily = True
+    page.check_day(at(21, 5))
+    assert window.goals.get("ana")
+    page.check_day(at(21, 7))
+    assert not window.goals.supporters() and not page.which.isHidden() and page.which.count() == 2
+    assert json.loads((window.store.path.parent / "metas.json").read_text("utf-8"))["supporters"] == []
+    window.goals.add_gift(gift("bia", 300))
+    page.which.setCurrentIndex(1)                           # placar guardado: entregas ainda valem
+    assert page.table.rowCount() == 1 and page.table.item(0, 3).text() == "900"
+    assert page.reset.isHidden() and not page._tier_box.isEnabled()
+    page.table.selectRow(0)
+    page._mark(True)
+    assert page.board is not page.current and page.board.pending_count() == 0
+    assert page.current.previous()[0].pending_count() == 0 and "entregar" not in page.which.currentText()
+    page.which.setCurrentIndex(0)
+    assert page.board is window.goals and page.table.item(0, 3).text() == "300"
+
+
+@pytest.mark.parametrize("answer,on,kept", [(True, True, False), (False, True, True), (None, False, True)])
+def test_turning_on_with_old_board_asks(window, monkeypatch, answer, on, kept):
+    page = window.goals_page
+    window.goals.add_gift(gift("ana", 900))
+    now = datetime.now().astimezone()
+    window.goals.since = (now - timedelta(days=5)).isoformat()
+    monkeypatch.setattr(page, "_ask_first_reset", lambda: answer)
+    page.daily.click()
+    page.check_day()
+    assert page.daily.isChecked() == window.config.goals_daily == on
+    assert bool(window.goals.get("ana")) == kept
+    assert len(window.goals.previous()) == (0 if kept else 1)
+    assert ConfigStore(window.store.path).config.goals_daily == on
