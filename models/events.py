@@ -181,6 +181,7 @@ class Participant:
     nickname: str
     username: str
     room_id: str | None
+    avatar_url: str | None = None      # foto de perfil (endereço que vence em alguns dias)
 
     def label(self) -> str:
         if self.nickname or self.username:
@@ -197,6 +198,7 @@ class BattleUpdate:
     my_score: int | None = None
     opponent_score: int | None = None
     started_at: datetime | None = None
+    me: Participant | None = None      # o dono da live monitorada, se o TikTok o descreveu
 
     @property
     def opponent(self) -> Participant | None:

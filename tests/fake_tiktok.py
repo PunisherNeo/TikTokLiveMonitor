@@ -102,15 +102,17 @@ def gift(username, nickname, gift_id=5655, name="Rose", count=1, end=1, price=1,
     return GiftEvent.from_dict(data)
 
 
-def anchor(user_id, nickname, username, room):
-    return {"key": str(user_id), "value": {"user": {"userId": str(user_id), "nickName": nickname,
-                                                    "displayId": username, "roomId": str(room)}}}
+def anchor(user_id, nickname, username, room, photo=None):
+    person = {"userId": str(user_id), "nickName": nickname, "displayId": username, "roomId": str(room)}
+    if photo:
+        person["avatarThumb"] = {"urlList": photo}
+    return {"key": str(user_id), "value": {"user": person}}
 
 
-def battle(action, battle_id=900, scores=None, rival=("Rival", "outra_live", ROOM2)):
+def battle(action, battle_id=900, scores=None, rival=("Rival", "outra_live", ROOM2), photo=None):
     """action: 4 = começou, 5 = terminou, 3 = cancelada."""
     data = {"common": common("WebcastLinkMicBattle"), "battleId": str(battle_id), "action": action,
-            "anchorsInfo": [anchor(11, "Eu", "live_exemplo", ROOM), anchor(22, *rival)]}
+            "anchorsInfo": [anchor(11, "Eu", "live_exemplo", ROOM, photo), anchor(22, *rival)]}
     if scores:
         data["battleResult"] = {"11": {"userId": "11", "score": str(scores[0])},
                                 "22": {"userId": "22", "score": str(scores[1])}}

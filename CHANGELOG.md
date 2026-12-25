@@ -1,5 +1,12 @@
 # Novidades
 
+## 1.40.0
+
+- **Overlay: placar da batalha.** Uma peça nova e bem limpa: a sua foto, um X, a foto do oponente e os pontos subindo ao vivo. Aparece sozinha quando a batalha começa. Quem está na frente ganha destaque, e no fim a coroa cai em quem venceu.
+- **Vitórias da série:** ligue **Mostrar as vitórias de cada um** para ver bolinhas que enchem a cada batalha vencida, em melhor de 3, 5 ou 7, ou só a contagem. O programa conta sozinho as batalhas seguidas contra o mesmo oponente, e dá para acertar à mão ou zerar.
+- Dois formatos (pontos embaixo das fotos ou tudo em linha), cor de cada lado pela paleta, nomes opcionais e quanto tempo o resultado fica na tela, inclusive até a próxima batalha.
+- Para usar: Overlay > **Batalha**, copie o link e adicione na sua cena.
+
 ## 1.39.0
 
 - **Exportar e importar lives.** Dá para mandar uma live inteira para outro computador: o resumo, o chat, os presentes, a atividade e as batalhas vão num arquivo só. Clique em **Exportar** no resumo da live, ou selecione uma ou mais em **Resumos anteriores**.

@@ -16,8 +16,9 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
-from models.events import Activity, GiftReceived, SessionStats, single_line
+from models.events import Activity, BattleUpdate, GiftReceived, Participant, SessionStats, single_line
 from services.app_log import logger
+from services.battle_series import BEST_OF
 from services.gift_images import _safe_url
 from services.gift_jar import ART as JAR_ART, jar_state
 from services.likes import GiftBoard, LikeBoard, RankBoard
@@ -25,7 +26,7 @@ from services.mascot import art as mascot_art, mascot_state
 from services.overlay_page import PAGE
 from services.paths import resource_path
 
-VIEWS = ("alerta", "top", "curtidas", "meta", "mascote", "pote", "tudo")
+VIEWS = ("alerta", "top", "curtidas", "meta", "batalha", "mascote", "pote", "tudo")
 # O TikTok LIVE Studio não aceita "localhost" nem 127.0.0.1 como link: exige um nome com ponto.
 # localtest.me é um domínio público que sempre aponta para o próprio computador (127.0.0.1).
 STUDIO_HOST = "localtest.me"
@@ -42,11 +43,13 @@ THEMES = {"padrao": ("Padrão", DEFAULT_COLOR), "gatinhos": ("Gatinhos neon", "#
           "fofo": ("Gatinho fofo", "#C2553D"), "fofoneon": ("Gatinho fofo neon", "#A23BFF"),
           "clean": ("Clean", "#FF9BDD"), "anonovo": ("Ano Novo", "#FFD35C")}
 CLEAN = ("clean", "anonovo")             # sem painel, direto sobre a live
+BATTLE_LAYOUTS = {"fotos": "Pontos embaixo das fotos", "linha": "Tudo em linha"}
 # As únicas imagens e fontes que o servidor entrega: nome no link -> arquivo.
 ART = {f"{font}.woff2": f"assets/overlay/{font}.woff2" for font in ("fredoka", "grandstander")} | {
     f"{name}.webp": f"assets/overlay/gatinhos/{name}.webp" for name in ("gatinha", "novelo")} | {
     f"{name}.webp": f"assets/overlay/fofo/{name}.webp" for name in (
-        "fofo", "fofo-neon", "fofo-olhos", "fofo-papel", "fofo-anonovo")} | mascot_art() | JAR_ART
+        "fofo", "fofo-neon", "fofo-olhos", "fofo-papel", "fofo-anonovo")} | mascot_art() | JAR_ART | {
+    "batalha-eu.webp": "assets/overlay/mascote/mini/v2-feliz.webp", "batalha-rival.webp": "assets/overlay/mascote/mini/v2-bravo.webp"}
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
@@ -67,6 +70,9 @@ def piece_size(piece: str, config) -> tuple[int, int]:
     """Largura e altura da fonte no OBS / LIVE Studio."""
     if piece in ("mascote", "pote"):
         return 500, 700
+    if piece == "batalha":
+        extra = 25 * config.overlay_battle_names + 32 * config.overlay_battle_wins
+        return (900, 215) if config.overlay_battle_layout == "linha" else (700, 335 + extra)
     theme = valid_theme(config.overlay_theme)
     cats = theme in ("gatinhos", "fofo", "fofoneon")         # os bichos passam da borda do painel
     if piece in ("top", "curtidas"):
@@ -86,7 +92,35 @@ def _ranked(board: RankBoard | None, count: int, photos: bool) -> list[dict[str,
             for p in (board.ranking()[:count] if board is not None else ()) if p.likes > 0]
 
 
-def build_state(config, stats: SessionStats, gifters: RankBoard, likes: RankBoard | None = None) -> dict[str, Any]:
+def battle_state(config, battle: BattleUpdate | None, username: str = "",
+                 wins: tuple[int, int] = (0, 0)) -> dict[str, Any] | None:
+    """O placar para a peça da batalha; None = nada na tela. `wins`: vitórias de cada lado na série."""
+    if battle is None or battle.opponent is None:
+        return None
+
+    def person(who: Participant | None, name: str = "") -> dict[str, Any]:
+        photo = who.avatar_url if who and (_safe_url(who.avatar_url) or str(who.avatar_url).startswith("/arte/")) else ""
+        return {"name": single_line((who.nickname or who.username) if who else "") or name, "photo": photo or ""}
+
+    width, height = piece_size("batalha", config)
+    best = config.overlay_battle_best_of if config.overlay_battle_best_of in BEST_OF else 3
+    return {"id": battle.battle_id, "layout": "linha" if config.overlay_battle_layout == "linha" else "fotos",
+            "names": config.overlay_battle_names, "width": width, "height": height,
+            "colors": [valid_color(config.overlay_battle_mine), valid_color(config.overlay_battle_rival)],
+            "me": person(battle.me, username), "rival": {**person(battle.opponent, "Oponente"), "more": len(battle.opponents) - 1},
+            "mine": battle.my_score or 0, "theirs": battle.opponent_score or 0, "ended": battle.phase == "end",
+            "wins": {"mine": wins[0], "theirs": wins[1], "best": best} if config.overlay_battle_wins else None}
+
+
+def example_battle(mine: int = 1240, theirs: int = 980, ended: bool = False, number: int = 0) -> BattleUpdate:
+    """Uma batalha de mentira, entre dois gatinhos."""
+    face = lambda user, name, art: Participant(user, name, name.casefold(), None, f"/arte/{art}.webp")
+    return BattleUpdate("end" if ended else "score", f"exemplo{number}", (face(2, "Oponente", "batalha-rival"),), mine, theirs,
+                        None, face(1, "Você", "batalha-eu"))
+
+
+def build_state(config, stats: SessionStats, gifters: RankBoard, likes: RankBoard | None = None,
+                battle: BattleUpdate | None = None, username: str = "", wins: tuple[int, int] = (0, 0)) -> dict[str, Any]:
     value = int(getattr(stats, config.overlay_goal_kind, 0) if config.overlay_goal_kind in GOAL_KINDS
                 else stats.diamonds)
     step = max(1, config.overlay_goal_target)
@@ -101,7 +135,7 @@ def build_state(config, stats: SessionStats, gifters: RankBoard, likes: RankBoar
         "likes_title": "Top curtidas", "likes_height": piece_size("curtidas", config)[1] / 20,
         "likes_photos": config.overlay_likes_photos, "likes_in_all": config.overlay_likes_in_all,
         "likes": _ranked(likes, config.overlay_likes_count, config.overlay_likes_photos),
-        "mascot": mascot_state(config), "jar": jar_state(config),
+        "mascot": mascot_state(config), "jar": jar_state(config), "battle": battle_state(config, battle, username, wins),
         "goal": {"title": title, "value": value, "target": step * (laps + 1), "laps": laps},
     }
 
@@ -117,7 +151,7 @@ def activity_alert(activity: Activity) -> dict[str, Any]:
     return {"kind": activity.kind, "user": single_line(activity.nickname or "@" + activity.username), "text": text}
 
 
-def example_state(config) -> dict[str, Any]:
+def example_state(config, battle: BattleUpdate | None = None, wins: tuple[int, int] = (1, 0)) -> dict[str, Any]:
     """Top e meta de mentira, com as opções escolhidas: para a prévia e para posicionar as peças."""
     stats, board, likes = SessionStats(), GiftBoard(), LikeBoard()
     stats.diamonds = stats.follows = stats.likes = stats.messages = max(1, config.overlay_goal_target * 65 // 100)
@@ -126,7 +160,7 @@ def example_state(config) -> dict[str, Any]:
     for index, name in enumerate(names):
         board.add_count(name, name, 5000 // (index + 1), now)
         likes.add_count(names[index - 3], names[index - 3], 1800 // (index + 1), now)
-    return build_state(config, stats, board, likes)
+    return build_state(config, stats, board, likes, battle or example_battle(), wins=wins)
 
 
 def example_alerts(config, image: str = "") -> list[dict[str, Any]]:

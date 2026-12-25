@@ -6,14 +6,16 @@ from __future__ import annotations
 
 import random
 import time
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QRect, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import QFrame, QLabel, QPushButton, QVBoxLayout, QWidget
 
+from services.battle_series import BattleSeries
 from services.gift_jar import GiftJar
-from services.overlay import OverlayServer, example_alerts, example_state
+from services.overlay import OverlayServer, example_alerts, example_battle, example_state
 from services.paths import resource_path
 from ui.webview2 import WebView2
 
@@ -48,6 +50,9 @@ class OverlayPreview(QFrame):
         self._next_alert, self._alert_index = 0.0, 0
         self.jar_samples: list[tuple[str, int]] = []      # (imagem, moedas) de presentes de verdade, para o pote
         self._jar, self._next_gift = GiftJar(), 0.0
+        self._battle, self._next_point, self._points_left = example_battle(), 0.0, 14
+        self._series = BattleSeries()
+        self._series.mine = 1
 
         self.message = QLabel(alignment=Qt.AlignCenter)
         self.message.setWordWrap(True)
@@ -80,7 +85,7 @@ class OverlayPreview(QFrame):
     def refresh(self) -> None:
         """Alguma opção mudou: a página já aberta se atualiza na hora."""
         if self.server.running:
-            self.server.set_state({**example_state(self._config), "fundo": self.background})
+            self.server.set_state({**example_state(self._config, self._battle, (self._series.mine, self._series.theirs)), "fundo": self.background})
             shape = (self._config.overlay_jar_size, self._config.overlay_jar_full)
             if shape != self._jar_shape:                 # o tamanho ou o jeito de encher mudou: refaz a pilha
                 self._jar_shape = shape
@@ -109,12 +114,42 @@ class OverlayPreview(QFrame):
     def react(self, data: dict) -> None:
         self.server.react(data)
 
+    def end_battle(self) -> None:
+        """O resultado da batalha de exemplo; depois começa outra."""
+        if self._battle.my_score == self._battle.opponent_score:
+            self._battle = replace(self._battle, my_score=self._battle.my_score + 10)
+        self._battle = replace(self._battle, phase="end")
+        self._series.follow(self._battle, self._config.overlay_battle_best_of)
+        self._next_point = time.monotonic() + 5
+        self.refresh()
+
+    def _score(self) -> None:
+        """A batalha de exemplo anda: ora um lado marca, ora o outro."""
+        battle, now = self._battle, time.monotonic()
+        if battle.phase == "end":
+            self._points_left = 14
+            self._battle = example_battle(0, 0, number=int(now))
+            self._series.follow(replace(self._battle, phase="start"), self._config.overlay_battle_best_of)
+        elif not self._points_left:
+            self.end_battle()
+            return
+        else:
+            self._points_left -= 1
+            points = random.choice((1, 5, 10, 30, 99, 199))
+            mine = random.random() < .5
+            self._battle = replace(battle, phase="score", my_score=battle.my_score + points * mine,
+                                   opponent_score=battle.opponent_score + points * (not mine))
+        self._next_point = now + random.uniform(.7, 1.8)
+        self.refresh()
+
     def _tick(self) -> None:
         if self.server.joined != self._pages:            # página recém-aberta: mostra um alerta logo
             self._pages = self.server.joined
             self._next_alert = time.monotonic() + .5
         elif self._pages and time.monotonic() >= self._next_alert:
             self.play_alert()
+        if self.view == "batalha" and self._pages and time.monotonic() >= self._next_point:
+            self._score()
         if self.view == "pote" and self._pages and time.monotonic() >= self._next_gift:
             image, coins = random.choice(self.jar_samples or JAR_EXAMPLES)
             messages = self._jar.add(image, coins, random.choice((1, 1, 2, 5)) if coins < 30 else 1, self._config)

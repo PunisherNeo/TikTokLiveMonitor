@@ -76,6 +76,14 @@ class Config:
     overlay_jar_total: bool = True     # mostrar moedas e potes cheios
     overlay_jar_cat: bool = True       # o gatinho ao lado, com a roupa do mascote
     overlay_jar_hue: int = 0           # cor da fita
+    # Placar da batalha (services/battle_page.py)
+    overlay_battle_layout: str = "fotos"    # services/overlay.py: BATTLE_LAYOUTS
+    overlay_battle_names: bool = False
+    overlay_battle_mine: str = "#FF4F7B"    # cor do aro e dos ganhos de cada lado
+    overlay_battle_rival: str = "#38B6FF"
+    overlay_battle_hold: int = 10           # segundos na tela depois que a batalha acaba; 0 = até a próxima
+    overlay_battle_wins: bool = False       # vitórias de cada lado contra o mesmo oponente
+    overlay_battle_best_of: int = 3         # services/battle_series.py: BEST_OF
     # Mascote do overlay (services/mascot.py)
     mascot_version: str = "v2"         # "v2" (articulado) ou "v1" (imagens)
     mascot_look: dict = field(default_factory=dict)         # parte do corpo -> {"item", "hue"}
@@ -94,7 +102,7 @@ class Config:
 
 
 RANGES = {"tts_speed": (50, 200), "tts_volume": (0, 100), "tts_max_chars": (20, 500), "tts_fan_level": (1, 50), "mascot_big_gift": (1, 100_000), "mascot_sleep": (0, 120),
-          "overlay_jar_size": (70, 200), "overlay_jar_min": (1, 50_000), "overlay_jar_hue": (0, 359),
+          "overlay_jar_size": (70, 200), "overlay_jar_min": (1, 50_000), "overlay_jar_hue": (0, 359), "overlay_battle_hold": (0, 120), "overlay_battle_best_of": (0, 7),
           "overlay_port": (80, 65535), "overlay_alert_min": (1, 50000), "overlay_alert_seconds": (2, 20),
           "overlay_top_count": (1, 10), "overlay_likes_count": (1, 10), "overlay_sound_volume": (0, 100), "overlay_goal_target": (1, 100_000_000),
           "resume_minutes": (0, 1440)}

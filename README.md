@@ -194,6 +194,7 @@ A aba **Overlay da live** (ícone de tela com estrela) tem peças para a sua cen
 | Top presenteadores | `http://localhost:8777/top` | 500 × 256 (3 pessoas) |
 | Top curtidas | `http://localhost:8777/curtidas` | 500 × 256 (3 pessoas) |
 | Barra de meta (moedas, seguidores, curtidas ou comentários) | `http://localhost:8777/meta` | 800 × 130 |
+| Batalha | `http://localhost:8777/batalha` | 700 × 335 (em linha: 900 × 215) |
 | Mascote | `http://localhost:8777/mascote` | 500 × 700 |
 | Pote de presentes | `http://localhost:8777/pote` | 500 × 700 |
 | Tudo junto | `http://localhost:8777/tudo` | 1080 × 1920 |
@@ -201,6 +202,8 @@ A aba **Overlay da live** (ícone de tela com estrela) tem peças para a sua cen
 Em **Layout > Estilo** há seis visuais: **Padrão**, **Gatinhos neon**, **Gatinho fofo**, **Gatinho fofo neon**, **Clean** (sem painel: só a foto, o nome e a quantidade sobre a live, com o gatinho em cima do título; cada top usa 500 × 398 para 3 pessoas) e **Ano Novo** (o Clean com o gatinho de festa, fogos e confete; 500 × 458 para 3 pessoas, meta 800 × 230 e alerta 800 × 320). Nos três de gatinho com painel, cada top usa 500 × 424 (3 pessoas) e a meta 800 × 200; a aba mostra o tamanho certo de cada peça. As fontes Fredoka e Grandstander, usadas neles, têm licença SIL OFL (`assets/overlay/`).
 
 O top mostra a foto de perfil que o TikTok manda junto com o presente (opção **Mostrar a foto do perfil**); sem ela, aparece a inicial do nome. O **Top curtidas** funciona igual; marque **Mostrar também no "Tudo junto"** para ele aparecer lá, à direita.
+
+**Batalha:** a sua foto, um X, a foto do oponente e os pontos ao vivo. Aparece quando a batalha começa e some alguns segundos depois do fim (ou fica **Até a próxima**). As fotos vêm no próprio aviso de batalha do TikTok; sem foto, aparece a inicial do nome. Dá para escolher o formato (pontos embaixo das fotos ou tudo em linha), a cor de cada lado e se os nomes aparecem. **Mostrar as vitórias de cada um** conta as batalhas seguidas contra o mesmo oponente, em melhor de 3, 5, 7 ou só contando; a contagem recomeça com outro oponente ou depois que alguém fecha a série, e pode ser acertada à mão em **Agora na live**. Ela não aparece no "Tudo junto".
 
 **Mascote:** o gatinho fofo numa peça só dele, com guarda-roupa (cabeça, rosto, pescoço, roupa e costas, cada item com botão **Escolher cor**, que abre a paleta), visuais prontos e os que você salvar. Ele tem dez expressões animadas e reage a presentes, presentes grandes, novos seguidores, compartilhamentos, meta batida, pote cheio e ao começo e ao fim das batalhas; em cada linha de **Reações** dá para trocar a expressão ou desligar. Sem novidades por alguns minutos, ele cochila. Ele não aparece no "Tudo junto". Em **Versão** você escolhe entre o **Mascote V2**, articulado, que pisca, vira a cabeça e levanta as patas, e o **Mascote V1**, o anterior, feito de imagens e mais leve. O V2 precisa de aceleração de vídeo (WebGL) no OBS ou no LIVE Studio; se ela faltar ou o desenho ficar lento demais, a página mostra o V1 sozinha e anota o motivo no log. O desenho fica em `assets/overlay/mascote`, gerado por `tools/mascote/gera.py` (V1 e roupas), `tools/mascote/gatinho.py` e `tools/mascote/pata.py` (V2).
 

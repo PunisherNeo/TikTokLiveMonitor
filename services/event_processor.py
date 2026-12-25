@@ -104,7 +104,12 @@ class EventProcessor:
             if self._is_me(person):
                 self._my_ids.add(person.user_id or 0)
         opponents = tuple(p for p in participants if not self._is_me(p))
+        me = next((p for p in participants if self._is_me(p)), None)
         current = self._battle if self._battle and self._battle.battle_id == battle_id else None
+        if current is not None:                        # um aviso seguinte pode vir sem a foto ou o nome
+            before = {p.user_id: p for p in (*current.opponents, *((current.me,) if current.me else ()))}
+            opponents = tuple(_filled(p, before.get(p.user_id)) for p in opponents)
+            me = _filled(me, before.get(me.user_id)) if me else None
 
         if action in BATTLE_CANCELLED and current is None:
             return
@@ -113,11 +118,11 @@ class EventProcessor:
         if current is None:
             if not opponents:
                 return                                  # sem saber contra quem, não há o que mostrar
-            current = BattleUpdate("start", battle_id, opponents, None, None, self._now())
+            current = BattleUpdate("start", battle_id, opponents, None, None, self._now(), me)
             self._battle = current
             self._on_battle(current)
-        elif opponents and opponents != current.opponents:
-            current = replace(current, opponents=opponents)
+        elif opponents and opponents != current.opponents or me and me != current.me:
+            current = replace(current, opponents=opponents or current.opponents, me=me or current.me)
             self._battle = current
 
         my_score, their_score = self._scores_from_result(event, current)
@@ -359,7 +364,14 @@ def _participant(wrapper: Any) -> Participant | None:
         return None
     room = _positive(getattr(info, "room_id", 0))
     return Participant(user_id, _text(getattr(info, "nick_name", "")),
-                       _text(getattr(info, "display_id", "")).lstrip("@"), str(room) if room else None)
+                       _text(getattr(info, "display_id", "")).lstrip("@"), str(room) if room else None, _avatar_url(info))
+
+
+def _filled(new: Participant, old: Participant | None) -> Participant:
+    if old is None:
+        return new
+    return Participant(new.user_id, new.nickname or old.nickname, new.username or old.username, new.room_id or old.room_id,
+                       new.avatar_url or old.avatar_url)
 
 
 def _merge(old: GiftReceived, new: GiftReceived) -> GiftReceived:

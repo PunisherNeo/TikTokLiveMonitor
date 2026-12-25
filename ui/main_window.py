@@ -41,6 +41,7 @@ from ui.battle import BattleBar, BattleHistoryDialog, load_battles
 from ui.blacklist_page import BlacklistPage
 from ui.goals_page import GoalsPage
 from ui.interactions_page import InteractionsPage
+from services.battle_series import BattleSeries
 from services.gift_jar import GiftJar
 from services.mascot import BATTLE_EVENTS, reaction
 from services.overlay import (OverlayServer, activity_alert, build_state, example_alerts, example_state,
@@ -231,6 +232,10 @@ class MainWindow(QMainWindow):
         self._goal_seen: tuple | None = None     # última situação da barra de meta, para o mascote comemorar
         self._overlay_timer = QTimer(self, singleShot=True, interval=15000)
         self._overlay_timer.timeout.connect(self._end_overlay_example)
+        self._overlay_battle: BattleUpdate | None = None     # o placar na tela da live (fica um pouco depois do fim)
+        self._series = BattleSeries()                        # vitórias de cada lado contra o mesmo oponente
+        self._battle_off_timer = QTimer(self, singleShot=True)
+        self._battle_off_timer.timeout.connect(self._hide_battle)
         self._sound_problems: set[str] = set()
         self.restart_path: str | None = None      # main.py abre esta versão nova ao fechar
         self._release = None
@@ -586,6 +591,7 @@ class MainWindow(QMainWindow):
         self.interactions_page.tts_requested.connect(lambda: self._open_subpage(self.tts_page))
         self.overlay_page.back_requested.connect(lambda: self.overlay_button.setChecked(False))
         self.overlay_page.changed.connect(self._update_overlay)
+        self.overlay_page.wins_edited.connect(self._edit_wins)
         self.overlay_page.listen_requested.connect(self.play_alert_sound)
         self.overlay_page.test_requested.connect(self.show_overlay_example)
         self.overlay_page.empty_jar_requested.connect(self.empty_jar)
@@ -926,9 +932,31 @@ class MainWindow(QMainWindow):
             self.jar.fit(self.config)
             self.overlay.set_jar(self.jar.snapshot(self.config))
         if self.overlay.running and not self._overlay_example:
-            state = build_state(self.config, self.monitor.stats, self.gifters, self.likes)
+            state = build_state(self.config, self.monitor.stats, self.gifters, self.likes, self._overlay_battle,
+                                self.monitor.username, (self._series.mine, self._series.theirs))
             self.overlay.set_state(state)
             self._watch_goal(state["goal"])
+
+    def _show_battle(self, update: BattleUpdate) -> None:
+        """O placar da peça "Batalha": some alguns segundos depois do fim, ou fica até a próxima."""
+        self._overlay_battle = update
+        if self._series.follow(update, self.config.overlay_battle_best_of):
+            self.overlay_page.show_wins(self._series.mine, self._series.theirs)
+        if update.phase == "end":
+            if self.config.overlay_battle_hold or not update.result or not self.monitor.active:
+                self._battle_off_timer.start((self.config.overlay_battle_hold or 10) * 1000 if update.result else 0)
+        else:
+            self._battle_off_timer.stop()
+        self._update_overlay()
+
+    def _edit_wins(self, mine: int, theirs: int) -> None:
+        """Acerto à mão na aba do overlay (o programa entrou no meio da série, por exemplo)."""
+        self._series.mine, self._series.theirs = mine, theirs
+        self._update_overlay()
+
+    def _hide_battle(self) -> None:
+        self._overlay_battle = None
+        self._update_overlay()
 
     def _mascot(self, event: str, name: str = "", detail: str = "", key: str = "") -> None:
         """O mascote do overlay reage a algo que aconteceu na live."""
@@ -1332,6 +1360,7 @@ class MainWindow(QMainWindow):
         self._battle = update
         self._update_battle_hosts()
         self.battle_bar.show_battle(update, self.monitor.username)
+        self._show_battle(update)
         rival = update.opponent
         if update.phase == "end":
             if update.result in BATTLE_EVENTS:
@@ -1492,6 +1521,8 @@ class MainWindow(QMainWindow):
             return
         self._save_summary(summary)
         self._keep_live(finished=True)
+        if self._overlay_battle is not None and not self._battle_off_timer.isActive():
+            self._battle_off_timer.start(10_000)           # o placar que ficava "até a próxima" não espera mais nada
         if self.pages.currentWidget() is self.reports_page:
             self.reports_page.reload()
         if self.config.show_summary:

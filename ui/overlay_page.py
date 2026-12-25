@@ -11,10 +11,11 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QColorDialog, QComboBox,
                                QWidget)
 
 from services.alert_sounds import KINDS, AlertSounds
+from services.battle_series import BEST_OF
 from services.config_store import ConfigStore
 from services.gift_jar import FULL, notice_color
 from services.mascot import reaction
-from services.overlay import (GOAL_KINDS, THEMES, OverlayServer, overlay_url, piece_size, valid_color,
+from services.overlay import (BATTLE_LAYOUTS, GOAL_KINDS, THEMES, OverlayServer, overlay_url, piece_size, valid_color,
                               valid_theme)
 from ui.mascot_panel import MascotPanel
 from ui.overlay_preview import OverlayPreview
@@ -26,9 +27,10 @@ PIECES = {"tudo": ("Tudo junto", "As peças numa fonte só, do tamanho da tela d
           "top": ("Top presenteadores", "Quem mais enviou moedas nesta live"),
           "curtidas": ("Top curtidas", "Quem mais curtiu nesta live"),
           "meta": ("Barra de meta", "Quanto falta para a meta da live"),
+          "batalha": ("Batalha", "A sua foto, a do oponente e os pontos da batalha ao vivo"),
           "mascote": ("Mascote", "O gatinho que reage a presentes, seguidores e batalhas"),
           "pote": ("Pote", "Cada presente recebido cai num pote de vidro, que vai enchendo")}
-OWN_STYLE = ("mascote", "pote")             # não seguem o layout nem entram no "Tudo junto"
+OWN_STYLE = ("batalha", "mascote", "pote")             # não seguem o layout nem entram no "Tudo junto"
 UPLOAD = "enviar"
 BACKGROUNDS = {"live": "Live", "escuro": "Escuro", "claro": "Claro"}
 HELP = ("<b>OBS:</b> Fontes &gt; + &gt; Navegador. Cole o link em URL e use a largura e a altura indicadas.<br><br>"
@@ -72,6 +74,7 @@ class OverlayPage(QFrame):
     back_requested = Signal()
     changed = Signal()                       # alguma opção mudou (a janela atualiza o overlay)
     test_requested = Signal()
+    wins_edited = Signal(int, int)           # vitórias da série acertadas à mão
     empty_jar_requested = Signal()
     listen_requested = Signal(str)           # tipo de alerta: tocar o som dele agora
 
@@ -197,6 +200,47 @@ class OverlayPage(QFrame):
         self.jar_hue.setFixedWidth(180)
         self.jar_empty = QPushButton("Esvaziar o pote da live")
         self.jar_empty.setToolTip("Recomeça o pote do zero agora. Ele também esvazia sozinho a cada live nova.")
+        self.battle_layout = QComboBox()
+        for key, name in BATTLE_LAYOUTS.items():
+            self.battle_layout.addItem(name, key)
+        self.battle_layout.setCurrentIndex(max(0, self.battle_layout.findData(c.overlay_battle_layout)))
+        self.battle_layout.setFixedWidth(205)
+        self.battle_names = QCheckBox("Mostrar os nomes")
+        self.battle_names.setChecked(c.overlay_battle_names)
+        self.battle_hold = _spin(0, 120, c.overlay_battle_hold, 1, " segundos")
+        self.battle_hold.setSpecialValueText("Até a próxima")
+        self.battle_hold.setToolTip("Quanto tempo o resultado fica na tela depois que a batalha acaba.\n"
+                                    "No mínimo (Até a próxima), fica até começar outra batalha ou a live terminar.")
+        self.battle_wins = QCheckBox("Mostrar as vitórias de cada um")
+        self.battle_wins.setToolTip("Conta as batalhas seguidas contra o mesmo oponente. Com outro oponente, recomeça do zero.")
+        self.battle_wins.setChecked(c.overlay_battle_wins)
+        self.battle_best = QComboBox()
+        for number, name in BEST_OF.items():
+            self.battle_best.addItem(name, number)
+        self.battle_best.setCurrentIndex(max(0, self.battle_best.findData(c.overlay_battle_best_of)))
+        self.battle_best.setFixedWidth(150)
+        self.battle_best.setToolTip("Quando alguém fecha a série, a batalha seguinte começa outra.")
+        self.wins_mine, self.wins_theirs = _spin(0, 99, 0), _spin(0, 99, 0)
+        self.wins_clear = QPushButton("Zerar")
+        self.wins_clear.setToolTip("Começa a contar do zero")
+        self.wins_now = QWidget()
+        line = QHBoxLayout(self.wins_now)
+        line.setContentsMargins(0, 0, 0, 0)
+        line.setSpacing(6)
+        for box, name in ((self.wins_mine, "Suas vitórias"), (self.wins_theirs, "Vitórias do oponente")):
+            box.setButtonSymbols(QSpinBox.NoButtons)
+            box.setFixedWidth(44)
+            box.setAlignment(Qt.AlignCenter)
+            box.setAccessibleName(name)
+            box.setToolTip(name + " na série de agora. O programa conta sozinho; mude só se precisar acertar.")
+        line.addWidget(self.wins_mine)
+        line.addWidget(QLabel("×"))
+        line.addWidget(self.wins_theirs)
+        line.addWidget(self.wins_clear)
+        self.battle_mine, self.battle_rival = QPushButton("Escolher cor"), QPushButton("Escolher cor")
+        self._battle_colors = {"mine": valid_color(c.overlay_battle_mine), "rival": valid_color(c.overlay_battle_rival)}
+        self.battle_replay = QPushButton("Ver o fim da batalha")
+        self.battle_replay.setToolTip("Mostra o resultado na prévia ao lado")
         self.goal_kind = QComboBox()
         for key, label in GOAL_KINDS.items():
             self.goal_kind.addItem(label, key)
@@ -232,6 +276,11 @@ class OverlayPage(QFrame):
                                                        ("", self.likes_in_all))),
             "meta": self._section("Barra de meta", (("Contar", self.goal_kind), ("Meta", self.goal_target),
                                                     ("Título", self.goal_title), ("", self.goal_repeat))),
+            "batalha": self._section("Placar da batalha", (
+                ("Formato", self.battle_layout), ("Sua cor", self.battle_mine), ("Cor do oponente", self.battle_rival),
+                ("Depois do fim", self.battle_hold), ("", self.battle_names), ("", self.battle_replay))),
+            "vitorias": self._section("Vitórias na série", (
+                ("", self.battle_wins), ("Série", self.battle_best), ("Agora na live", self.wins_now))),
             "mascote": MascotPanel(store, palette),
             "pote": self._section("Pote de presentes", (
                 ("Título", self.jar_title), ("Presentes a partir de", self.jar_min), ("Tamanho", self.jar_size),
@@ -338,6 +387,19 @@ class OverlayPage(QFrame):
         self.goal_title.textChanged.connect(self._save)
         for box in (self.jar_min, self.jar_size, self.jar_hue):
             box.valueChanged.connect(self._save)
+        self.battle_layout.currentIndexChanged.connect(self._save)
+        self.battle_names.toggled.connect(self._save)
+        self.battle_hold.valueChanged.connect(self._save)
+        self.battle_wins.toggled.connect(self._save)
+        self.battle_wins.toggled.connect(self._wins_enabled)
+        self.battle_best.currentIndexChanged.connect(self._save)
+        for box in (self.wins_mine, self.wins_theirs):
+            box.valueChanged.connect(lambda _v: self.wins_edited.emit(self.wins_mine.value(), self.wins_theirs.value()))
+        self.wins_clear.clicked.connect(lambda: (self.show_wins(0, 0), self.wins_edited.emit(0, 0)))
+        self._wins_enabled(c.overlay_battle_wins)
+        self.battle_mine.clicked.connect(lambda: self._pick_battle_color("mine", "Sua cor na batalha"))
+        self.battle_rival.clicked.connect(lambda: self._pick_battle_color("rival", "Cor do oponente"))
+        self.battle_replay.clicked.connect(self.preview.end_battle)
         self.jar_title.textChanged.connect(self._save)
         self.jar_full.currentIndexChanged.connect(self._save)
         self.jar_empty.clicked.connect(self.empty_jar_requested)
@@ -416,9 +478,9 @@ class OverlayPage(QFrame):
         self.piece_buttons[piece].setChecked(True)
         for key, section in self._sections.items():
             section.setVisible(key == piece or key == "geral" or (key == "som" and piece == "alerta")
-                               or (key == "aviso" and piece == "pote")
+                               or (key == "aviso" and piece == "pote") or (key == "vitorias" and piece == "batalha")
                                or (piece not in OWN_STYLE and key == "layout")
-                               or (piece == "tudo" and key not in (*OWN_STYLE, "aviso")))
+                               or (piece == "tudo" and key not in (*OWN_STYLE, "aviso", "vitorias")))
         self._options.setFixedWidth(400 if piece == "mascote" else 345)
         self.replay.setVisible(piece in ("tudo", "alerta"))
         self._show_size()
@@ -505,6 +567,12 @@ class OverlayPage(QFrame):
         c.overlay_jar_total = self.jar_total.isChecked()
         c.overlay_jar_cat = self.jar_cat.isChecked()
         c.overlay_jar_hue = self.jar_hue.value()
+        c.overlay_battle_layout = self.battle_layout.currentData()
+        c.overlay_battle_names = self.battle_names.isChecked()
+        c.overlay_battle_hold = self.battle_hold.value()
+        c.overlay_battle_wins = self.battle_wins.isChecked()
+        c.overlay_battle_best_of = self.battle_best.currentData()
+        c.overlay_battle_mine, c.overlay_battle_rival = self._battle_colors["mine"], self._battle_colors["rival"]
         c.overlay_goal_kind = self.goal_kind.currentData()
         c.overlay_goal_target = self.goal_target.value()
         c.overlay_goal_title = self.goal_title.text().strip()
@@ -553,6 +621,28 @@ class OverlayPage(QFrame):
             self.jar_notice_color.setIcon(qta.icon("mdi6.circle", color=self._notice_color))
             self._notice_changed()
 
+    def _wins_enabled(self, on: bool) -> None:
+        for widget in (self.battle_best, self.wins_now):
+            widget.setEnabled(on)
+
+    def show_wins(self, mine: int, theirs: int) -> None:
+        """As vitórias da série de agora na live (sem avisar de volta)."""
+        for box, value in ((self.wins_mine, mine), (self.wins_theirs, theirs)):
+            box.blockSignals(True)
+            box.setValue(value)
+            box.blockSignals(False)
+
+    def _pick_battle_color(self, side: str, title: str) -> None:
+        color = QColorDialog.getColor(QColor(self._battle_colors[side]), self, title)
+        if color.isValid():
+            self._battle_colors[side] = color.name()
+            self._battle_icons()
+            self._save()
+
+    def _battle_icons(self) -> None:
+        for button, side in ((self.battle_mine, "mine"), (self.battle_rival, "rival")):
+            button.setIcon(qta.icon("mdi6.circle", color=self._battle_colors[side]))
+
     def set_color(self, color: str) -> None:
         self._color = valid_color(color)
         self.color.setIcon(qta.icon("mdi6.circle", color=self._color))
@@ -565,6 +655,8 @@ class OverlayPage(QFrame):
         self.color.setIcon(qta.icon("mdi6.circle", color=self._color))
         self.jar_notice_color.setIcon(qta.icon("mdi6.circle", color=self._notice_color))
         self.jar_notice_show.setIcon(qta.icon("mdi6.play", color=palette.accent))
+        self._battle_icons()
+        self.battle_replay.setIcon(qta.icon("mdi6.play", color=palette.accent))
         self.replay.setIcon(qta.icon("mdi6.replay", color=palette.accent))
         self.copy_obs.setIcon(qta.icon("mdi6.content-copy", color=palette.accent))
         self.copy_studio.setIcon(qta.icon("mdi6.content-copy", color=palette.accent))
