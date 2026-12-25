@@ -1,5 +1,12 @@
 # Novidades
 
+## 1.36.0
+
+- **Mascote V2.** O gatinho foi refeito e agora se mexe de verdade: pisca com as pálpebras, olha em volta, vira a cabeça, mexe as orelhas e o rabo e levanta as patas. Cada reação foi refeita, com os olhos do desenho original.
+- As roupas, os visuais salvos e as reações que você já escolheu continuam valendo, e tudo acompanha o corpo novo. O gatinho do Pote de presentes também mudou.
+- **O mascote anterior continua no programa como Mascote V1.** Para voltar a ele, abra o Overlay, escolha a peça Mascote e clique em **Mascote V1**.
+- Se o programa de transmissão não conseguir mostrar o V2, ou ficar lento demais, o V1 entra no lugar sozinho.
+
 ## 1.35.1
 
 - **Nomes dos presentes em português do Brasil.** A lista de presentes agora é pedida ao TikTok em português. Os nomes que você já tinha em inglês são trocados na próxima vez que conectar numa live, e os sons escolhidos continuam nos mesmos presentes.

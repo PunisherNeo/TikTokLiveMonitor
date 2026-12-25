@@ -74,6 +74,7 @@ class Config:
     overlay_jar_cat: bool = True       # o gatinho ao lado, com a roupa do mascote
     overlay_jar_hue: int = 0           # cor da fita
     # Mascote do overlay (services/mascot.py)
+    mascot_version: str = "v2"         # "v2" (articulado) ou "v1" (imagens)
     mascot_look: dict = field(default_factory=dict)         # parte do corpo -> {"item", "hue"}
     mascot_looks: dict = field(default_factory=dict)        # visuais salvos pelo usuário: nome -> look
     mascot_reactions: dict = field(default_factory=dict)    # acontecimento -> {"face"}
