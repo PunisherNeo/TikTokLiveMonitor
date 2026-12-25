@@ -1,5 +1,6 @@
 """O pedaço da página do overlay com o pote: física simples (círculos) desenhada num canvas entre as duas
-metades do vidro. Coordenadas da peça: 500 x 700."""
+metades do vidro. Coordenadas da peça: 500 x 700. No modo "transbordar" o pote encolhe um pouco e quem não cabe
+rola por cima da borda e cai no chão, dos lados."""
 
 CSS = r"""
 /* ------------------------------------------------------------------------------ pote de presentes */
@@ -15,16 +16,20 @@ html[data-v=pote] { font-size: min(4vw, 100vh / 35); }                         /
 @keyframes p-balanca { 25% { transform: rotate(-2.4deg); } 75% { transform: rotate(2.4deg); } }
 #pote .balanca { position: absolute; inset: 0; }
 #pote .balanca > * { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
-#pote .balanca canvas { left: -20%; width: 140%; }                            /* sobra dos lados para quem salta do pote */
+#pote .balanca canvas { left: -20%; width: 140%; top: -22.857%; height: 122.857%; }     /* sobra dos lados e em cima para quem sai do pote */
+#pote[data-transborda="1"] .sombra { left: -9%; width: 118%; }
 #pote .placa2 { position: absolute; left: 0; right: 0; bottom: .3rem; text-align: center; line-height: 1.15; color: #fff;
   text-shadow: 0 0 .12em #000, 0 0 .12em #000, .05em .07em .1em #000c, 0 .1em .4em #0009; }
 #pote .placa2 b { display: block; font-weight: 600; font-size: 1.65rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 .5rem; }
 #pote .placa2 span { font-size: 1.3rem; color: #FFD15C; font-variant-numeric: tabular-nums; }
-#pote .aviso2 { position: absolute; left: 0; right: 0; top: 42%; z-index: 6; text-align: center; font-size: 3.6rem; line-height: 1; opacity: 0;
-  color: transparent; background: linear-gradient(#FFF6D0 12%, #FFD35C 50%, #E09A2B 95%); -webkit-background-clip: text; background-clip: text;
-  filter: drop-shadow(0 0 .1rem #000) drop-shadow(0 .15rem .2rem #000b); }
-#pote.cheio .aviso2 { animation: p-aviso 2.8s cubic-bezier(.2, 1.4, .4, 1) both; }
-@keyframes p-aviso { 0% { opacity: 0; transform: scale(.3); } 12%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-2rem); } }
+/* o aviso fica em cima do pote; o contorno é feito de sombras, que todo navegador desenha igual */
+#pote .aviso2 { position: absolute; left: 0; right: 0; top: .9rem; height: 5rem; z-index: 6; display: flex; align-items: center; justify-content: center;
+  font-size: 3.5rem; line-height: 1; white-space: nowrap; opacity: 0; color: var(--aviso, #FFD35C); --c: var(--contorno, #2b1a05);
+  text-shadow: .045em 0 var(--c), -.045em 0 var(--c), 0 .045em var(--c), 0 -.045em var(--c), .034em .034em var(--c), -.034em .034em var(--c),
+    .034em -.034em var(--c), -.034em -.034em var(--c), 0 .08em .12em #000a; }
+#pote[data-transborda="1"] .aviso2 { top: 2.6rem; }
+#pote.avisa .aviso2 { animation: p-aviso 3s cubic-bezier(.2, 1.4, .4, 1) both; }
+@keyframes p-aviso { 0% { opacity: 0; transform: scale(.3); } 12%, 82% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-1rem); } }
 #pote .chuva { position: absolute; inset: 0; z-index: 5; overflow: hidden; }
 #pote .chuva i { position: absolute; top: -4%; width: .42rem; height: .75rem; border-radius: .1rem; animation: p-chuva var(--dura) var(--espera) linear both; }
 @keyframes p-chuva { 0% { transform: none; opacity: 1; } 80% { opacity: 1; } 100% { transform: translate(var(--vento), 34rem) rotate(var(--giro)); opacity: 0; } }
@@ -47,17 +52,28 @@ html[data-v=pote] { font-size: min(4vw, 100vh / 35); }                         /
 
 JS = r"""
 // ------------------------------------------------------------------------------ pote de presentes
-const PAREDE = (() => {                       // a linha de dentro do vidro, do gargalo ao fundo e de volta
-  const e = [[125, 140], [125, 188], [116, 210], [93, 230], [76, 252], [69, 282], [69, 516], [75, 550], [91, 576], [116, 589], [152, 594], [250, 595]];
+function contorno(e) {                        // o lado esquerdo do vidro, do gargalo ao fundo, espelhado para a direita
   const p = e.concat(e.slice(0, -1).reverse().map(([x, y]) => [500 - x, y])), s = [];
   for (let i = 0; i + 1 < p.length; i++) {
     const [ax, ay] = p[i], [bx, by] = p[i + 1], dx = bx - ax, dy = by - ay;
     s.push({ax, ay, dx, dy, l2: dx * dx + dy * dy, topo: Math.min(ay, by), base: Math.max(ay, by)});
   }
   return s;
-})();
+}
+const PAREDE = contorno([[125, 140], [125, 188], [116, 210], [93, 230], [76, 252], [69, 282], [69, 516], [75, 550], [91, 576], [116, 589], [152, 594], [250, 595]]);
+const LADO = [[125, 140], [118, 142], [108, 150], [106, 158], [109, 172], [112, 192], [94, 218], [73, 242], [63, 266], [60, 290], [60, 510], [66, 550],
+  [81, 578], [108, 595], [144, 602], [250, 604]], CASCA = contorno(LADO);      // o vidro visto de fora, para quem transbordou
+const CHAO = 608, MENOR = .8;                 // no modo transbordar o pote encolhe para sobrar chão dos lados
+function noVidro(x, y) {
+  if (y <= 141 || y >= 603) return false;
+  let i = 1;
+  while (LADO[i][1] < y) i++;
+  const [ax, ay] = LADO[i - 1], [bx, by] = LADO[i];
+  return Math.abs(x - 250) < 250 - ax - (bx - ax) * (y - ay) / (by - ay);
+}
 const GRAVIDADE = 1900, PASSOS = 6, DT = 1 / 60, FOLGA = .04, VOLTAS = 2;
-const pote = {corpos: [], fila: [], parede: true, quieto: 0, rodando: false, festa: false, antes: 0, sobra: 0, proximo: 0, imagens: new Map()};
+const pote = {corpos: [], fila: [], parede: true, quieto: 0, rodando: false, festa: false, antes: 0, sobra: 0, proximo: 0, imagens: new Map(),
+  transborda: false, area: 0, topo: 0, esq: 0, dir: 500, cabe: 0, saidas: 0};
 function imagemDoPresente(url) {
   let i = pote.imagens.get(url);
   if (!i) {
@@ -89,6 +105,38 @@ function doce(chave) {                        // presente sem imagem: um docinho
 function corpo(x, y, r, url) {
   return {x, y, r, px: x, py: y, vx: 0, vy: 0, a: Math.random() * 6.3, w: 0, m: 1 / (r * r), fig: imagemDoPresente(url), some: 0};
 }
+function maisPerto(p, linha) {                // o ponto do contorno mais perto: [distância, dx, dy, lado]
+  let perto = 1e9, mx = 0, my = 0, lado = 1;
+  for (const s of linha) {
+    const t = Math.max(0, Math.min(1, ((p.x - s.ax) * s.dx + (p.y - s.ay) * s.dy) / s.l2));
+    const dx = p.x - s.ax - s.dx * t, dy = p.y - s.ay - s.dy * t, d2 = dx * dx + dy * dy;
+    if (d2 < perto) { perto = d2; mx = dx; my = dy; lado = dx * s.dy - dy * s.dx; }
+  }
+  return [Math.sqrt(perto) || 1e-3, mx, my, lado];
+}
+function empurra(p, nx, ny, f, toques) {      // uma parede tira o presente de dentro dela
+  const antes = f + (p.x - p.px) * nx + (p.y - p.py) * ny;
+  if (antes > FOLGA) { const g = Math.min(antes - FOLGA, f); p.px += nx * g; p.py += ny * g; }
+  p.x += nx * f; p.y += ny * f;
+  toques.push(null, p, nx, ny, Math.min(f, 2) / p.m);
+}
+function porFora(p, toques) {                 // acima da borda ou já do lado de fora: vidro, chão e os cantos da peça
+  if (!p.fora && p.y > 142 && Math.abs(p.x - 250) >= 125) { p.fora = true; p.saiu = ++pote.saidas; }
+  else if (p.fora && p.y < 130) p.fora = false;                 // quicou de volta para cima da borda
+  if (p.y < 260 || noVidro(p.x, p.y) || p.x + p.r > 60 && p.x - p.r < 440) {
+    const [d, mx, my] = maisPerto(p, CASCA), vazou = p.fora && noVidro(p.x, p.y);
+    if (d < p.r || vazou) empurra(p, (vazou ? -mx : mx) / d, (vazou ? -my : my) / d, vazou ? p.r + d : p.r - d, toques);
+  }
+  if (!p.fora && pote.area < 95000) {           // ainda tem lugar: ninguém quica para fora do pote
+    const s = Math.sign(p.x - 250) || 1, sobra = Math.abs(p.x - 250) - Math.max(4, 124 - p.r);
+    if (sobra > 0) empurra(p, -s, 0, sobra, toques);
+  }
+  if (p.y + p.r > CHAO) empurra(p, 0, -1, p.y + p.r - CHAO, toques);
+  if (!p.fora) return;
+  const e = Math.min(pote.esq, 54 - 2 * p.r), d = Math.max(pote.dir, 446 + 2 * p.r);           // um presente grande passa um pouco do canto, não entala
+  if (p.x - p.r < e) empurra(p, 1, 0, e - p.x + p.r, toques);
+  else if (p.x + p.r > d) empurra(p, -1, 0, p.x + p.r - d, toques);
+}
 function passo() {                            // um quadro (1/60 s) de física
   const c = pote.corpos, h = DT / PASSOS, n = c.length, pares = [];
   c.sort((p, q) => p.x - p.r - q.x + q.r);    // vizinhos: varre da esquerda para a direita
@@ -100,6 +148,7 @@ function passo() {                            // um quadro (1/60 s) de física
     }
   }
   let rapido = 0;
+  if (pote.transborda) pote.area = c.reduce((s, p) => p.dentro ? s + Math.PI * p.r * p.r : s, 0);
   const ordem = [];                            // apoia de baixo para cima
   for (let i = 0; i < pares.length; i += 2) ordem.push([Math.max(pares[i].y, pares[i + 1].y), pares[i], pares[i + 1]]);
   ordem.sort((a, b) => b[0] - a[0]);
@@ -130,20 +179,11 @@ function passo() {                            // um quadro (1/60 s) de física
     }
     if (pote.parede) for (const p of c) {
       if (p.y > 290 && p.y < 505 - p.r && p.x > 71 + p.r && p.x < 429 - p.r) continue;      // no meio do pote
-      if (!p.dentro && p.y > 150 && Math.abs(p.x - 250) < 125) p.dentro = true;
-      let perto = 1e9, mx = 0, my = 0, lado = 1;
-      for (const s of PAREDE) {
-        const t = Math.max(0, Math.min(1, ((p.x - s.ax) * s.dx + (p.y - s.ay) * s.dy) / s.l2));
-        const dx = p.x - s.ax - s.dx * t, dy = p.y - s.ay - s.dy * t, d2 = dx * dx + dy * dy;
-        if (d2 < perto) { perto = d2; mx = dx; my = dy; lado = dx * s.dy - dy * s.dx; }
-      }
-      const d = Math.sqrt(perto) || 1e-3, vazou = p.dentro && lado < 0;                       // quem entrou não sai pelo vidro
-      if (d >= p.r && !vazou) continue;
-      const nx = (vazou ? -mx : mx) / d, ny = (vazou ? -my : my) / d, f = vazou ? p.r + d : p.r - d;
-      const antes = f + (p.x - p.px) * nx + (p.y - p.py) * ny;
-      if (antes > FOLGA) { const g = Math.min(antes - FOLGA, f); p.px += nx * g; p.py += ny * g; }
-      p.x += nx * f; p.y += ny * f;
-      toques.push(null, p, nx, ny, Math.min(f, 2) / p.m);
+      if (!p.dentro && !p.fora && p.y > 150 && Math.abs(p.x - 250) < 125) p.dentro = true;
+      else if (pote.transborda && p.dentro && p.y < 138) p.dentro = false;                     // subiu até a borda: pode sair
+      if (pote.transborda && !p.dentro) { porFora(p, toques); continue; }
+      const [d, mx, my, lado] = maisPerto(p, PAREDE), vazou = p.dentro && lado < 0;            // quem entrou não sai pelo vidro
+      if (d < p.r || vazou) empurra(p, (vazou ? -mx : mx) / d, (vazou ? -my : my) / d, vazou ? p.r + d : p.r - d, toques);
     }
     for (const p of c) {
       p.ax = p.vx; p.ay = p.vy;               // velocidade antes do choque, para o quique
@@ -154,7 +194,7 @@ function passo() {                            // um quadro (1/60 s) de física
       const pm = p ? p.m : 0, soma = pm + q.m, tx = -ny, ty = nx;
       // atrito: segura o deslizar e faz rolar
       const rel = (q.vx - (p ? p.vx : 0)) * tx + (q.vy - (p ? p.vy : 0)) * ty - q.w * q.r - (p ? p.w * p.r : 0);
-      const lim = .5 * forca, imp = Math.max(-lim, Math.min(lim, rel / (soma * 3)));
+      const lim = (pote.transborda && q.y < 150 && !q.fora ? .12 : .5) * forca, imp = Math.max(-lim, Math.min(lim, rel / (soma * 3)));
       q.vx -= tx * imp * q.m; q.vy -= ty * imp * q.m; q.w += 2 * imp * q.m / q.r;
       if (p) { p.vx += tx * imp * pm; p.vy += ty * imp * pm; p.w += 2 * imp * pm / p.r; }
       const bate = (q.ax - (p ? p.ax : 0)) * nx + (q.ay - (p ? p.ay : 0)) * ny;
@@ -175,11 +215,19 @@ function passo() {                            // um quadro (1/60 s) de física
     rapido = Math.max(rapido, v);
   }
   pote.corpos = c.filter(p => p.y < 780 && !(p.some < 0));
+  if (pote.transborda) limpaChao();
   return rapido;
 }
+function limpaChao() {                        // no chão cabe um tanto: os primeiros que caíram vão sumindo
+  const caidos = pote.corpos.filter(p => p.fora && !p.some);
+  let area = caidos.reduce((s, p) => s + Math.PI * p.r * p.r, 0);
+  if (area <= pote.cabe) return;
+  caidos.sort((p, q) => p.saiu - q.saiu);
+  for (const p of caidos.slice(0, -1)) { if (area <= pote.cabe) break; p.some = .35; area -= Math.PI * p.r * p.r; }
+}
 function cai(url, r) {
-  const larg = Math.max(10, 108 - r), p = corpo(250 + (Math.random() * 2 - 1) * larg, -r - 6, r, url);
-  p.vy = 260; p.vx = (Math.random() * 2 - 1) * 60; p.w = (Math.random() * 2 - 1) * 7;
+  const larg = Math.max(10, 108 - r), p = corpo(250 + (Math.random() * 2 - 1) * larg, pote.topo - r - 6, r, url);
+  p.vy = pote.transborda ? 80 : 260; p.vx = (Math.random() * 2 - 1) * 60; p.w = (Math.random() * 2 - 1) * 7;
   pote.corpos.push(p);
 }
 function pinta() {
@@ -189,7 +237,7 @@ function pinta() {
   for (const p of pote.corpos) {
     if (!p.fig.pronta) continue;
     const i = p.fig.img, w = i.naturalWidth || i.width || 1, h = i.naturalHeight || i.height || 1, e = 2.36 * p.r / Math.max(w, h);
-    g.setTransform(k, 0, 0, k, (p.x + 100) * k, p.y * k);
+    g.setTransform(k, 0, 0, k, (p.x + 100) * k, (p.y + 160) * k);
     g.rotate(p.a);
     if (p.some) { g.globalAlpha = Math.max(0, p.some / .35); g.scale(.4 + .6 * g.globalAlpha, .4 + .6 * g.globalAlpha); }
     g.drawImage(i, -w * e / 2, -h * e / 2, w * e, h * e);
@@ -220,9 +268,8 @@ function solta(agora) {                       // o próximo da fila cai (ou o po
   const f = pote.fila[0];
   if (f.cheio) {
     pote.fila.shift();
-    pote.proximo = agora + 900;
     setTimeout(encheu, 900, f);
-    pote.festa = true;
+    if (!f.transborda) { pote.proximo = agora + 900; pote.festa = true; }        // transbordando, a chuva não para
     return;
   }
   cai(f.url, f.r);
@@ -235,15 +282,17 @@ function solta(agora) {                       // o próximo da fila cai (ou o po
 function encheu(f) {
   const p = $("#pote");
   placar(f);
-  p.classList.remove("cheio");
-  void p.offsetWidth;
-  p.classList.add("cheio");
+  avisa();
   olha("festa", 3600);
   pote.chuva.replaceChildren(...Array.from({length: 40}, (_, i) => {
     const c = el("i"), dura = 1.6 + Math.random() * 1.6;
     c.style.cssText = `left:${Math.random() * 98}%;background:${FESTA[i % 5]};--dura:${dura}s;--espera:${Math.random()}s;--vento:${Math.random() * 6 - 3}rem;--giro:${Math.random() * 1200 - 600}deg`;
     return c;
   }));
+  if (f.transborda) { setTimeout(() => pote.chuva.replaceChildren(), 3700); return; }
+  p.classList.remove("cheio");
+  void p.offsetWidth;
+  p.classList.add("cheio");
   setTimeout(() => {                          // os presentes saltam para fora
     pote.parede = false;
     for (const c of pote.corpos) { c.vy = -780 - Math.random() * 620; c.vx = (c.x - 250) * 1.7 + (Math.random() * 2 - 1) * 170; c.w = (Math.random() * 2 - 1) * 14; }
@@ -259,6 +308,17 @@ function encheu(f) {
   }, 3700);
   acorda();
 }
+function avisa() {                            // "Pote cheio!" em cima do pote
+  const p = $("#pote"), a = pote.aviso;
+  a.style.fontSize = "";
+  const cabe = pote.mesa.clientWidth * .97, larg = a.firstChild.offsetWidth;
+  if (larg > cabe) a.style.fontSize = `${3.5 * cabe / larg}rem`;
+  p.classList.remove("avisa");
+  void p.offsetWidth;
+  p.classList.add("avisa");
+  clearTimeout(pote.fimAviso);
+  pote.fimAviso = setTimeout(() => p.classList.remove("avisa"), 3050);
+}
 function placar(d) {
   if (!pote.conta) return;
   const partes = [`${n(d.coins)} ${d.coins === 1 ? "moeda" : "moedas"}`];
@@ -271,7 +331,7 @@ function presentesNoPote(d) {                 // chegaram presentes
   for (let i = 0; i < d.n; i++) pote.fila.push({url: d.img, r: d.r, fora: 0});
   if (d.drop && d.n) pote.fila[pote.fila.length - 1].fora = d.drop;
   if (d.full) {
-    pote.fila.push({cheio: true, coins: d.coins, filled: d.filled});
+    pote.fila.push({cheio: true, transborda: d.over, coins: d.coins, filled: d.filled});
     const cheios = pote.fila.map((f, i) => f.cheio ? i : -1).filter(i => i >= 0);
     if (cheios.length > 1) pote.fila.splice(0, cheios[cheios.length - 2] + 1);     // chuva enorme: pula os potes do meio
   } else if (!pote.fila.some(f => f.cheio)) placar(d);
@@ -293,9 +353,29 @@ function poteInteiro(d) {                     // a página abriu (ou o pote foi 
     alto = Math.max(alto, r);
   }
   for (const c of pote.corpos) if (c.y < 250) c.x = 250 + (c.x - 250) * .62;
-  for (let i = 0; i < 100 && pote.corpos.length; i++) passo();
+  const pes = [[pote.esq, 58, 590], [442, pote.dir, 590]];        // os que já estavam no chão: metade de cada lado
+  for (const [k, [i, r]] of (pote.transborda ? d.outside || [] : []).entries()) {
+    const s = pes[k % 2], larg = Math.max(0, s[1] - s[0] - 2 * r), c = corpo(s[0] + r + Math.random() * larg, s[2] - r, r, d.images[i]);
+    c.fora = true;
+    c.saiu = ++pote.saidas;
+    s[2] -= 2 * r * Math.min(1, 2 * r / Math.max(1, s[1] - s[0]));
+    pote.corpos.push(c);
+  }
+  for (let i = 0; i < (pote.transborda ? 180 : 100) && pote.corpos.length; i++) passo();
   placar(d);
   pinta();
+  acorda();
+}
+function medidasDoPote(transborda, gato) {     // onde ficam o alto e os lados da peça, nas medidas do pote
+  const mudou = pote.transborda !== transborda, anda = transborda ? (gato ? -36 : 0) : 0, k = transborda ? MENOR : 1;
+  pote.transborda = transborda;
+  pote.topo = 602 - 602 / k;
+  pote.esq = 250 + (-250 - anda) / k + 2;
+  pote.dir = 250 + (250 - anda) / k - 2;
+  pote.cabe = .6 * 170 * (60 - pote.esq + pote.dir - 440);
+  $("#pote").dataset.transborda = transborda ? 1 : 0;
+  pote.vidro.style.transform = transborda ? `translateX(${anda / 20}rem) scale(${k})` : "";
+  if (mudou && !transborda) pote.corpos = pote.corpos.filter(p => p.dentro);
   acorda();
 }
 let vigia = null;
@@ -312,12 +392,15 @@ function criaPote() {
   const placa2 = el("div", "placa2");
   placa2.append(pote.titulo, pote.conta);
   pote.chuva = el("div", "chuva");
-  mesa.append(vidro, placa2, el("div", "aviso2", "Pote cheio!"));
+  pote.aviso = el("div", "aviso2");
+  pote.aviso.append(el("span"));
+  mesa.append(vidro, placa2, pote.aviso);
   p.append(mesa, pote.chuva);
   pote.mesa = mesa;
+  pote.vidro = vidro;
   const mede = () => {
     const l = Math.max(100, Math.round(mesa.clientWidth * 1.4 * (window.devicePixelRatio || 1)));
-    if (pote.tela.width !== l) { pote.tela.width = l; pote.tela.height = l; pinta(); }
+    if (pote.tela.width !== l) { pote.tela.width = l; pote.tela.height = Math.round(l * 860 / 700); pinta(); }
   };
   mede();
   new ResizeObserver(mede).observe(mesa);
@@ -361,6 +444,12 @@ function estadoDoPote(j, m) {
   pote.conta.hidden = !j.total;
   pote.fita.style.filter = j.hue ? `hue-rotate(${j.hue}deg)` : "";
   $("#pote").dataset.gato = j.cat ? 1 : 0;
+  pote.aviso.firstChild.textContent = j.notice;
+  pote.aviso.style.fontFamily = `${JSON.stringify(j.notice_font)}, Fredoka, "Segoe UI", sans-serif`;
+  pote.aviso.style.setProperty("--aviso", j.notice_color);
+  const [vr, vg, vb] = [1, 3, 5].map(i => parseInt(j.notice_color.slice(i, i + 2), 16));      // cor escura ganha contorno claro
+  pote.aviso.style.setProperty("--contorno", .3 * vr + .59 * vg + .11 * vb < 90 ? "#fff" : mistura(j.notice_color, 0, .84));
+  medidasDoPote(j.mode === "transbordar", j.cat);
   if (j.cat && !vigia) criaVigia();
   if (vigia) {
     vigia.caixa.hidden = !j.cat;

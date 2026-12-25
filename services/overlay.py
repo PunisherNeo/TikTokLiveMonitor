@@ -223,6 +223,10 @@ class OverlayServer:
         """Presentes caindo no pote; `jar` é como ele fica depois."""
         self._put(b"".join(_event("cai", message) for message in messages), jar)
 
+    def jar_notice(self) -> None:
+        """Mostra o "Pote cheio!" sem mexer no pote (para ver a fonte e a cor na prévia)."""
+        self._send("avisopote", "{}")
+
     def _send(self, event: str, data: str) -> None:
         self._put(f"event: {event}\ndata: {data}\n\n".encode("utf-8"))      # o JSON não tem quebras de linha
 

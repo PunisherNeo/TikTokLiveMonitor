@@ -69,7 +69,10 @@ class Config:
     overlay_jar_title: str = ""        # vazio: "Pote de presentes"
     overlay_jar_size: int = 100        # % do tamanho dos presentes
     overlay_jar_min: int = 1           # moedas do presente para cair no pote
-    overlay_jar_full: str = "esvaziar"
+    overlay_jar_full: str = "esvaziar"      # services/gift_jar.py: FULL
+    overlay_jar_notice: str = ""       # vazio: "Pote cheio!"
+    overlay_jar_notice_font: str = "Fredoka"
+    overlay_jar_notice_color: str = "#FFD35C"
     overlay_jar_total: bool = True     # mostrar moedas e potes cheios
     overlay_jar_cat: bool = True       # o gatinho ao lado, com a roupa do mascote
     overlay_jar_hue: int = 0           # cor da fita

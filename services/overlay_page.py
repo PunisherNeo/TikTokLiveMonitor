@@ -561,6 +561,7 @@ const canal = new EventSource(tem("alerta") ? "/eventos?alertas=1" : "/eventos")
 canal.addEventListener("estado", e => estado(JSON.parse(e.data)));
 canal.addEventListener("alerta", e => alerta(JSON.parse(e.data)));
 canal.addEventListener("pote", e => poteInteiro(JSON.parse(e.data)));
+canal.addEventListener("avisopote", () => { if (vista === "pote" && pote.tela) avisa(); });
 canal.addEventListener("cai", e => presentesNoPote(JSON.parse(e.data)));
 canal.addEventListener("reacao", e => reagir(JSON.parse(e.data)));
 </script></body></html>

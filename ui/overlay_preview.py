@@ -44,7 +44,7 @@ class OverlayPreview(QFrame):
         self._host: QWidget | None = None
         self._unavailable = not (WebView2.supported() and QGuiApplication.platformName() == "windows")
         self._pages = 0                      # páginas que já se ligaram ao servidor
-        self._jar_size = 0
+        self._jar_shape: tuple = ()
         self._next_alert, self._alert_index = 0.0, 0
         self.jar_samples: list[tuple[str, int]] = []      # (imagem, moedas) de presentes de verdade, para o pote
         self._jar, self._next_gift = GiftJar(), 0.0
@@ -81,10 +81,12 @@ class OverlayPreview(QFrame):
         """Alguma opção mudou: a página já aberta se atualiza na hora."""
         if self.server.running:
             self.server.set_state({**example_state(self._config), "fundo": self.background})
-            size = self._config.overlay_jar_size
-            if size != self._jar_size:                   # os presentes mudaram de tamanho: refaz a pilha
-                self._jar_size = size
+            shape = (self._config.overlay_jar_size, self._config.overlay_jar_full)
+            if shape != self._jar_shape:                 # o tamanho ou o jeito de encher mudou: refaz a pilha
+                self._jar_shape = shape
                 self._jar.fit(self._config)
+                if shape[1] == "transbordar":            # já começa quase na borda, para ver transbordar logo
+                    self._jar.almost_full(self.jar_samples or JAR_EXAMPLES, self._config)
                 self.server.set_jar(self._jar.snapshot(self._config))
 
     def set_background(self, name: str) -> None:
@@ -99,6 +101,10 @@ class OverlayPreview(QFrame):
         self._alert_index += 1
         self._next_alert = time.monotonic() + self._config.overlay_alert_seconds + 1.5
         return chosen["kind"]
+
+    def show_jar_notice(self) -> None:
+        """O "Pote cheio!" com o texto, a fonte e a cor de agora."""
+        self.server.jar_notice()
 
     def react(self, data: dict) -> None:
         self.server.react(data)

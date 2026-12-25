@@ -226,7 +226,7 @@ class MainWindow(QMainWindow):
         self._sticker_played: dict[str, float] = {}      # pessoa -> quando uma figurinha dela tocou
         self._overlay_example = False            # mostrando dados de exemplo
         self.jar = GiftJar()                     # pote de presentes desta live
-        self._jar_size = 0                       # tamanho com que o pote foi mandado para a página
+        self._jar_shape: tuple = ()              # tamanho e jeito de encher com que o pote foi mandado para a página
         self._goal_seen: tuple | None = None     # última situação da barra de meta, para o mascote comemorar
         self._overlay_timer = QTimer(self, singleShot=True, interval=15000)
         self._overlay_timer.timeout.connect(self._end_overlay_example)
@@ -919,8 +919,9 @@ class MainWindow(QMainWindow):
         self.overlay.set_jar(self.jar.snapshot(self.config))
 
     def _update_overlay(self) -> None:
-        if self._jar_size != self.config.overlay_jar_size:
-            self._jar_size = self.config.overlay_jar_size
+        shape = (self.config.overlay_jar_size, self.config.overlay_jar_full)
+        if self._jar_shape != shape:
+            self._jar_shape = shape
             self.jar.fit(self.config)
             self.overlay.set_jar(self.jar.snapshot(self.config))
         if self.overlay.running and not self._overlay_example:
@@ -1029,7 +1030,7 @@ class MainWindow(QMainWindow):
         self.fan_book.reset()
         self._tts_filtered = False
         self._session_battles.clear()
-        self._jar_size = 0                       # pote novo (ou o da live retomada): manda inteiro
+        self._jar_shape = ()                     # pote novo (ou o da live retomada): manda inteiro
         self._earlier_results = []
         self._session_start = datetime.now().astimezone()
         resume, self._resuming = self._resuming, None

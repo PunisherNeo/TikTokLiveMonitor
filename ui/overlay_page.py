@@ -5,14 +5,14 @@ from pathlib import Path
 
 import qtawesome as qta
 from PySide6.QtCore import QLocale, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QGuiApplication
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QGuiApplication
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QColorDialog, QComboBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
                                QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSlider, QSpinBox, QVBoxLayout,
                                QWidget)
 
 from services.alert_sounds import KINDS, AlertSounds
 from services.config_store import ConfigStore
-from services.gift_jar import FULL
+from services.gift_jar import FULL, notice_color
 from services.mascot import reaction
 from services.overlay import (GOAL_KINDS, THEMES, OverlayServer, overlay_url, piece_size, valid_color,
                               valid_theme)
@@ -47,6 +47,24 @@ def _spin(low: int, high: int, value: int, step: int = 1, suffix: str = "") -> Q
     box.setValue(value)
     box.setSuffix(suffix)
     box.setFixedWidth(150)
+    return box
+
+
+def _font_box(current: str) -> QComboBox:
+    """As duas fontes que vêm com o programa e as instaladas no computador, cada uma escrita nela mesma."""
+    box = QComboBox()
+    box.addItem("Fredoka (arredondada)", "Fredoka")
+    box.addItem("Grandstander (divertida)", "Grandstander")
+    box.insertSeparator(2)
+    for family in QFontDatabase.families(QFontDatabase.WritingSystem.Latin):
+        if not family.startswith("@") and not QFontDatabase.isPrivateFamily(family) and QFontDatabase.isSmoothlyScalable(family):
+            box.addItem(family, family)
+            box.setItemData(box.count() - 1, QFont(family, 11), Qt.FontRole)
+    if box.findData(current) < 0:                # fonte que não está mais instalada: continua marcada
+        box.addItem(current, current)
+    box.setCurrentIndex(box.findData(current))
+    box.setMaxVisibleItems(14)
+    box.setFixedWidth(205)
     return box
 
 
@@ -158,6 +176,16 @@ class OverlayPage(QFrame):
             self.jar_full.addItem(name, key)
         self.jar_full.setCurrentIndex(max(0, self.jar_full.findData(c.overlay_jar_full)))
         self.jar_full.setFixedWidth(205)
+        self.jar_full.view().setMinimumWidth(260)          # a lista aberta mostra os nomes inteiros
+        self.jar_notice = QLineEdit(c.overlay_jar_notice)
+        self.jar_notice.setMaxLength(40)
+        self.jar_notice.setPlaceholderText("Pote cheio!")
+        self.jar_notice_font = _font_box(c.overlay_jar_notice_font)
+        self.jar_notice_color = QPushButton("Escolher cor")
+        self._notice_color = notice_color(c.overlay_jar_notice_color)
+        self.jar_notice_show = QPushButton("Ver o aviso")
+        self.jar_notice_show.setToolTip("Mostra o aviso na prévia ao lado")
+        self._notice_timer = QTimer(self, singleShot=True, interval=350)
         self.jar_total = QCheckBox("Mostrar moedas e potes cheios")
         self.jar_total.setChecked(c.overlay_jar_total)
         self.jar_cat = QCheckBox("Gatinho ao lado do pote")
@@ -209,6 +237,9 @@ class OverlayPage(QFrame):
                 ("Título", self.jar_title), ("Presentes a partir de", self.jar_min), ("Tamanho", self.jar_size),
                 ("Quando encher", self.jar_full), ("Cor da fita", self.jar_hue), ("", self.jar_total), ("", self.jar_cat),
                 ("", self.jar_empty))),
+            "aviso": self._section("Aviso de pote cheio", (
+                ("Texto", self.jar_notice), ("Fonte", self.jar_notice_font), ("Cor", self.jar_notice_color),
+                ("", self.jar_notice_show))),
             "geral": self._section("Conexão", (("Porta", self.port),))}
         self.mascot: MascotPanel = self._sections["mascote"]
         for section in self._sections.values():
@@ -310,6 +341,11 @@ class OverlayPage(QFrame):
         self.jar_title.textChanged.connect(self._save)
         self.jar_full.currentIndexChanged.connect(self._save)
         self.jar_empty.clicked.connect(self.empty_jar_requested)
+        self._notice_timer.timeout.connect(self.preview.show_jar_notice)
+        self.jar_notice.textChanged.connect(self._notice_changed)
+        self.jar_notice_font.currentIndexChanged.connect(self._notice_changed)
+        self.jar_notice_color.clicked.connect(self._pick_notice_color)
+        self.jar_notice_show.clicked.connect(self.preview.show_jar_notice)
         self.mascot.changed.connect(self._save)
         self.mascot.test_requested.connect(self.show_reaction)
         self.set_palette(palette)
@@ -380,8 +416,9 @@ class OverlayPage(QFrame):
         self.piece_buttons[piece].setChecked(True)
         for key, section in self._sections.items():
             section.setVisible(key == piece or key == "geral" or (key == "som" and piece == "alerta")
+                               or (key == "aviso" and piece == "pote")
                                or (piece not in OWN_STYLE and key == "layout")
-                               or (piece == "tudo" and key not in OWN_STYLE))
+                               or (piece == "tudo" and key not in (*OWN_STYLE, "aviso")))
         self._options.setFixedWidth(400 if piece == "mascote" else 345)
         self.replay.setVisible(piece in ("tudo", "alerta"))
         self._show_size()
@@ -462,6 +499,9 @@ class OverlayPage(QFrame):
         c.overlay_jar_min = self.jar_min.value()
         c.overlay_jar_size = self.jar_size.value()
         c.overlay_jar_full = self.jar_full.currentData()
+        c.overlay_jar_notice = self.jar_notice.text().strip()
+        c.overlay_jar_notice_font = self.jar_notice_font.currentData()
+        c.overlay_jar_notice_color = self._notice_color
         c.overlay_jar_total = self.jar_total.isChecked()
         c.overlay_jar_cat = self.jar_cat.isChecked()
         c.overlay_jar_hue = self.jar_hue.value()
@@ -501,6 +541,18 @@ class OverlayPage(QFrame):
         if color.isValid():
             self.set_color(color.name())
 
+    def _notice_changed(self, *_args) -> None:
+        """O texto, a fonte ou a cor do "Pote cheio!" mudou: salva e mostra na prévia."""
+        self._save()
+        self._notice_timer.start()
+
+    def _pick_notice_color(self) -> None:
+        color = QColorDialog.getColor(QColor(self._notice_color), self, "Cor do aviso de pote cheio")
+        if color.isValid():
+            self._notice_color = notice_color(color.name())
+            self.jar_notice_color.setIcon(qta.icon("mdi6.circle", color=self._notice_color))
+            self._notice_changed()
+
     def set_color(self, color: str) -> None:
         self._color = valid_color(color)
         self.color.setIcon(qta.icon("mdi6.circle", color=self._color))
@@ -511,6 +563,8 @@ class OverlayPage(QFrame):
         self.mascot.set_palette(palette)
         self.back.setIcon(qta.icon("mdi6.arrow-left", color=palette.accent))
         self.color.setIcon(qta.icon("mdi6.circle", color=self._color))
+        self.jar_notice_color.setIcon(qta.icon("mdi6.circle", color=self._notice_color))
+        self.jar_notice_show.setIcon(qta.icon("mdi6.play", color=palette.accent))
         self.replay.setIcon(qta.icon("mdi6.replay", color=palette.accent))
         self.copy_obs.setIcon(qta.icon("mdi6.content-copy", color=palette.accent))
         self.copy_studio.setIcon(qta.icon("mdi6.content-copy", color=palette.accent))

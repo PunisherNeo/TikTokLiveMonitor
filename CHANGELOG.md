@@ -1,5 +1,11 @@
 # Novidades
 
+## 1.37.0
+
+- **Pote de presentes: opção de transbordar.** Em **Quando encher**, escolha **Transbordar para fora**. O pote enche até a borda, os presentes novos rolam por cima e caem no chão, dos lados. Os primeiros que caíram vão sumindo, para não juntar demais.
+- **Aviso de pote cheio com a sua cara.** Ele agora aparece em cima do pote, e você escolhe o texto, a fonte (qualquer uma instalada no computador) e a cor.
+- Corrigido o aviso que saía com as letras pretas nos estilos Clean e Ano Novo.
+
 ## 1.36.0
 
 - **Mascote V2.** O gatinho foi refeito e agora se mexe de verdade: pisca com as pálpebras, olha em volta, vira a cabeça, mexe as orelhas e o rabo e levanta as patas. Cada reação foi refeita, com os olhos do desenho original.
