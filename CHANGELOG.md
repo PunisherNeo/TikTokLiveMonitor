@@ -1,5 +1,9 @@
 # Novidades
 
+## 1.40.1
+
+- **Corrigido: "[object Promise]" no lugar da foto** no Top presenteadores e no Top curtidas do overlay. O erro vinha desde a versão 1.36.0, para quem usa **Mostrar a foto do perfil**.
+
 ## 1.40.0
 
 - **Overlay: placar da batalha.** Uma peça nova e bem limpa: a sua foto, um X, a foto do oponente e os pontos subindo ao vivo. Aparece sozinha quando a batalha começa. Quem está na frente ganha destaque, e no fim a coroa cai em quem venceu.

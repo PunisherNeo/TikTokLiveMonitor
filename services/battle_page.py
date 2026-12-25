@@ -92,6 +92,8 @@ function fotoDaBatalha(l, pessoa) {            // o TikTok troca o fim do endere
   l.aro.replaceChildren(letra.toUpperCase());
   if (!pessoa.photo) return;
   const i = el("img");
+  i.referrerPolicy = "no-referrer";
+  i.alt = "";
   i.onerror = () => i.remove();
   i.src = pessoa.photo;
   l.aro.append(i);

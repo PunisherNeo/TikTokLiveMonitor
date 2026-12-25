@@ -520,7 +520,7 @@ return {
 HOST = r"""
 // ---------------------------------------------------------------- o gatinho V2 numa caixa da página
 const OLHOS_V2 = /*EYES*/, PECAS_V2 = "/*PIECES*/".split(" "), fotosV2 = {};
-function foto(nome) {
+function fotoArte(nome) {
   if (!fotosV2[nome]) fotosV2[nome] = new Promise((ok, erro) => {
     const i = new Image();
     i.onload = () => ok(i);
@@ -531,10 +531,10 @@ function foto(nome) {
 }
 const coresV2 = new Map();
 function fotoCor(nome, base, cor) {            // o item já pintado da cor escolhida; sem cor, a imagem como ela é
-  if (!cor) return foto(nome);
+  if (!cor) return fotoArte(nome);
   const chave = nome + cor;
   if (!coresV2.has(chave)) {
-    const p = foto(nome).then(img => pintaItem(img, base, cor));
+    const p = fotoArte(nome).then(img => pintaItem(img, base, cor));
     p.catch(() => coresV2.delete(chave));
     coresV2.set(chave, p);
     if (coresV2.size > 12) coresV2.delete(coresV2.keys().next().value);
@@ -612,7 +612,7 @@ function gatoVivo(poe, situacao, quadro) {     // situacao(true) = está na tela
     medidor = new ResizeObserver(mede);
     medidor.observe(minha);
     mede();
-    Promise.all(PECAS_V2.map(p => foto("m2-" + p))).then(fotos => {
+    Promise.all(PECAS_V2.map(p => fotoArte("m2-" + p))).then(fotos => {
       if (tela !== minha) return;
       const arte = {olhos: OLHOS_V2};
       PECAS_V2.forEach((p, i) => { arte[p] = fotos[i]; });

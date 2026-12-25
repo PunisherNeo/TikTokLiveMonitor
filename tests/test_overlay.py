@@ -1,5 +1,6 @@
 """Overlay para OBS / LIVE Studio: servidor local, alertas, top e meta."""
 import json
+import re
 import socket
 import threading
 import urllib.error
@@ -16,8 +17,10 @@ from services.blacklist import Blacklist
 from services.config_store import Config, ConfigStore
 from services.goals import GoalBoard
 from services.likes import GiftBoard
+from services.mascot_rig import ENGINE
 from services.monitor import Monitor
 from services.overlay import OverlayServer, build_state, gift_alert, overlay_url
+from services.overlay_page import PAGE
 from services.secret_store import SecretStore
 
 
@@ -89,6 +92,13 @@ def test_server_pages_and_protection(wait):
     server.start(port)                                              # liga de novo na mesma porta
     assert httpx.get(f"{base}/top").status_code == 200
     server.stop()
+
+
+def test_page_never_names_two_things_the_same():
+    """Tudo vive na mesma página: uma função de outra peça com o mesmo nome toma o lugar da primeira sem erro nenhum."""
+    script = PAGE.split("<script>", 1)[1].replace(ENGINE, "")            # o motor do mascote tem o seu próprio espaço
+    names = re.findall(r"^(?:async )?(?:function|const|let|class) (\w+)", script, re.M)
+    assert len(names) > 60 and sorted(names) == sorted(set(names))
 
 
 def test_state_top_and_goal():
