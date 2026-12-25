@@ -1,3 +1,4 @@
+import gc
 import os
 import sys
 from pathlib import Path
@@ -9,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import pytest
+from PySide6.QtCore import QCoreApplication, QEvent
 from PySide6.QtWidgets import QApplication
 
 
@@ -17,6 +19,20 @@ def app():
     instance = QApplication.instance() or QApplication([])
     instance.setStyle("Fusion")
     return instance
+
+
+@pytest.fixture(autouse=True)
+def drop_windows():
+    """Apaga as janelas no fim de cada teste. Sem isso elas se acumulam, e cada janela nova fica mais lenta que a
+    anterior (o estilo é reaplicado em todas): os testes chegaram a levar 57 minutos no Windows."""
+    yield
+    if QApplication.instance() is None:
+        return
+    for widget in QApplication.topLevelWidgets():
+        widget.hide()
+        widget.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    gc.collect()
 
 
 @pytest.fixture(autouse=True)
