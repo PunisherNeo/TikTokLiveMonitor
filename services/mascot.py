@@ -1,7 +1,9 @@
 """Mascote do overlay: o que ele veste, as expressões e como reage ao que acontece na live."""
 from __future__ import annotations
 
+import math
 import random
+import re
 from typing import Any
 
 from services.mascot_rig import PIECES
@@ -22,8 +24,17 @@ SLOTS: dict[str, tuple[str, dict[str, str]]] = {
                         "smoking": "Smoking"}),
     "costas": ("Costas", {"capa": "Capa de herói", "asas": "Asas de anjo"}),
 }
+# Cor principal de cada item no desenho: é ela que vira a cor escolhida. "" = de várias cores, tinge tudo.
+TINTS = {
+    "cabeca": {"festa": "#455bad", "natal": "#d03641", "coroa": "#d6a94f", "bone": "#e25063", "bruxa": "#865fc6",
+               "cartola": "#b24471", "fones": "#eb82b4", "laco": "#e074a3", "flores": ""},
+    "rosto": {"escuros": "#e7c064", "redondos": "#e9c061", "coracoes": "#f276aa", "estrelas": "#f5d56f"},
+    "pescoco": {"borboleta": "#b7812d", "guizo": "#bf5353", "cachecol": "#bd3e50", "bandana": "#3576c3", "medalha": "#3a6dda"},
+    "roupa": {"moletom": "#c497e8", "sueter": "#d53d50", "camisa": "#f4d82d", "smoking": "#51649a"},
+    "costas": {"capa": "#df323f", "asas": "#dddee8"},
+}
 FACES = {"normal": "Normal", "feliz": "Feliz", "festa": "Comemorando", "apaixonado": "Apaixonado",
-         "piscadinha": "Piscadinha", "surpreso": "Surpreso", "triste": "Triste", "bravo": "Bravo",
+         "piscadinha": "Piscadinha", "pedinte": "Pedinte", "surpreso": "Surpreso", "triste": "Triste", "bravo": "Bravo",
          "dormindo": "Dormindo"}
 # acontecimento -> (nome na tela, expressão de fábrica, texto do balão, segunda linha do balão)
 EVENTS = {"gift": ("Presente", "feliz", "Valeu, {name}!", ""),
@@ -85,7 +96,23 @@ def clean_look(raw: Any) -> dict[str, dict[str, Any]]:
         if isinstance(chosen, dict) and chosen.get("item") in items:
             hue = chosen.get("hue")
             look[slot] = {"item": chosen["item"], "hue": hue % 360 if type(hue) is int else 0}
+            color = chosen.get("color")
+            if isinstance(color, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", color):
+                look[slot] |= {"hue": 0, "color": color.lower()}
     return look
+
+
+def item_color(slot: str, worn: dict[str, Any]) -> str:
+    """A cor em que o item aparece: a escolhida, ou a do desenho (girada, nos visuais sorteados e nos antigos)."""
+    if worn.get("color"):
+        return worn["color"]
+    base = TINTS[slot][worn["item"]] or "#eea379"
+    r, g, b = (int(base[i:i + 2], 16) for i in (1, 3, 5))
+    c, s = math.cos(math.radians(worn["hue"])), math.sin(math.radians(worn["hue"]))    # a conta do hue-rotate do navegador
+    rows = ((.213 + c * .787 - s * .213, .715 - c * .715 - s * .715, .072 - c * .072 + s * .928),
+            (.213 - c * .213 + s * .143, .715 + c * .285 + s * .14, .072 - c * .072 - s * .283),
+            (.213 - c * .213 - s * .787, .715 - c * .715 + s * .715, .072 + c * .928 + s * .072))
+    return "#" + "".join(f"{round(min(255, max(0, x * r + y * g + z * b))):02x}" for x, y, z in rows)
 
 
 def random_look() -> dict[str, dict[str, Any]]:
@@ -113,5 +140,9 @@ def reaction(config, event: str, name: str = "", detail: str = "", key: str = ""
 
 
 def mascot_state(config) -> dict[str, Any]:
-    return {"look": clean_look(config.mascot_look), "sleep": config.mascot_sleep,
+    look = clean_look(config.mascot_look)
+    for slot, worn in look.items():
+        if "color" in worn:
+            worn["base"] = TINTS[slot][worn["item"]]
+    return {"look": look, "sleep": config.mascot_sleep,
             "version": valid_version(config.mascot_version)}

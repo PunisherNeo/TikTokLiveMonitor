@@ -292,7 +292,7 @@ class OverlayServer:
                     self.send_header("Cache-Control", "no-store")
                     self.send_header("Content-Security-Policy",
                                      "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
-                                     "img-src https: 'self'; font-src 'self'; connect-src 'self'")
+                                     "img-src https: 'self' blob:; font-src 'self'; connect-src 'self'")
                     self.end_headers()
                     self.wfile.write(body)
                 else:

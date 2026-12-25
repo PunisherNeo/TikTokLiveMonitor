@@ -6,6 +6,7 @@ import re
 import fake_tiktok as fake
 import httpx
 import pytest
+from PySide6.QtGui import QColor
 
 from services import mascot, mascot_rig
 from services.config_store import Config, ConfigStore
@@ -43,10 +44,24 @@ def test_look_and_reactions_survive_bad_settings():
     assert mascot.reaction(c, "win")["text"] == "" == mascot.reaction(c, "lose")["detail"]
 
 
+def test_item_colors():
+    assert {slot: list(tints) for slot, tints in mascot.TINTS.items()} == {slot: list(items) for slot, (_n, items) in mascot.SLOTS.items()}
+    look = mascot.clean_look({"cabeca": {"item": "natal", "hue": 90, "color": "#00FF7F"}, "rosto": {"item": "redondos", "hue": 0, "color": "verde"}})
+    assert look == {"cabeca": {"item": "natal", "hue": 0, "color": "#00ff7f"}, "rosto": {"item": "redondos", "hue": 0}}
+    assert mascot.item_color("cabeca", look["cabeca"]) == "#00ff7f"
+    assert mascot.item_color("costas", {"item": "capa", "hue": 0}) == mascot.TINTS["costas"]["capa"]
+    r, g, b = (int(mascot.item_color("costas", {"item": "capa", "hue": 120})[i:i + 2], 16) for i in (1, 3, 5))
+    assert g > r and g > b                                               # vermelho girado 120 graus é verde
+    for name in ("fotoCor", "pintaItem"):                                # o V1 e o pote usam a mesma pintura
+        assert PAGE.count(f"function {name}(") == 1
+    assert 'fotoCor("m-" + arquivo, u.base, u.color)' in PAGE and 'fotoCor("m-" + arte, u.base, cor)' in PAGE
+
+
 def test_new_mascot_knows_every_face_and_eye():
     """O motor do V2 atua em todas as expressões e tem as medidas dos dois olhos."""
     for face in mascot.FACES:
         assert re.search(rf"^  {face}\(t\) {{", mascot_rig.ENGINE, re.M), face
+        assert f'"{face}"' in PAGE, face                                 # e o V1 tem a imagem de cada uma
     eyes = json.loads(mascot_rig.EYES)
     assert len(eyes) == 2 and all(len(eye["topo"]) == len(eye["base"]) == 65 for eye in eyes)
     assert "/*EYES*/" not in PAGE and "/*PIECES*/" not in PAGE and "function gatoVivo" in PAGE
@@ -94,12 +109,18 @@ def test_wardrobe(window, wait, monkeypatch):  # noqa: F811
     assert "function reagir" in httpx.get(f"{base}/mascote").text
     assert httpx.get(f"{base}/arte/m-cabeca-natal.webp").headers["content-type"] == "image/webp"
     panel.item_buttons["cabeca"]["coroa"].click()
-    panel.hue.setValue(120)
+    asked = []
+    monkeypatch.setattr("ui.mascot_panel.QColorDialog.getColor", lambda start, _parent, title: asked.append((start.name(), title)) or QColor("#3366CC"))
+    panel.color.click()
+    assert asked == [("#d6a94f", "Cor do item: Coroa")] and panel.color_reset.isEnabled()
+    monkeypatch.setattr("ui.mascot_panel.QColorDialog.getColor", lambda *_a: QColor())       # cancelou: fica como estava
+    panel.color.click()
+    assert c.mascot_look["cabeca"]["color"] == "#3366cc"
     panel.slot_buttons["roupa"].click()
-    assert not panel.hue.isEnabled() and panel.hue.value() == 0
+    assert not panel.color.isEnabled() and not panel.color_reset.isEnabled()
     panel.item_buttons["roupa"]["camisa"].click()
-    look = {"cabeca": {"item": "coroa", "hue": 120}, "roupa": {"item": "camisa", "hue": 0}}
-    assert wait(lambda: shown.last("estado")["mascot"]["look"] == look)
+    look = {"cabeca": {"item": "coroa", "hue": 0, "color": "#3366cc"}, "roupa": {"item": "camisa", "hue": 0}}
+    assert wait(lambda: shown.last("estado")["mascot"]["look"] == look | {"cabeca": look["cabeca"] | {"base": "#d6a94f"}})
     assert panel.looks.currentText() == "Personalizado" and panel.delete.isHidden()
 
     monkeypatch.setattr("ui.mascot_panel.QInputDialog.getText", lambda *a: ("  Meu   rei ", True))
@@ -115,6 +136,9 @@ def test_wardrobe(window, wait, monkeypatch):  # noqa: F811
     assert c.mascot_look == look
     panel.delete.click()
     assert c.mascot_looks == {} and panel.looks.currentText() == "Personalizado" and c.mascot_look == look
+    panel.slot_buttons["cabeca"].click()
+    panel.color_reset.click()
+    assert c.mascot_look["cabeca"] == {"item": "coroa", "hue": 0} and not panel.color_reset.isEnabled()
     panel.item_buttons["roupa"][""].click()
     panel.dice.click()
     assert mascot.clean_look(c.mascot_look) == c.mascot_look

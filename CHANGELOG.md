@@ -1,5 +1,12 @@
 # Novidades
 
+## 1.38.0
+
+- **Mascote: expressão nova, "Pedinte".** A pupila abre até quase tomar o olho todo, a cabeça tomba de lado, ele solta um miadinho e pede com a pata. Para usar, abra o Overlay, escolha a peça Mascote e, em **Reações**, coloque **Pedinte** no acontecimento que quiser. Ela existe no V2 e no V1.
+- **A pata levanta de um jeito mais natural.** O corpo passa o peso para a outra pata, o punho e o cotovelo dobram, e lá em cima a patinha abre e mostra as almofadinhas. Com roupa, a manga vai junto.
+- **Piscada longa refeita.** O olho do Mascote V2 fecha e abre com calma, com a pálpebra de pelo descendo de verdade. Vale para todas as piscadas.
+- **Cor dos acessórios com paleta.** No lugar da barra, o botão **Escolher cor** abre a paleta, como no aviso do pote. O item fica da cor escolhida, inclusive preto ou branco, e os detalhes de outra cor continuam como são. Os visuais que você já salvou não mudam.
+
 ## 1.37.0
 
 - **Pote de presentes: opção de transbordar.** Em **Quando encher**, escolha **Transbordar para fora**. O pote enche até a borda, os presentes novos rolam por cima e caem no chão, dos lados. Os primeiros que caíram vão sumindo, para não juntar demais.

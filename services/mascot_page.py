@@ -37,6 +37,7 @@ html[data-v=mascote] { font-size: min(4vw, 100vh / 35); }                     /*
 #mascote[data-cara=apaixonado] .pulo { animation: m-derrete 2.2s ease-in-out infinite; }
 #mascote[data-cara=apaixonado] .rabo { animation-duration: 1.5s; }
 #mascote[data-cara=piscadinha] .cabeca { animation: m-inclina 3s ease-in-out both infinite; }
+#mascote[data-cara=pedinte] .cabeca { animation: m-pede 3.4s ease-in-out infinite; }
 #mascote[data-cara=surpreso] .pulo { animation: m-susto .6s cubic-bezier(.2, 1.6, .5, 1) 1; }
 #mascote[data-cara=surpreso] .cabeca { animation: m-olha 2.4s ease-in-out infinite; }
 #mascote[data-cara=triste] .cabeca { animation: m-suspira 3.4s ease-in-out infinite; }
@@ -54,6 +55,7 @@ html[data-v=mascote] { font-size: min(4vw, 100vh / 35); }                     /*
 @keyframes m-inclina { 0%, 100% { transform: none; } 18%, 80% { transform: rotate(6deg); } }
 @keyframes m-susto { 0% { transform: scale(1.06, .92); } 45% { transform: translateY(-2.4rem) scale(.96, 1.06); } 100% { transform: none; } }
 @keyframes m-olha { 0%, 100% { transform: translateY(-.25rem); } 50% { transform: translateY(-.35rem) rotate(1.4deg); } }
+@keyframes m-pede { 0%, 100% { transform: translateY(.35rem) rotate(4deg); } 42% { transform: translateY(.1rem) rotate(4.6deg); } 58% { transform: translateY(.35rem) rotate(-3.4deg); } 90% { transform: translateY(.15rem) rotate(-3deg); } }
 @keyframes m-suspira { 0%, 100% { transform: translateY(.3rem) rotate(-3deg); } 45% { transform: translateY(.05rem) rotate(-2.2deg); } }
 @keyframes m-caido { 0%, 100% { transform: rotate(9deg); } 50% { transform: rotate(12deg); } }
 @keyframes m-treme { 0%, 100% { transform: translateX(-.07rem); } 50% { transform: translateX(.07rem); } }
@@ -113,6 +115,7 @@ const EFEITO = {
   apaixonado: () => [[6, 40, 2.4], [74, 34, 3], [88, 48, 2], [14, 24, 2], [64, 20, 2.3], [-2, 56, 1.8]].map(([x, y, t], i) =>
     solto("coracao", x, y, t, i % 2 ? "#FF7FAF" : "#FF3D74", "sobe", 2.6, i * .43, `--vento:${(i % 3 - 1) * 1.4}rem;--giro:${(i % 2 ? 1 : -1) * 16}deg`)),
   piscadinha: () => [solto("brilho", 66, 40, 2.6, "#FFD95C", "brilha", 1.5, .1), solto("coracao", 78, 34, 2, "#FF7FAF", "sobe", 2.4, .5, "--vento:1.4rem;--giro:14deg")],
+  pedinte: () => [solto("brilho", 6, 44, 2, "#FFF0A8", "brilha", 1.9, .2), solto("brilho", 80, 40, 2.4, "#FFF0A8", "brilha", 1.9, .9)],
   surpreso: () => [solto("exclama", 70, 12, 4.2, "#FFD34D", "estala", 2.4, 0, "rotate:12deg"), solto("exclama", 78, 17, 3, "#FFD34D", "estala", 2.4, .12, "rotate:24deg")],
   triste: () => [solto("gota", 28.6, 56, 1.5, "#7CC8FF", "lagrima", 2.6, .3), solto("gota", 57, 57.5, 1.5, "#7CC8FF", "lagrima", 2.6, 1.5)],
   bravo: () => [solto("raiva", 67, 23, 3.6, "#FF3B3B", "pulsa", .7, 0), solto("nuvem", 4, 22, 2.6, "#E9E6F2", "fumaca", 1.2, 0, "--vento:-1.6rem"),
@@ -139,7 +142,7 @@ function criaMascote() {
   boneco.itens.roupa = camada(tronco, "");
   boneco.capa = camada(tronco, "");
   boneco.itens.pescoco = camada(tronco, "");
-  for (const nome of ["normal", "feliz", "festa", "apaixonado", "piscadinha", "surpreso", "triste", "bravo", "dormindo"])
+  for (const nome of ["normal", "feliz", "festa", "apaixonado", "piscadinha", "pedinte", "surpreso", "triste", "bravo", "dormindo"])
     boneco.caras[nome] = camada(cabeca, "cara", "cara-" + nome);
   camada(cabeca, "pisca", "olhos-fechados");
   boneco.itens.rosto = camada(cabeca, "rosto");
@@ -156,22 +159,25 @@ function criaMascote() {
   boneco.efeito.style.cssText = "inset:auto auto 0 50%;width:25rem;height:29.36rem;margin-left:-12.5rem";
   cara("normal");
 }
-function veste(img, arte, matiz) {
-  const novo = arte ? `/arte/m-${arte}.webp` : "";
-  if ((img.dataset.arte || "") !== novo) {
-    img.dataset.arte = novo;
+function veste(img, arte, u) {
+  const novo = arte ? `/arte/m-${arte}.webp` : "", cor = novo && u.color || "", chave = novo + cor;
+  if ((img.dataset.arte || "") !== chave) {
+    img.dataset.arte = chave;
     img.hidden = !novo;
-    if (novo) img.src = novo; else img.removeAttribute("src");
+    if (cor) fotoCor("m-" + arte, u.base, cor).then(c => c.toBlob(b => {
+      if (!b || img.dataset.arte !== chave) return;
+      const link = URL.createObjectURL(b);
+      img.onload = img.onerror = () => URL.revokeObjectURL(link);
+      img.src = link;
+    }, "image/webp", .92), () => {});
+    else if (novo) img.src = novo;
+    else img.removeAttribute("src");
   }
-  img.style.filter = novo && matiz ? `hue-rotate(${matiz}deg)` : "";
+  img.style.filter = novo && !cor && u.hue ? `hue-rotate(${u.hue}deg)` : "";
 }
 function vesteTudo(gato, look) {
-  for (const s of SLOTS) {
-    const u = look[s];
-    veste(gato.itens[s], u ? `${s}-${u.item}` : "", u ? u.hue : 0);
-  }
-  const c = look.costas;
-  veste(gato.capa, c && c.item === "capa" ? "costas-capa-frente" : "", c ? c.hue : 0);
+  for (const s of SLOTS) veste(gato.itens[s], look[s] ? `${s}-${look[s].item}` : "", look[s]);
+  veste(gato.capa, look.costas && look.costas.item === "capa" ? "costas-capa-frente" : "", look.costas);
 }
 function cara(nome) {
   const palco = $("#mascote");

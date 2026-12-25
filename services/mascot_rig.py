@@ -3,9 +3,9 @@
 `Gatinho(tela, arte)` é o motor: malhas que dobram, molas e o rosto redesenhado a cada quadro. A atuação de cada
 expressão está em CENA (funções do tempo em segundos). `gatoVivo` põe o motor numa caixa da página e avisa quando o
 navegador não dá conta (sem WebGL, placa reiniciada, lento demais): aí a página mostra o V1, feito de imagens.
-As peças ficam em assets/overlay/mascote/v2, geradas por tools/mascote/gatinho.py."""
+As peças ficam em assets/overlay/mascote/v2, geradas por tools/mascote/gatinho.py e tools/mascote/pata.py."""
 
-PIECES = ("tronco", "corpo", "rabo", "cabeca", "pernas") + tuple(
+PIECES = ("tronco", "corpo", "rabo", "cabeca", "pernas", "bracos", "palma") + tuple(
     f"{name}{eye}" for name in ("iris", "pupila", "branco", "moldurac", "moldurab") for eye in (0, 1))
 
 # Medidas dos olhos no desenho (saída de tools/mascote/gatinho.py): contorno, íris, pupila e moldura.
@@ -71,7 +71,7 @@ void main() {
 const FS = `precision highp float; varying vec2 uv; uniform sampler2D img, masc; uniform vec4 usa; uniform mat3 cor; uniform vec4 caixa;
 void main() { vec2 u = (uv - caixa.xy)/caixa.zw; if (u.x < 0. || u.y < 0. || u.x > 1. || u.y > 1.) discard; vec4 c = texture2D(img, u); 
   if (usa.w > .5) c.rgb = clamp(cor*c.rgb, 0., c.a);
-  if (usa.z > .5) c *= dot(texture2D(masc, uv).rg, usa.xy); gl_FragColor = c; }`;
+  if (usa.z > .5) c *= dot(texture2D(masc, uv).rgb, vec3(usa.xy, usa.z - 1.)); gl_FragColor = c; }`;
 function monta(tipo, fonte) { const s = gl.createShader(tipo); gl.shaderSource(s, fonte); gl.compileShader(s);
   if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
 const prog = gl.createProgram();
@@ -108,7 +108,7 @@ function pinta(tex, m, grupo, o = {}) {
   if (!tex) return;
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.uniform1f(U.grupo, grupo); gl.uniform1f(U.orelhas, o.orelhas ? 1 : 0);
-  gl.uniform4f(U.usa, o.masc === 0 ? 1 : 0, o.masc === 1 ? 1 : 0, o.masc === undefined ? 0 : 1, o.cor ? 1 : 0);
+  if (o.peso) gl.uniform4f(U.usa, o.peso[0], o.peso[1], 1 + o.peso[2], o.cor ? 1 : 0); else gl.uniform4f(U.usa, o.masc === 0 ? 1 : 0, o.masc === 1 ? 1 : 0, o.masc === undefined ? 0 : 1, o.cor ? 1 : 0);
   gl.uniformMatrix3fv(U.cor, false, o.cor || ID); gl.uniform4fv(U.caixa, o.caixa || [0, 0, 1, 1]);
   gl.bindBuffer(gl.ARRAY_BUFFER, m.p); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   gl.bindBuffer(gl.ARRAY_BUFFER, m.t); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
@@ -151,6 +151,24 @@ const RABO = tira([[405, 704], [440, 697], [474, 684], [503, 660], [519, 625], [
 const PATA = [tira([[172, 528], [178, 575], [189, 630], [196, 690], [195, 725], [194, 756]], 66, 22, 6),
   tira([[316, 528], [308, 575], [292, 630], [282, 690], [281, 725], [281, 756]], 68, 22, 6)];
 
+// ---------------------------------------------------------------- pata erguida: ombro, cotovelo e punho em três dimensões, vistos de frente
+const OSSO = [{s: -1, S: [302, 768], E: [317, 848], W: [327, 932], P: [322, 961], x: [276, 362.5]}, {s: 1, S: [446, 768], E: [427, 848], W: [416, 932], P: [410, 963], x: [361, 466]}];
+const BRACO = OSSO.map(o => ({cima: malha(6, 8, (u, v) => [o.E[0] + mix(-62, 62, u), mix(766, 866, v)]), pata: malha(8, 12, (u, v) => [mix(o.x[0], o.x[1], u), mix(910, 994, v)]), palma: malha(8, 8, (u, v) => [u * 112, v * 116]),
+  baixo: malha(6, 16, (u, v) => { const y = mix(796, 950, v), q = (y - o.E[1]) / 84; return [mix(o.E[0], o.W[0], q) + mix(-1, 1, u) * mix(56, 45, lim(q, 0, 1)), y]; })}));
+function molda(m, f) { const n = m.rest.length, p = m.pos || (m.pos = new Float32Array(n)); for (let k = 0; k < n; k += 2) { const q = f(m.rest[k], m.rest[k + 1]); p[k] = q[0]; p[k + 1] = q[1]; } gl.bindBuffer(gl.ARRAY_BUFFER, m.p); gl.bufferSubData(gl.ARRAY_BUFFER, 0, p); }
+function braco(i) {                            // devolve quanto aparece da pata de frente e da palma
+  const o = OSSO[i], l = "ED"[i], B = BRACO[i], s = o.s, L = lim(M["le" + l].x, 0, 1.1), a1 = .42 * L, a2 = max(0, M["an" + l].x), a3 = PI / 2 + M["pi" + l].x, lam = M["gi" + l].x, solto = 1 - sv(0, .9, a2), up = sv(1.27, 2.17, a3);
+  const S = [o.S[0] + s * 4 * L, o.S[1] - 7 * L], E = [o.E[0] + s * 13 * L, S[1] + 80 * cos(a1)], zE = 80 * sin(a1), dx = (o.W[0] - o.E[0]) * solto + s * 90 * sin(lam) * sv(.5, 1.7, a2), dy = 84 * cos(a2) * mix(1, cos(lam), 1 - solto), zW = zE + 84 * sin(a2), W = [E[0] + dx, E[1] + dy], pz = z => 1 + z * .0014;
+  molda(B.cima, (x, y) => { const q = (y - o.S[1]) / 80; return [x + mix(S[0] - o.S[0], E[0] - o.E[0], q), y + mix(S[1] - o.S[1], E[1] - o.E[1], q)]; });
+  const f = Math.atan2(dx - (o.W[0] - o.E[0]) * solto, abs(dy) + 42 * abs(sin(a2)) + 1), c0 = cos(f), c1 = -sin(f) * lim(dy / 25, -1, 1), kc = lim(dy / 84 / .35, -1, 1) * mix(1, .92, min(1, L));
+  molda(B.baixo, (x, y) => { const r = y - o.E[1], q = r / 84, u = (x - mix(o.E[0], o.W[0], q)) * mix(pz(zE), pz(zW) * mix(1, .88, min(1, L)), lim(q, 0, 1)); return [E[0] + (q < 0 ? mix(dx * q * lim(dy / 60, -1, 1) * lim(dy / 60, -1, 1), dx * q, solto) : dx * q) + c0 * u, E[1] + (q < 0 ? r * kc : dy * q) + c1 * u]; });
+  const rot = s * lam * up * 1.05 + s * M["gp" + l].x, cr = cos(rot), sr = sin(rot), ox = (o.P[0] - o.W[0]) * solto, oy = 26 * cos(a3) + (o.P[1] - o.W[1]) * sin(a3), p = pz(zW + 24 * sin(a3) - 24 * solto * (1 - L)), C = [W[0] + ox * cr - oy * sr, W[1] + ox * sr + oy * cr];
+  const hy = a3 < PI / 2 ? mix(1.24, 1, sin(a3)) : 1 - .12 * sv(PI / 2, PI, a3), junta = (1 - sv(1.62, 2.1, a3)) * (1 - .85 * sv(.55, 1.15, a2)), P1 = mix(1, p, min(1, L * 1.5));
+  molda(B.pata, (x, y) => { const X = (x - o.P[0]) * P1, Y = ((y < 937 ? 937 + (y - 937) * junta : y) - o.P[1]) * P1 * hy; return [C[0] + X * cr - Y * sr, C[1] + X * sr + Y * cr]; });
+  const h = mix(.52, 1, sv(1.75, 2.85, a3)) * .93 * p, w = .95 * p; molda(B.palma, (x, y) => { const X = (x - 56) * w * -s, Y = (y - 58) * h; return [C[0] + X * cr - Y * sr, C[1] + X * sr + Y * cr]; });
+  return {frente: 1 - sv(2.08, 2.28, a3), palma: sv(1.86, 2.08, a3), sombra: sv(.08, .7, L), dobra: sv(1.1, 1.8, a2)};
+}
+
 // ---------------------------------------------------------------- rosto
 const RX = 20, RY = 150, RW = 440, RH = 290, rosto = document.createElement("canvas"); rosto.width = RW; rosto.height = RH;
 const g2 = rosto.getContext("2d"); let texRosto = null;
@@ -170,51 +188,88 @@ function curva(p, n = 7) { const q = [], at = i => p[lim(i, 0, p.length - 1)];
   for (let i = 0; i < p.length - 1; i++) for (let k = 0; k < n; k++) { const t = k / n, a = at(i - 1), b = at(i), c = at(i + 1), d = at(i + 2);
     q.push([0, 1].map(e => .5 * (2 * b[e] + (c[e] - a[e]) * t + (2 * a[e] - 5 * b[e] + 4 * c[e] - d[e]) * t * t + (3 * b[e] - a[e] - 3 * c[e] + d[e]) * t ** 3))); }
   q.push(p[p.length - 1]); return q; }
+const FIOS = Array.from({length: 46}, (_, k) => [(k * .618034) % 1, (k * .754878) % 1, (k * .56984) % 1]);
+function palpebra(o, cima, baixo, f, larga) {  // o que aparece entre a dobra (o alto do olho aberto) e a borda da pálpebra
+  const q = sv(.04, .35, f), alto = [], n = 32;
+  for (let k = 0; k <= n; k++) { const u = -cos(PI * k / n); alto.push([o.x + u * o.rx * larga, o.y + contorno(o.topo, u) * o.ry * larga]); }
+  g2.save(); g2.beginPath(); alto.forEach(([x, y], k) => k ? g2.lineTo(x, y) : g2.moveTo(x, y)); for (let k = n; k >= 0; k--) g2.lineTo(...cima[k]); g2.closePath(); g2.clip();
+  let c = g2.createLinearGradient(0, o.y - o.ry, 0, o.y + o.ry * .6); c.addColorStop(0, "#060606"); c.addColorStop(.30, "#0c0c0caa"); c.addColorStop(.62, "#10101066"); c.addColorStop(1, "#050505cc"); g2.globalAlpha = .42 * q; g2.fillStyle = c; g2.fillRect(o.x - 70, o.y - 70, 140, 140);
+  c = g2.createRadialGradient(o.x - o.s * 4, o.y - o.ry * .12, 2, o.x, o.y - o.ry * .1, o.rx * .8); c.addColorStop(0, "#716f74"); c.addColorStop(1, "#716f7400"); g2.globalAlpha = .15 * q; g2.fillStyle = c; g2.fillRect(o.x - 70, o.y - 70, 140, 140); g2.globalAlpha = 1;
+  for (const [a, b, d] of FIOS) {              // fios curtos, da dobra para a borda
+    const k = 1 + a * (n - 2), i = floor(k), t = k - i, de = [mix(alto[i][0], alto[i + 1][0], t), mix(alto[i][1], alto[i + 1][1], t)], ate = [mix(cima[i][0], cima[i + 1][0], t), mix(cima[i][1], cima[i + 1][1], t)], p = .12 + .66 * b, L = .16 + .14 * d, v = (a - .5) * 9;
+    const em = s => [mix(de[0], ate[0], s) + v * s, mix(de[1], ate[1], s)]; pincel([em(p), em(p + L / 2), em(p + L)], 1.7, d > .45 ? "#85838a" : "#050505", (d > .45 ? .17 : .30) * q, .6);
+  }
+  g2.restore();
+  const m = sv(.95, .45, f) * .45 + .55, dobra = alto.slice(6, n - 5).map(([x, y], k) => [x, y + 5 + 5 * sin(PI * k / (n - 11))]); for (const [w, a] of [[15, .07], [10, .09], [6, .10], [3, .16]]) pincel(dobra, w, "#000", a * q * m, .6);
+  const e = baixo.map(([x, y], k) => { const u = -cos(PI * k / n); return [x, max(y, mix(y, o.y + contorno(o.base, u) * o.ry * larga, .82))]; });      // e a bochecha, embaixo
+  g2.save(); g2.beginPath(); baixo.forEach(([x, y], k) => k ? g2.lineTo(x, y) : g2.moveTo(x, y)); for (let k = n; k >= 0; k--) g2.lineTo(o.x - cos(PI * k / n) * o.rx * larga, o.y + contorno(o.base, -cos(PI * k / n)) * o.ry * larga); g2.closePath(); g2.clip();
+  g2.globalAlpha = .40 * q; g2.fillStyle = "#131217"; g2.fillRect(o.x - 70, o.y - 70, 140, 140); g2.restore(); g2.globalAlpha = 1; pincel(e.slice(3, n - 2), 5, "#000", .16 * q, .45);
+}
 function olho(i, E) {
   const o = OLHO[i], ab = i ? E.abreD : E.abreE, f = lim(1 - ab, 0, 1), larga = 1 + max(0, ab - 1) * .55;
-  const fu = max(f, E.cima), fl = max(f, E.baixo), arco = E.arco, linha = u => mix(.24, .40, arco) + mix(.24, -.62, arco) * (1 - u * u);
-  const cima = [], baixo = [], per = max(f, min(1, fu + fl - .2)), largo = mix(1, .86, sv(.72, 1, per)), une = sv(.15, .6, per); let vao = 0;
+  const fu = E.cima, fl = E.baixo, arco = E.arco, linha = u => mix(.24, .40, arco) + mix(.24, -.62, arco) * (1 - u * u);
+  const fora = (o.topo[0] + o.base[0]) / 2, dentro = (o.topo[64] + o.base[64]) / 2, desceu = f, sobe = .30 * sv(0, .45, f) + .70 * sv(.35, 1, f);       // a de cima faz quase todo o caminho
+  const doce = .32 * (1 - lim(arco, 0, 1)) * sin(PI * min(1, f)) * (E.bravo < -.3 ? .4 : 1);            // no meio do caminho a borda cai para fora: olhar meigo
+  const fecho = u => mix(fora, dentro, (u + 1) / 2) + mix(mix(-.30, .42, sv(.42, .98, f)), -.42, arco) * (1 - u * u) + mix(.12, .16, arco);
+  const cima = [], baixo = [], per = min(1, max(0, fu + fl - .2)), largo = mix(1, .86, sv(.72, 1, per)), une = sv(.15, .6, per); let vao = 0;
   for (let k = 0; k <= N; k++) {
     const u = -cos(PI * k / N) * largo, T = contorno(o.topo, u), B = contorno(o.base, u), F = linha(u);
-    const z = o.s * u, raiva = max(0, E.bravo); let a = juntaMax(T, mix(-1.3, F, fu) + (E.bravo * z * .55 + raiva * (.13 * (1 - z * z) - .10 * z * z * z)) * sv(0, .25, fu), .34 * raiva), b = min(B, mix(1.3, F, fl) + (fl > f ? (u * u - .5) * .22 : 0));
-    if (a > b) { const m = lim(fl > fu ? a : b, T, B); a = b = mix(m, lim(F, T, B), f); }
+    const z = o.s * u, raiva = max(0, E.bravo); let a = juntaMax(T, mix(-1.3, F, fu) + (E.bravo * z * .55 + raiva * (.13 * (1 - z * z) - .10 * z * z * z)) * sv(0, .25, fu), .34 * raiva), b = min(B, mix(1.3, F, fl) + (fl > 0 ? (u * u - .5) * .22 * min(1, fl * 12) : 0));
+    if (a > b) { const m = lim(fl > fu ? a : b, T, B); a = b = m; }
     { const m = lim(F, a, b), w = mix(1, sqrt(max(0, 1 - Math.pow(abs(u) / largo, 2.4))), une); a = m - (m - a) * w; b = m + (b - m) * w; }
+    if (f > 0) { const c = lim(fecho(u), T, B); a = mix(a, c, desceu) - doce * o.s * u * (1 - u * u); b = mix(b, c, sobe) - doce * .35 * o.s * u * (1 - u * u); if (a > b) a = b = (a + b) / 2; }
     vao = max(vao, b - a); cima.push([o.x + u * o.rx * larga, o.y + a * o.ry * larga]); baixo.push([o.x + u * o.rx * larga, o.y + b * o.ry * larga]);
   }
-  const aberto = sv(.02, .5, vao), quadro = sv(.55, 1.5, vao), quadroC = quadro * (1 - sv(.06, .24, fu)), volta = () => { g2.beginPath(); cima.forEach(([x, y], k) => k ? g2.lineTo(x, y) : g2.moveTo(x, y)); for (let k = N; k >= 0; k--) g2.lineTo(...baixo[k]); g2.closePath(); };
+  const aberto = sv(.02, .5, vao), quadro = sv(.55, 1.5, vao), quadroC = quadro * (1 - sv(.06, .24, max(fu, f))), resto = sv(.05, .3, f), molduraB = max(quadro, .30 * resto), molduraC = max(quadroC, .50 * resto * (1 - sv(.06, .24, fu))), volta = () => { g2.beginPath(); cima.forEach(([x, y], k) => k ? g2.lineTo(x, y) : g2.moveTo(x, y)); for (let k = N; k >= 0; k--) g2.lineTo(...baixo[k]); g2.closePath(); };
   // em volta: o contorno e as sombras do próprio desenho; ao fechar, dão lugar a uma sombra macia que acompanha a pálpebra
-  if (quadro > .01) {                          // (o miolo do olho fica de fora: ali o pelo da pálpebra precisa aparecer)
+  if (molduraB > .01) {                          // (o miolo do olho fica de fora: ali o pelo da pálpebra precisa aparecer)
     g2.save(); g2.beginPath(); g2.rect(o.mx - 20, o.my - 20, o.mw + 40, o.mh + 40);
     for (let k = 0; k <= 128; k++) { const q = k <= 64 ? k : 128 - k, y = (k <= 64 ? o.topo : o.base)[q]; g2[k ? "lineTo" : "moveTo"](o.x - cos(PI * q / 64) * o.rx * larga, o.y + y * o.ry * larga); }
-    g2.closePath(); g2.clip("evenodd"); for (const [n, a] of [["c", quadroC], ["b", quadro]]) { g2.globalAlpha = a; g2.drawImage(arte["moldura" + n + i], o.x + (o.mx - o.x) * larga, o.y + (o.my - o.y) * larga, o.mw * larga, o.mh * larga); } g2.restore();
+    g2.closePath(); g2.clip("evenodd"); for (const [n, a] of [["c", molduraC], ["b", molduraB]]) { g2.globalAlpha = a; g2.drawImage(arte["moldura" + n + i], o.x + (o.mx - o.x) * larga, o.y + (o.my - o.y) * larga, o.mw * larga, o.mh * larga); } g2.restore();
   }
   g2.strokeStyle = "#000"; volta(); for (const [w, a] of [[34, .06], [26, .08], [19, .12], [13, .2]]) { g2.globalAlpha = a * mix(.35, 1, aberto) * (1 - quadroC); g2.lineWidth = w; g2.stroke(); } g2.globalAlpha = 1;
   if (vao > .03) {
     g2.save(); volta(); g2.clip(); g2.drawImage(arte["branco" + i], o.bx, o.by, 128, 128);
-    const gx = E.olharX * 15 * (E.olharX * o.s > 0 ? .4 : 1.1), gy = E.olharY * 12, r = o.r * 1.05; let q;
+    const gx = E.olharX * 15 * (E.olharX * o.s > 0 ? .4 : 1.1), gy = E.olharY * 12 - 4 * sv(.38, .86, f), r = o.r * 1.05 * (1 + .27 * E.pede); let q;
     g2.drawImage(arte["iris" + i], o.ix + gx - r, o.iy + gy - r, 2 * r, 2 * r);
-    const px = o.prx * E.pupila * E.fenda * 1.06, py = o.pry * mix(E.pupila, max(E.pupila, .92), 1 - E.fenda) * 1.06, cx = o.px + gx, cy = o.py + gy;
+    const aperta = 1 - .32 * sv(.40, .82, f), px = o.prx * E.pupila * E.fenda * 1.06 * aperta, py = o.pry * mix(E.pupila, max(E.pupila, .92), 1 - E.fenda) * 1.06 * aperta, cx = o.px + gx, cy = o.py + gy;
     g2.drawImage(arte["pupila" + i], cx - px, cy - py, 2 * px, 2 * py);
-    if (E.amor > .02) { const R = 23 * E.amor * (1 + .06 * sin(E.relogio * 5)); coracaoEm(cx + 1, cy + 3, R); q = g2.createLinearGradient(0, cy - 15, 0, cy + 20); q.addColorStop(0, "#ff9cc0"); q.addColorStop(1, "#ff3d78"); g2.fillStyle = q; g2.globalAlpha = min(1, E.amor * 1.3) * sv(.3, .7, vao / 2); g2.fill(); g2.globalAlpha = 1; }
+    const amor = E.amor * (1 - sv(.34, .72, f)); if (amor > .04) { const R = 23 * amor * (1 + .06 * sin(E.relogio * 5)); coracaoEm(cx + 1, cy + 3, R); q = g2.createLinearGradient(0, cy - 15, 0, cy + 20); q.addColorStop(0, "#ff9cc0"); q.addColorStop(1, "#ff3d78"); g2.fillStyle = q; g2.globalAlpha = min(1, amor * 2.2); g2.fill(); g2.globalAlpha = 1; }
     // sombra da pálpebra quando ela desce, reflexos e umidade
-    const desce = sv(.03, .3, fu); if (desce > .01) { let topo = 1e9; for (const [, y] of cima) topo = min(topo, y); q = g2.createLinearGradient(0, topo, 0, topo + 26); q.addColorStop(0, "#000a"); q.addColorStop(1, "#0000"); g2.globalAlpha = desce; g2.fillStyle = q; g2.fillRect(o.x - 70, topo, 140, 26); g2.globalAlpha = 1; }
-    const bx = o.brx + E.olharX * 6, by = o.bry + E.olharY * 5 + E.tremeluz * sin(E.relogio * 31) * .8; g2.fillStyle = "#fff"; g2.beginPath(); g2.arc(bx - max(0, E.bravo) * (i ? -1 : 9), by + max(0, E.bravo) * (i ? 10 : 15), (5.4 + E.agua * 3) * (1 - .30 * max(0, E.bravo)), 0, 2 * PI); g2.fill();
-    if (E.agua > .03) { g2.globalAlpha = E.agua * .85; g2.beginPath(); g2.ellipse(cx - 13, cy + 17 + E.tremeluz * sin(E.relogio * 27), 4 + E.agua * 4, 3 + E.agua * 2.5, -.5, 0, 2 * PI); g2.fill();
+    const desce = max(sv(.03, .3, fu), .62 * sv(.03, .3, f)); if (desce > .01) { let topo = 1e9; for (const [, y] of cima) topo = min(topo, y); q = g2.createLinearGradient(0, topo, 0, topo + min(26, 4 + vao * o.ry * .55)); q.addColorStop(0, "#000a"); q.addColorStop(1, "#0000"); g2.globalAlpha = desce; g2.fillStyle = q; g2.fillRect(o.x - 70, topo, 140, 26); g2.globalAlpha = 1; }
+    if (E.pede > .02) {                          // pidão: fundo dourado embaixo da pupila, como vidro molhado
+      const k = E.pede; q = g2.createRadialGradient(cx, cy + py * .98, 1, cx, cy + py * .92, px * .98); q.addColorStop(0, "#f2c64a"); q.addColorStop(.45, "#8f7a2a88"); q.addColorStop(1, "#3a340e00");
+      g2.save(); g2.beginPath(); g2.ellipse(cx, cy, px * .93, py * .93, 0, 0, 2 * PI); g2.clip(); g2.globalAlpha = .62 * k; g2.fillStyle = q; g2.fillRect(cx - 70, cy - 10, 140, 80); g2.restore(); g2.globalAlpha = 1;
+    }
+    const bx = o.brx + E.olharX * 6, by = o.bry + 17 * sv(.05, .6, f) + E.olharY * 5 + E.tremeluz * sin(E.relogio * 31) * .8; g2.fillStyle = "#fff"; g2.beginPath(); g2.arc(bx - max(0, E.bravo) * (i ? -1 : 9), by + max(0, E.bravo) * (i ? 10 : 15), (5.4 + E.agua * 3) * (1 - .30 * max(0, E.bravo)) * max(0, 1 - E.pede), 0, 2 * PI); g2.fill();
+    if (E.pede > .02) {                          // três reflexos que tremem de leve, cada um no seu tempo
+      const k = E.pede, w = E.relogio, tr = (a, b) => sin(w * a) * b * k, alto = 17 * sv(.05, .6, f);
+      for (const [dx, dy, a, b, g, v] of [[10, -18, 12.5, 14.5, .30, 0], [-14, 16, 6.8, 5.6, -.5, 1], [14, 14, 3, 3, 0, 2]]) {
+        g2.globalAlpha = [1, .92, .80][v] * min(1, k * 4); g2.beginPath(); g2.ellipse(cx + dx + tr(5.3 + v * 1.7, .7), cy + dy + alto + tr(6.7 + v * 2.1, .9), a * k * (1 + tr(4.1 + v, .035)), b * k * (1 + tr(4.9 + v, .035)), g, 0, 2 * PI); g2.fill(); }
+      g2.globalAlpha = 1; }
+    if (E.agua > .03) { g2.globalAlpha = E.agua * .85 * max(0, 1 - E.pede); g2.beginPath(); g2.ellipse(cx - 13, cy + 17 + E.tremeluz * sin(E.relogio * 27), 4 + E.agua * 4, 3 + E.agua * 2.5, -.5, 0, 2 * PI); g2.fill();
       const y = o.y + o.ry; q = g2.createLinearGradient(0, y - 18, 0, y); q.addColorStop(0, "#dff2ff00"); q.addColorStop(1, "#e8f6ffcc"); g2.globalAlpha = E.agua; g2.fillStyle = q; g2.fillRect(o.x - 70, y - 18, 140, 20); g2.globalAlpha = 1; }
     g2.restore();
   }
   if (E.bravo > .05) for (let k = 0; k < 30; k++) { const v = (k * .618034) % 1, w = (k * .754878) % 1, q = cima[Math.round(lim(o.s > 0 ? .20 + .78 * v : .80 - .78 * v, 0, 1) * N)], a = -PI / 2 - o.s * mix(.95, .30, v) + (w - .5) * .5, L = 9 + 8 * w, x = q[0], y = q[1] - 9 - 13 * w * mix(.5, 1, v);
     pincel([[x, y], [x + cos(a) * L * .5 - o.s * .8, y + sin(a) * L * .5], [x + cos(a) * L, y + sin(a) * L]], 2.6, k % 3 ? "#8a8694" : "#0b090d", (k % 3 ? .30 : .5) * E.bravo, .6); }
+  if (f > .04) palpebra(o, cima, baixo, f, larga);
   // bordas: fechado, uma linha funda com o pelo claro dos dois lados
-  const some = 1 - sv(.0, .30, vao);
-  if (some > .01) { pincel(cima.slice(1, N).map(([x, y]) => [x, y - 5.2]), 5, "#8c8896", .55 * some, .35); pincel(baixo.slice(1, N).map(([x, y]) => [x, y + 5.4]), 6, "#a09cab", .75 * some, .35); }
+  const some = 1 - sv(.0, .30, vao), risca = sv(.35, .95, f);
+  if (some > .01 && f < .04) { pincel(cima.slice(1, N).map(([x, y]) => [x, y - 5.2]), 5, "#8c8896", .55 * some, .35); pincel(baixo.slice(1, N).map(([x, y]) => [x, y + 5.4]), 6, "#a09cab", .75 * some, .35); }
+  if (risca > .01) {                           // fechado: a linha vai de um canto ao outro e termina num traço para fora
+    const s = o.s, l = cima.slice(), k = s > 0 ? 0 : N, [cx, cy] = cima[k], sobra = [[cx - s * 5, cy - 2.4], [cx - s * 9.5, cy - 6]]; if (s > 0) l.unshift(sobra[1], sobra[0]); else l.push(sobra[0], sobra[1]);
+    for (const [w, a] of [[17, .10], [12, .14]]) pincel(l.map(([x, y]) => [x, y + 2]), w, "#000", a * risca, .4);
+    pincel(baixo.slice(2, N - 1).map(([x, y]) => [x, y + 6.6]), 3.6, "#9a96a4", .62 * risca * some, .45); pincel(cima.slice(3, N - 2).map(([x, y]) => [x, y - 6.4]), 3, "#7f7b89", .38 * risca * some, .45);
+    pincel(l, 7.6, "#040305", risca, .30);
+  }
   pincel(baixo, mix(4.6, 2.2, quadro), "#060407", 1, .12); pincel(cima, mix(7.8, 3, quadroC), "#040305", 1, .16);
   if (fu > .2 && vao > .1) pincel(cima.slice(2, N - 1).map(([x, y]) => [x, y - 6]), 3, "#7d7987", .5 * sv(.2, .45, fu), .35);       // dobra da pálpebra
 }
 //               alturas do lábio de cima, do centro para o canto   meia largura, fundo, y do centro
 const BOCA = {neutra: [0, 3, 7, 10.5, 13, 25, 0, 361], contente: [0, 4.6, 8.6, 5, -5, 33, 0, 357], sorriso: [0, 5, 8.5, 3.5, -9, 40, 34, 353], sorrisinho: [0, 4.8, 8.6, 4.2, -7, 36, 19, 355], gargalhada: [0, 5, 8.5, 3, -12, 47, 56, 351],
   triste: [0, 1.2, 5, 13, 25, 33, 0, 359], susto: [-1, -1, 1, 6, 15, 18, 27, 361], rosnado: [0, 3, 8.5, 13, 16, 32, 0, 358], chiado: [3, -.5, -4, 3, 23, 49, 46, 358], bocejo: [0, 0, -1, 5, 16, 35, 74, 350],
-  sono: [0, 3.6, 7, 6, 2, 25, 0, 358], bico: [0, 3, 6, 6, 3, 22, 0, 358]};
+  sono: [0, 3.6, 7, 6, 2, 25, 0, 358], bico: [0, 3, 6, 6, 3, 22, 0, 358], pidona: [0, 2.6, 5, 6.5, 8.5, 21, 0, 359], miau: [0, 2.2, 4.4, 6, 9, 21, 23, 357]};
 function boca(E) {
   const B = E.boca, cx = 237, y0 = B[7] + E.focinho, w = B[5], fx = [0, .18, .46, .78, 1], up = [];
   for (let i = 4; i > 0; i--) up.push([cx - w * fx[i], y0 + B[i]]); for (let i = 0; i < 5; i++) up.push([cx + w * fx[i], y0 + B[i]]);
@@ -271,9 +326,9 @@ class Mola { constructor(x, k, c) { this.x = this.alvo = x; this.v = 0; this.k =
 const M = {};
 for (const [n, x, k, c] of [["guinada", 0, 90, 15], ["inclina", 0, 110, 15], ["giro", 0, 85, 13], ["cx", 0, 120, 17], ["cy", 0, 150, 17], ["perto", 1, 110, 17], ["lado", 0, 70, 13], ["torce", 0, 70, 13], ["arrepio", 0, 160, 18], ["fundo", 0, 260, 20],
   ["orelE", 0, 210, 14], ["orelD", 0, 210, 14], ["dobE", 0, 160, 20], ["dobD", 0, 160, 20], ["amassa", 1, 330, 17], ["olharX", 0, 900, 58], ["olharY", 0, 900, 58], ["pupila", 1, 70, 16], ["fenda", 1, 70, 17],
-  ["cima", 0, 260, 30], ["baixo", 0, 260, 30], ["arco", 0, 300, 34], ["bravo", 0, 220, 28], ["amor", 0, 120, 15], ["agua", 0, 40, 13], ["corado", 0, 40, 13], ["rugas", 0, 200, 26], ["lingua", 0, 260, 24], ["presas", .8, 200, 28], ["focinho", 0, 400, 26],
+  ["cima", 0, 260, 30], ["baixo", 0, 260, 30], ["arco", 0, 300, 34], ["bravo", 0, 220, 28], ["amor", 0, 120, 15], ["pede", 0, 90, 14], ["agua", 0, 40, 13], ["corado", 0, 40, 13], ["rugas", 0, 200, 26], ["lingua", 0, 260, 24], ["presas", .8, 200, 28], ["focinho", 0, 400, 26],
   ["bochecha", 0, 170, 22], ["cenho", 0, 170, 20], ["almofada", 0, 260, 24], ["chia", 0, 240, 27], ["canino", 0, 200, 27], ["raboBase", 0, 45, 9], ["raboCurva", 0, 40, 8], ["raboAmp", .22, 40, 12], ["raboLag", 0, 60, 7],
-  ["omE", 0, 120, 16], ["coE", 0, 130, 16], ["puE", 0, 150, 15], ["enE", 1, 260, 24], ["omD", 0, 120, 16], ["coD", 0, 130, 16], ["puD", 0, 150, 15], ["enD", 1, 260, 24]]) M[n] = new Mola(x, k, c);
+  ["leE", 0, 90, 15], ["anE", 0, 62, 11.5], ["piE", 0, 95, 13], ["giE", 0, 130, 16], ["gpE", 0, 105, 12], ["leD", 0, 90, 15], ["anD", 0, 62, 11.5], ["piD", 0, 95, 13], ["giD", 0, 130, 16], ["gpD", 0, 105, 12], ["omE", 0, 120, 16], ["coE", 0, 130, 16], ["puE", 0, 150, 15], ["enE", 1, 260, 24], ["omD", 0, 120, 16], ["coD", 0, 130, 16], ["puD", 0, 150, 15], ["enD", 1, 260, 24]]) M[n] = new Mola(x, k, c);
 const bocaM = BOCA.neutra.map(x => new Mola(x, 300, 30));
 const cabecaY = new Mola(0, 420, 26), cabecaX = new Mola(0, 300, 24);
 let relogio = 0, cena = "normal", t0 = 0, altura = 0, vel = 0, pulos = [], fase = acaso() * 6, faseRabo = 0, respiro = 0, ritmo = 1.7, folego = 1, tremor = 0, gotas = [], pousou = 0;
@@ -281,15 +336,19 @@ let proxPisca = 1.4, piscaEm = -9, piscaDupla = false, proxOlhar = .8, mira = [0
 const nec = {x: 0, y: 0, vx: 0, vy: 0};
 const alvo = {};                                // o que a atuação pede neste instante
 function limpaAlvo() { Object.assign(alvo, {guinada: 0, inclina: 0, giro: 0, cx: 0, cy: 0, perto: 1, lado: 0, torce: 0, arrepio: 0, fundo: 0, orelE: 0, orelD: 0, dobE: 0, dobD: 0, amassa: 1, olharX: 0, olharY: 0, pupila: 1, fenda: 1, cima: 0, baixo: 0, arco: 0, bravo: 0,
-  amor: 0, agua: 0, corado: 0, rugas: 0, lingua: 0, presas: .8, focinho: 0, bochecha: 0, cenho: 0, almofada: 0, chia: 0, canino: 0, raboBase: 0, raboCurva: 0, raboAmp: .22, omE: 0, coE: 0, puE: 0, enE: 1, omD: 0, coD: 0, puD: 0, enD: 1,
+  amor: 0, pede: 0, agua: 0, corado: 0, rugas: 0, lingua: 0, presas: .8, focinho: 0, bochecha: 0, cenho: 0, almofada: 0, chia: 0, canino: 0, raboBase: 0, raboCurva: 0, raboAmp: .22, leE: 0, anE: 0, piE: 0, giE: 0, gpE: 0, leD: 0, anD: 0, piD: 0, giD: 0, gpD: 0, omE: 0, coE: 0, puE: 0, enE: 1, omD: 0, coD: 0, puD: 0, enD: 1,
   boca: "neutra", fechaE: 0, fechaD: 0, raboVel: 1.6, respira: 1, ritmo: 1.75, pisca: true, vaga: 1, tremor: 0}); }
 const pulo = (quando, alto) => pulos.push({t: t0 + quando, alto, feito: false});
 function massagem(t, vel, quanto, de = 0) {      // amassar pãozinho: as patas da frente alternam
   const a = max(0, sin(t * vel)), b = max(0, -sin(t * vel)); alvo.enE = 1 - quanto * a; alvo.enD = 1 - quanto * b; alvo.puE = -.25 * a * quanto * 5; alvo.puD = .25 * b * quanto * 5; alvo.lado += (b - a) * 9 * quanto * 5; alvo.giro += (b - a) * .02;
 }
-function aceno(t, q, lado = "E") {              // pata erguida, balançando
-  const s = lado === "E" ? 1 : -1; alvo["om" + lado] = s * mix(0, .50, q); alvo["co" + lado] = s * q * (2.15 + .30 * sin(t * 9)); alvo["pu" + lado] = s * q * (.30 + .60 * sin(t * 9 - .7)); alvo["en" + lado] = mix(1, 1.08, q);
+// ergue uma pata da frente: o peso passa para a outra, o punho sai do chão primeiro com a patinha mole, o cotovelo dobra e só lá em cima ela abre
+function ergue(l, q, alto, abre, tomba = .25, gira = 0) {
+  const s = l === "E" ? -1 : 1, a = M["an" + l].x, mole = -1.0 * sv(.30, 1.15, a);
+  alvo["le" + l] = sv(.0, .5, q); alvo["an" + l] = alto * sv(.12, 1, q); alvo["pi" + l] = mix(mole, abre, sv(1.35, 1.95, a) * sv(.35, .8, q)); alvo["gi" + l] = tomba * sv(.8, 1.8, a); alvo["gp" + l] = gira * sv(1.0, 1.8, a);
+  const p = sv(0, .35, q); alvo.lado -= s * 11 * p; alvo.torce -= s * .016 * p; alvo.giro -= s * .02 * p;
 }
+const aceno = (t, q, l = "E") => ergue(l, q, 2.75, 1.36, .42 + .17 * sin(t * 9.4), .30 * sin(t * 9.4 - .95) + .04);      // tchauzinho: o antebraço vai e a patinha chega um pouco depois
 const CENA = {
   normal(t) {
     alvo.guinada = onda(relogio * .5, fase) * .05 + mira[0] * .10; alvo.inclina = onda(relogio * .43, fase + 2) * .025 + mira[1] * .06; alvo.giro = onda(relogio * .37, fase + 4) * .022;
@@ -307,26 +366,35 @@ const CENA = {
     alvo.raboAmp = .20; alvo.raboVel = 2.6; alvo.raboBase = -.24 * q; alvo.raboCurva = .15 * q; alvo.pisca = t > 2.8; alvo.vaga = 0; alvo.respira = 1.1; alvo.ritmo = 2.1;
   },
   festa(t) {                                    // dois pulinhos, uma pata para o alto e um balanço leve
-    const c = t % 5.2, vez = floor(t / 5.2) % 2, ar = altura > 6 ? 1 : 0, q = sv(.05, .3, t), pata = janela(c, 1.25, 3.1, .25), ri = janela(c, .30, 1.30, .14) + janela(c, 2.2, 3.2, .18), g = sin(c * 3.0) * sv(1.2, 1.7, c) * (1 - sv(4.4, 5.0, c));
+    const c = t % 5.2, vez = floor(t / 5.2) % 2, ar = altura > 6 ? 1 : 0, q = sv(.05, .3, t), pata = janela(c, 1.12, 3.25, .42), ri = janela(c, .30, 1.30, .14) + janela(c, 2.2, 3.2, .18), g = sin(c * 3.0) * sv(1.2, 1.7, c) * (1 - sv(4.4, 5.0, c));
     alvo.boca = c > 4.1 ? "sorrisinho" : "sorriso"; alvo.presas = .65; alvo.bochecha = 6 * q; alvo.corado = .6 * q; alvo.arco = 1; alvo.baixo = .22 * q; alvo.fechaE = alvo.fechaD = ri; alvo.pupila = 1.08;
     alvo.inclina = -.05 * q - .02 * ar; alvo.cy = -2 * q; alvo.giro = .055 * g; alvo.guinada = .04 * g; alvo.lado = 6 * g; alvo.torce = .008 * g;
-    aceno(t, pata * .92, vez ? "D" : "E"); if (c > 3.4) massagem(t, 6.5, .06 * sv(3.4, 3.8, c));
+    aceno(t, pata, vez ? "D" : "E"); if (c > 3.7) massagem(t, 6.5, .06 * sv(3.7, 4.1, c));
     alvo.orelE = alvo.orelD = -.07 * q; alvo.raboAmp = .24; alvo.raboVel = 3.4; alvo.raboBase = -.28 * q; alvo.pisca = c > 3.4; alvo.vaga = 0; alvo.ritmo = 2.6; alvo.respira = 1.15;
   },
   apaixonado(t) {
-    const q = sv(0, .5, t), p = t % 3.1, lento = sv(.9, 1.35, p) * (1 - sv(1.75, 2.35, p)), o = sin(t * 1.6);
-    alvo.giro = .13 * q + .03 * o; alvo.guinada = -.06 * q + .03 * o; alvo.inclina = -.05 * q; alvo.lado = 12 * o * q; alvo.perto = 1 + .02 * q; alvo.pupila = 1 + .24 * q; alvo.amor = sv(.15, .5, t); alvo.agua = .55 * q; alvo.corado = q; alvo.boca = lento > .4 || p > 2.3 ? "contente" : "contente";
-    alvo.bochecha = 5 * q; alvo.fechaE = alvo.fechaD = lento; alvo.arco = .72; alvo.baixo = .16 * q; alvo.orelE = .05 * q; alvo.orelD = -.05 * q; massagem(t, 5.2, .15 * q); alvo.raboAmp = .4; alvo.raboVel = 2.4; alvo.raboCurva = -.5 * q; alvo.pisca = false; alvo.vaga = 0; alvo.tremor = .55 * q; alvo.respira = 1.4; alvo.ritmo = 2.0;
+    const q = sv(0, .5, t), p = t % 4.3, lento = .46 * sv(.85, 1.35, p) + .54 * sv(1.15, 1.80, p) - .48 * sv(2.30, 2.85, p) - .52 * sv(2.60, 3.40, p), o = sin(t * 1.6);
+    alvo.giro = .13 * q + .03 * o; alvo.guinada = -.06 * q + .03 * o; alvo.inclina = -.05 * q + .075 * lento; alvo.cy = 5 * lento; alvo.lado = 12 * o * q; alvo.perto = 1 + .02 * q; alvo.pupila = 1 + .24 * q; alvo.amor = sv(.15, .5, t); alvo.agua = .55 * q; alvo.corado = q; alvo.boca = lento > .4 || p > 2.3 ? "contente" : "contente";
+    alvo.bochecha = 5 * q; alvo.fechaE = alvo.fechaD = lento; alvo.arco = 0; alvo.baixo = .16 * q * (1 - lento); alvo.orelE = .05 * q + .06 * lento; alvo.orelD = -.05 * q + .06 * lento; massagem(t, 5.2, .15 * q); alvo.raboAmp = .4; alvo.raboVel = 2.4; alvo.raboCurva = -.5 * q; alvo.pisca = false; alvo.vaga = 0; alvo.tremor = .55 * q; alvo.respira = 1.4; alvo.ritmo = 2.0;
   },
   piscadinha(t) {
     const q = sv(.1, .38, t) * (1 - sv(4.6, 5.2, t)), p = janela(t, .42, 1.02, .11) + janela(t, 2.45, 2.95, .11), l = janela(t, .55, 1.75, .13) + janela(t, 2.6, 3.4, .13);
     alvo.giro = -.13 * q; alvo.guinada = .10 * q; alvo.inclina = -.04 * q; alvo.cy = -5 * q; alvo.lado = -8 * q; alvo.fechaD = p; alvo.arco = .9; alvo.lingua = l; alvo.boca = q > .3 ? "contente" : "neutra"; alvo.bochecha = 4 * q + 4 * p; alvo.corado = .6 * q; alvo.orelE = -.12 * q; alvo.orelD = .04 * q + .06 * p;
-    alvo.pupila = 1.08; alvo.baixo = .12 * q; aceno(t, sv(.5, .8, t) * (1 - sv(2.0, 2.35, t)), "E"); alvo.raboAmp = .35; alvo.raboVel = 3.6; alvo.pisca = false; alvo.vaga = 0; alvo.ritmo = 2.2;
+    alvo.pupila = 1.08; alvo.baixo = .12 * q; aceno(t, janela(t, .36, 2.5, .42), "E"); alvo.raboAmp = .35; alvo.raboVel = 3.6; alvo.pisca = false; alvo.vaga = 0; alvo.ritmo = 2.2;
   },
   surpreso(t) {
     const q = sv(0, .08, t), olha = t < 1.05 ? 0 : t < 1.6 ? -1 : t < 3.05 ? .8 : 0, calma = sv(3, 3.8, t);
     alvo.cy = -6 * q * (1 - calma * .6); alvo.inclina = -.08 * q * (1 - calma); alvo.perto = 1 - .02 * q; alvo.orelE = -.17 * q - .10 * (olha < 0) ; alvo.orelD = -.17 * q - .10 * (olha > 0); alvo.fechaE = alvo.fechaD = -.24 * q * (1 - calma * .5); alvo.pupila = t < .22 ? .6 : 1.17; alvo.boca = t < 1 ? "susto" : "bico";
     alvo.guinada = .24 * olha; alvo.olharX = .85 * olha; alvo.giro = .03 * olha; alvo.lado = -6 * q; alvo.presas = 0; alvo.arrepio = .8 * (1 - sv(.7, 1.8, t)); alvo.raboAmp = .06 + .1 * calma; alvo.raboVel = 9; alvo.raboBase = -.35 * (1 - calma); alvo.raboCurva = -.7 * (1 - calma); alvo.respira = t < .8 ? .2 : 1.5; alvo.ritmo = 4.6; alvo.pisca = t > 3; alvo.vaga = 0; alvo.tremor = .5 * (1 - sv(.5, 1.4, t));
+  },
+  pedinte(t) {                                  // percebe, a pupila fecha um instante e abre inteira; pede com a cabeça baixa, solta um miadinho e troca de lado
+    const nota = janela(t, 0, .42, .14), q = sv(.34, .95, t), c = max(0, t - 1) % 6.2, mia = janela(c, 1.35, 2.15, .18), lado = 1 - 2 * sv(2.7, 3.5, c) + 2 * sv(5.5, 6.2, c), late = .5 + .5 * sin(t * 2.1);
+    alvo.pede = q; alvo.fenda = mix(1, .45, nota); alvo.pupila = mix(1, 1.53 + .035 * late, q); alvo.fechaE = alvo.fechaD = -.06 * nota - (.29 + .05 * mia) * q; alvo.agua = .42 * q; alvo.olharY = -.34 * q; alvo.corado = .45 * q;
+    alvo.cy = -6 * nota + (15 - 9 * mia) * q; alvo.inclina = -.05 * nota + (.13 - .13 * mia) * q; alvo.giro = .10 * lado * q; alvo.guinada = -.03 * lado * q; alvo.perto = 1 + .045 * q; alvo.lado = 5 * lado * q; alvo.fundo = 5 * q;
+    alvo.orelE = -.12 * nota + (.36 - .12 * mia + .05 * lado) * q; alvo.orelD = -.12 * nota + (.36 - .12 * mia - .05 * lado) * q; alvo.dobE = alvo.dobD = .08 * q; alvo.focinho = .9 * sin(t * 21) * janela(c, .25, 1.25, .2); alvo.cenho = -8 * q - 3 * mia; alvo.boca = mia > .3 ? "miau" : q > .3 ? "pidona" : "neutra"; alvo.presas = .28;
+    alvo.raboAmp = .16; alvo.raboVel = 1.8; alvo.raboCurva = -.35 * q; alvo.respira = 1.2; alvo.ritmo = 2.3; alvo.tremor = .16 * q; alvo.pisca = t > 3; alvo.vaga = 0;
+    const toc = janela(c, 2.25, 4.75, .42), bate = sin((c - 2.75) * 6.6); massagem(t, 3.6, .07 * q * (1 - sv(1.7, 2.1, c) * (1 - sv(5.3, 5.8, c))));                 // patas no chão; depois uma sobe e chama: "me dá"
+    ergue("E", toc, 2.12 + .26 * bate, .52 + .82 * sin((c - 2.75) * 6.6 - .8), .16, 0);
   },
   triste(t) {
     const q = sv(0, .45, t), c = t % 6.4, sobe = janela(c, 2.5, 4.9, .55), f = janela(c, 1.55, 1.78, .1) + janela(c, 1.9, 2.15, .1), s = janela(c, 5.1, 6.2, .4);
@@ -379,7 +447,8 @@ function passo(h) {
   const arrasta = lim(-nec.vy * .00022, -.22, .22); alvo.orelE += treme(0) - arrasta; alvo.orelD += treme(1) - arrasta; M.raboLag.alvo = lim(nec.vy * .00035 + nec.vx * .0006, -.4, .4);
   for (const n in M) if (n !== "raboLag" && n in alvo) M[n].alvo = alvo[n];
   if (cena === "feliz" || cena === "festa" || cena === "surpreso") M.cy.k = M.inclina.k = 260; else M.cy.k = M.inclina.k = cena === "bravo" ? 210 : 95;
-  for (const n in M) M[n].anda(h);
+  for (const l of ["E", "D"]) { const m = M["an" + l], antes = m.x; if (m.alvo < .05 && antes > .22 && antes + m.v * h <= .22) M.amassa.v -= .32; }
+  for (const n in M) M[n].anda(h); for (const l of ["E", "D"]) { const m = M["an" + l]; if (m.x < 0) { m.x = 0; m.v = max(0, m.v); } }
   const B = BOCA[alvo.boca]; bocaM.forEach((m, i) => { m.alvo = B[i]; m.anda(h); });
   ritmo += (alvo.ritmo - ritmo) * h * 1.6; folego += (alvo.respira - folego) * h * 2; respiro += ritmo * h; faseRabo += (M.raboAmp.x < 0 ? 1 : 1) * (faseVel += (alvo.raboVel - faseVel) * h * 3) * h; tremor += (alvo.tremor - tremor) * h * 7;
   // mesma respiração nas costelas e nos ombros; a cabeça chega um pouco depois
@@ -400,12 +469,12 @@ function confere() {                            // um número inválido faria um
 
 // ---------------------------------------------------------------- desenho
 let roupas = {}; const T = {};
-for (const n of ["tronco", "corpo", "rabo", "cabeca", "pernas"]) T[n] = textura(arte[n]);
+for (const n of ["tronco", "corpo", "rabo", "cabeca", "pernas", "bracos", "palma"]) T[n] = textura(arte[n]);
 function desenha() {
   const W = tela.width, H = tela.height; gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
   const E = {abreE: abre[0], abreD: abre[1], relogio, tremeluz: M.agua.x, boca: bocaM.map(m => m.x), gotas: gotas.map(g => [(relogio - g.t) / 2.3, g.x, g.y, g.dx]).filter(g => g[0] > 0 && g[0] < 1)};
-  for (const n of ["cima", "baixo", "arco", "bravo", "olharX", "olharY", "pupila", "fenda", "amor", "agua", "corado", "rugas", "lingua", "presas", "focinho", "chia", "canino"]) E[n] = M[n].x;
-  E.amor = max(0, E.amor); E.lingua = lim(E.lingua, 0, 1.1); desenhaRosto(E);
+  for (const n of ["cima", "baixo", "arco", "bravo", "olharX", "olharY", "pupila", "fenda", "amor", "pede", "agua", "corado", "rugas", "lingua", "presas", "focinho", "chia", "canino"]) E[n] = M[n].x;
+  E.amor = max(0, E.amor); E.pede = lim(E.pede, 0, 1.12); E.lingua = lim(E.lingua, 0, 1.1); desenhaRosto(E);
   // rabo: onda que anda da base para a ponta
   const A = M.raboAmp.x, base = M.raboBase.x + M.raboLag.x * .4, cv = M.raboCurva.x;
   RABO.dobra(s => base * sv(0, .3, s) + cv * s * s + M.raboLag.x * s + A * sin(faseRabo - s * 2.6) * s ** 1.15 + A * .35 * sin(faseRabo * .53 - s * 1.7) * s, () => 1, 0, 0, -.62 * max(0, M.arrepio.x));
@@ -419,16 +488,26 @@ function desenha() {
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, T.pernas);
   const v = s => roupas[s] || {}, r = v("roupa");
   pinta(v("costas").tex, GRADE, 0, {cor: v("costas").cor});
-  pinta(T.rabo, RABO, 0); pinta(T.tronco, GRADE, 0); pinta(r.tex, GRADE, 0, {cor: r.cor});
-  for (const i of [0, 1]) pinta(r.pata || T.corpo, PATA[i], 0, {masc: i});
+  pinta(T.rabo, RABO, 0); pinta(T.tronco, GRADE, 0); const alta = ["E", "D"].map((l, i) => M["le" + l].x > .012 || M["an" + l].x > .02 ? braco(i) : null); pinta(r.semManga && (alta[0] ? r.semManga[0] : alta[1] && r.semManga[1]) || r.tex, GRADE, 0, {cor: r.cor});
+  for (const i of [0, 1]) if (alta[i]) pinta(r.pata || T.corpo, BRACO[i].cima, 0, {masc: i}); for (const i of [0, 1]) if (!alta[i]) pinta(r.pata || T.corpo, PATA[i], 0, {masc: i});
   pinta(v("capa").tex, GRADE, 0, {cor: v("costas").cor}); pinta(v("pescoco").tex, GRADE, 0, {cor: v("pescoco").cor});
+  for (const i of [0, 1]) if (alta[i]) {        // a pata erguida fica na frente do corpo e faz sombra nele (só onde há gatinho)
+    const a = alta[i], pele = r.pata || T.corpo, B = BRACO[i], de = k => i ? [0, 0, k] : [0, k, 0], palma = [0, 0, 112 / LW, 116 / LH]; gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, T.bracos);
+    gl.blendFuncSeparate(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    for (const [x, y, k] of [[2, 4, .20], [4, 9, .17], [6, 15, .12], [8, 22, .08]]) { gl.uniform3f(U.mundo, y - altura, x, 0); const q = k * a.sombra; if (a.dobra > 0) pinta(pele, B.baixo, 0, {peso: [q * a.dobra, 0, 0]}); if (a.frente > 0) pinta(pele, B.pata, 0, {peso: de(q * a.frente)}); if (a.palma > 0) pinta(T.palma, B.palma, 0, {peso: [q * a.palma, 0, 0], caixa: palma}); }
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.uniform3f(U.mundo, -altura, 0, 0);
+    pinta(pele, B.baixo, 0, {peso: [1, 0, 0]}); if (a.frente > 0) pinta(pele, B.pata, 0, {peso: de(a.frente)}); if (a.palma > 0) pinta(T.palma, B.palma, 0, {peso: [a.palma, 0, 0], caixa: palma});
+  }
   pinta(T.cabeca, GRADE, 1, {orelhas: true}); pinta(texRosto, GRADE, 1, {caixa: CAIXA});
   pinta(v("rosto").tex, GRADE, 1, {cor: v("rosto").cor}); pinta(v("cabeca").tex, GRADE, 1, {cor: v("cabeca").cor});
 }
 return {
   cara: entra, get cena() { return cena; }, get altura() { return altura; },
-  veste(itens) { for (const s in roupas) for (const x of [roupas[s].tex, roupas[s].pata]) if (x) gl.deleteTexture(x); roupas = {}; for (const s in itens) if (itens[s] && itens[s].img) roupas[s] = {tex: textura(itens[s].img), cor: itens[s].hue ? matiz(itens[s].hue) : null};
-    if (roupas.roupa) { const c = document.createElement("canvas"); c.width = LW; c.height = LH; const x = c.getContext("2d"); x.drawImage(arte.corpo, 0, 0, LW, LH); if (itens.roupa.hue) x.filter = `hue-rotate(${itens.roupa.hue}deg)`; x.drawImage(itens.roupa.img, 0, 0, LW, LH); roupas.roupa.pata = textura(c); } },
+  veste(itens) { for (const s in roupas) for (const x of [roupas[s].tex, roupas[s].pata, ...(roupas[s].semManga || [])]) if (x) gl.deleteTexture(x); roupas = {}; for (const s in itens) if (itens[s] && itens[s].img) roupas[s] = {tex: textura(itens[s].img), cor: itens[s].hue ? matiz(itens[s].hue) : null};
+    if (roupas.roupa) { const c = document.createElement("canvas"); c.width = LW; c.height = LH; const x = c.getContext("2d"); x.drawImage(arte.corpo, 0, 0, LW, LH); if (itens.roupa.hue) x.filter = `hue-rotate(${itens.roupa.hue}deg)`; x.drawImage(itens.roupa.img, 0, 0, LW, LH); roupas.roupa.pata = textura(c);
+      const x2 = document.createElement("canvas").getContext("2d", {willReadFrequently: true}); x2.canvas.width = LW; x2.canvas.height = LH; x2.drawImage(itens.roupa.img, 0, 0, LW, LH);
+      if (x2.getImageData(327, 912, 1, 1).data[3] > 128) roupas.roupa.semManga = [[240, 369], [369, 500]].map(([a, b]) => { const c = document.createElement("canvas"); c.width = LW; c.height = LH; const x = c.getContext("2d"), q = x.createLinearGradient(0, 838, 0, 862); q.addColorStop(0, "#0000"); q.addColorStop(1, "#000");
+        x.drawImage(itens.roupa.img, 0, 0, LW, LH); x.globalCompositeOperation = "destination-out"; x.fillStyle = q; x.fillRect(a, 838, b - a, 172); return textura(c); }); } },
   avanca(dt) {                                  // dois quadros podem chegar no mesmo instante (ou fora de ordem): sem tempo passado, nada anda
     sobra = min(sobra + (dt > 0 ? dt : 0), .1); if (!(sobra > 1 / 1000)) return;
     const n = Math.ceil(sobra * 240), h = sobra / n; sobra = 0; for (let i = 0; i < n; i++) passo(h); confere();
@@ -450,6 +529,40 @@ function foto(nome) {
   });
   return fotosV2[nome];
 }
+const coresV2 = new Map();
+function fotoCor(nome, base, cor) {            // o item já pintado da cor escolhida; sem cor, a imagem como ela é
+  if (!cor) return foto(nome);
+  const chave = nome + cor;
+  if (!coresV2.has(chave)) {
+    const p = foto(nome).then(img => pintaItem(img, base, cor));
+    p.catch(() => coresV2.delete(chave));
+    coresV2.set(chave, p);
+    if (coresV2.size > 12) coresV2.delete(coresV2.keys().next().value);
+  }
+  return coresV2.get(chave);
+}
+function pintaItem(img, base, cor) {           // só muda o que é da cor principal: pelo branco, sombras e fivelas ficam
+  const c = el("canvas"), l = c.width = img.naturalWidth, a = c.height = img.naturalHeight, x = c.getContext("2d", {willReadFrequently: true});
+  x.drawImage(img, 0, 0);
+  const luz = (r, g, b) => .30 * r + .59 * g + .11 * b, rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const dados = x.getImageData(0, 0, l, a), p = dados.data, B = base ? rgb(base) : [158, 158, 158], Lb = luz(...B), bc = B.map(v => v - Lb), bb = Math.hypot(...bc), falta = Math.max(0, 40 - luz(...rgb(cor)));
+  const t = rgb(cor).map(v => v + falta);      // preto puro apagaria as dobras do tecido
+  for (let k = 0; k < p.length; k += 4) {
+    if (!p[k + 3]) continue;
+    const L = luz(p[k], p[k + 1], p[k + 2]);
+    if (bb < 26) {                             // branco (asas) ou de várias cores (flores): tinge tudo
+      const v = L / Lb, m = base ? 1 : .88;
+      for (let i = 0; i < 3; i++) p[k + i] = p[k + i] * (1 - m) + m * (t[i] * Math.min(1, v) + (255 - t[i]) * Math.min(1, Math.max(0, v - 1) * .8));
+      continue;
+    }
+    const d = [p[k] - L, p[k + 1] - L, p[k + 2] - L], n = Math.hypot(...d);
+    if (n < 1) continue;
+    const e = d[0] * bc[0] + d[1] * bc[1] + d[2] * bc[2], q = Math.min(1, Math.max(0, (e / n / bb - .45) / .4)), w = q * q * (3 - 2 * q), f = e / bb / bb;
+    if (w) for (let i = 0; i < 3; i++) p[k + i] = p[k + i] * (1 - w) + w * (L + f * (t[i] - Lb) + (d[i] - f * bc[i]) * .3);
+  }
+  x.putImageData(dados, 0, 0);
+  return c;
+}
 function gatoVivo(poe, situacao, quadro) {     // situacao(true) = está na tela; situacao(false, motivo) = mostre o V1
   let tela = null, gato = null, medidor = null, quer = false, look = {}, nome = "normal", vez = 0, perdas = 0;
   function mede() {
@@ -459,9 +572,9 @@ function gatoVivo(poe, situacao, quadro) {     // situacao(true) = está na tela
   }
   function arruma() {                          // as roupas chegam depois: vale a última pedida
     const minha = ++vez, itens = {}, pedidos = [];
-    const pede = (parte, arquivo, hue) => pedidos.push(foto("m-" + arquivo).then(img => { itens[parte] = {img, hue}; }));
-    for (const s in look) pede(s, `${s}-${look[s].item}`, look[s].hue);
-    if (look.costas && look.costas.item === "capa") pede("capa", "costas-capa-frente", look.costas.hue);
+    const pede = (parte, arquivo, u) => pedidos.push(fotoCor("m-" + arquivo, u.base, u.color).then(img => { itens[parte] = {img, hue: u.color ? 0 : u.hue}; }));
+    for (const s in look) pede(s, `${s}-${look[s].item}`, look[s]);
+    if (look.costas && look.costas.item === "capa") pede("capa", "costas-capa-frente", look.costas);
     Promise.all(pedidos).then(() => { if (gato && minha === vez) gato.veste(itens); }, () => {});
   }
   function tira() {

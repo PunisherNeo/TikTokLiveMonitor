@@ -5,13 +5,13 @@ import copy
 
 import qtawesome as qta
 from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QInputDialog, QLabel,
-                               QPushButton, QSlider, QSpinBox, QToolButton, QVBoxLayout, QWidget)
+from PySide6.QtGui import QColor, QIcon
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QColorDialog, QComboBox, QGridLayout, QHBoxLayout, QInputDialog,
+                               QLabel, QPushButton, QSpinBox, QToolButton, QVBoxLayout, QWidget)
 
 from services.config_store import ConfigStore
-from services.mascot import (EVENTS, FACES, READY, SLOTS, VERSIONS, clean_look, face_for, face_thumbnail, random_look,
-                             thumbnail, valid_version)
+from services.mascot import (EVENTS, FACES, READY, SLOTS, VERSIONS, clean_look, face_for, face_thumbnail, item_color,
+                             random_look, thumbnail, valid_version)
 from services.paths import resource_path
 from ui.theme import Palette
 
@@ -26,11 +26,6 @@ class _Combo(QComboBox):
 
 
 class _Spin(QSpinBox):
-    def wheelEvent(self, event) -> None:
-        event.ignore()
-
-
-class _Slider(QSlider):
     def wheelEvent(self, event) -> None:
         event.ignore()
 
@@ -122,17 +117,17 @@ class MascotPanel(QWidget):
             box, self.item_buttons[slot] = self._grid(slot, items)
             self._grids[slot] = box
             layout.addWidget(box)
-        self.hue = _Slider(Qt.Horizontal)
-        self.hue.setRange(0, 359)
-        self.hue.setAccessibleName("Cor do item")
-        self.hue.setToolTip("Muda a cor do item escolhido")
-        self.hue_reset = QPushButton("Original")
-        self.hue_reset.setToolTip("Voltar à cor original do item")
+        self.color = QPushButton("Escolher cor")
+        self.color.setAccessibleName("Cor do item")
+        self.color.setToolTip("Abre a paleta para mudar a cor do item escolhido")
+        self.color_reset = QPushButton("Original")
+        self.color_reset.setToolTip("Voltar à cor original do item")
         color = QHBoxLayout()
         color.setSpacing(8)
         color.addWidget(QLabel("Cor"))
-        color.addWidget(self.hue, 1)
-        color.addWidget(self.hue_reset)
+        color.addWidget(self.color)
+        color.addWidget(self.color_reset)
+        color.addStretch(1)
         layout.addLayout(color)
 
         # ---- reações
@@ -199,8 +194,8 @@ class MascotPanel(QWidget):
         self.dice.clicked.connect(lambda: self.wear(random_look()))
         self.save.clicked.connect(self._save_look)
         self.delete.clicked.connect(self._delete_look)
-        self.hue.valueChanged.connect(self._hue_changed)
-        self.hue_reset.clicked.connect(lambda: self.hue.setValue(0))
+        self.color.clicked.connect(self._pick_color)
+        self.color_reset.clicked.connect(lambda: self._paint(None))
         self.big.valueChanged.connect(self._options_changed)
         self.sleep.valueChanged.connect(self._options_changed)
         self.bubble.toggled.connect(self._options_changed)
@@ -259,11 +254,9 @@ class MascotPanel(QWidget):
         for slot, buttons in self.item_buttons.items():
             buttons[self.look.get(slot, {}).get("item", "")].setChecked(True)
         worn = self.look.get(self.slot)
-        self.hue.blockSignals(True)
-        self.hue.setValue(worn["hue"] if worn else 0)
-        self.hue.blockSignals(False)
-        self.hue.setEnabled(worn is not None)
-        self.hue_reset.setEnabled(bool(worn and worn["hue"]))
+        self.color.setEnabled(worn is not None)
+        self.color.setIcon(qta.icon("mdi6.circle", color=item_color(self.slot, worn) if worn else self._p.muted))
+        self.color_reset.setEnabled(bool(worn and (worn["hue"] or "color" in worn)))
         self._show_look_name()
 
     def _pick_item(self, slot: str, item: str) -> None:
@@ -273,9 +266,19 @@ class MascotPanel(QWidget):
             self.look.pop(slot, None)
         self._look_changed()
 
-    def _hue_changed(self, hue: int) -> None:
+    def _pick_color(self) -> None:
+        worn = self.look.get(self.slot)
+        if worn is None:
+            return
+        name = SLOTS[self.slot][1][worn["item"]]
+        color = QColorDialog.getColor(QColor(item_color(self.slot, worn)), self, f"Cor do item: {name}")
+        if color.isValid():
+            self._paint(color.name())
+
+    def _paint(self, color: str | None) -> None:
+        """Troca a cor do item da parte aberta; None = a cor original."""
         if self.slot in self.look:
-            self.look[self.slot]["hue"] = hue
+            self.look[self.slot] = {"item": self.look[self.slot]["item"], "hue": 0} | ({"color": color} if color else {})
             self._look_changed()
 
     def wear(self, look: dict) -> None:
@@ -345,6 +348,8 @@ class MascotPanel(QWidget):
         self.dice.setIcon(qta.icon("mdi6.dice-multiple-outline", color=p.accent))
         self.save.setIcon(qta.icon("mdi6.content-save-outline", color=p.accent))
         self.delete.setIcon(qta.icon("mdi6.delete-outline", color=p.error))
+        if self.slot not in self.look:
+            self.color.setIcon(qta.icon("mdi6.circle", color=p.muted))
         for button in self.play_buttons:
             button.setIcon(qta.icon("mdi6.play", color=p.accent))
         style = (f"QToolButton {{ background: {p.field}; border: 1px solid {p.border_strong}; border-radius: 10px; }}"
