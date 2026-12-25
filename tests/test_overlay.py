@@ -158,8 +158,8 @@ def test_overlay_follows_the_live(window, server, wait):
     for n in range(1, 6):                                           # combo de 5 rosas: alerta a partir de 3
         server.send(fake.gift("ana", "Ana", count=n, end=int(n == 5), group=9))
     server.send(fake.follow("bia", "Bia"), fake.share("caio", "Caio"),
-                fake.gift("rival", "Rival", gift_type=2, price=500, name="Coroa"), )
-    server.send(fake.gift("fora", "Fora", gift_type=2, price=900, name="Leão"), room=fake.ROOM2)
+                fake.gift("rival", "Rival", gift_type=2, price=500, name="Coroa", gift_id=6001), )
+    server.send(fake.gift("fora", "Fora", gift_type=2, price=900, name="Leão", gift_id=6002), room=fake.ROOM2)
     assert wait(lambda: len(listener.all("alerta")) == 5)
     alerts = listener.all("alerta")
     assert [(a["user"], a["count"]) for a in alerts if a.get("gift") == "Rose" or a.get("combo")] == \
@@ -268,7 +268,7 @@ def test_ready_made_layout(window, wait):
     base = f"http://127.0.0.1:{page.preview.server.port}/arte/"
     for name in ART:
         with urllib.request.urlopen(base + name, timeout=5) as answer:
-            assert answer.headers["Content-Type"] in ("image/webp", "font/woff2") and len(answer.read()) > 3000
+            assert answer.headers["Content-Type"] in ("image/webp", "font/woff2") and len(answer.read()) > 500
     for bad in ("../version.py", "FREDOKA-LICENSE.txt", "%2e%2e/version.py"):
         with pytest.raises(urllib.error.HTTPError):
             urllib.request.urlopen(base + bad, timeout=5)

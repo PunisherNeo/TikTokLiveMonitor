@@ -4,7 +4,11 @@ from __future__ import annotations
 import random
 from typing import Any
 
+from services.mascot_rig import PIECES
+
 FOLDER = "assets/overlay/mascote"
+# O V2 é o gatinho articulado (services/mascot_rig.py); o V1, o de imagens (services/mascot_page.py).
+VERSIONS = {"v2": "Mascote V2", "v1": "Mascote V1"}
 # parte do corpo -> (nome, itens). A ordem aqui é a da tela.
 SLOTS: dict[str, tuple[str, dict[str, str]]] = {
     "cabeca": ("Cabeça", {"festa": "Chapéu de festa", "natal": "Gorro de Natal", "coroa": "Coroa", "bone": "Boné",
@@ -57,11 +61,20 @@ def art() -> dict[str, str]:
     """Imagens que o servidor do overlay pode entregar: nome no link -> arquivo."""
     names = [f"cara-{face}" for face in FACES] + ["rabo", "corpo", "olhos-fechados", "costas-capa-frente"]
     names += [f"{slot}-{item}" for slot, (_name, items) in SLOTS.items() for item in items]
-    return {f"m-{name}.webp": f"{FOLDER}/{name}.webp" for name in names}
+    return ({f"m-{name}.webp": f"{FOLDER}/{name}.webp" for name in names}
+            | {f"m2-{name}.webp": f"{FOLDER}/v2/{name}.webp" for name in PIECES})
 
 
 def thumbnail(name: str) -> str:
     return f"{FOLDER}/mini/{name}.webp"
+
+
+def face_thumbnail(face: str, version: str) -> str:
+    return thumbnail(f"cara-{face}" if version == "v1" else f"v2-{face}")
+
+
+def valid_version(version: str) -> str:
+    return version if version in VERSIONS else "v2"
 
 
 def clean_look(raw: Any) -> dict[str, dict[str, Any]]:
@@ -100,4 +113,5 @@ def reaction(config, event: str, name: str = "", detail: str = "", key: str = ""
 
 
 def mascot_state(config) -> dict[str, Any]:
-    return {"look": clean_look(config.mascot_look), "sleep": config.mascot_sleep}
+    return {"look": clean_look(config.mascot_look), "sleep": config.mascot_sleep,
+            "version": valid_version(config.mascot_version)}

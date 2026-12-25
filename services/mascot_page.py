@@ -1,4 +1,6 @@
-"""O pedaço da página do overlay que desenha e anima o mascote. Tudo em porcentagem do desenho (860 x 1010)."""
+"""O pedaço da página do overlay com o mascote: balão, efeitos, fila de reações e o V1 (imagens animadas por CSS).
+O V2, articulado, vem de services/mascot_rig.py. Tudo em porcentagem do desenho (860 x 1010)."""
+from services import mascot_rig
 
 CSS = r"""
 /* ------------------------------------------------------------------------------ mascote */
@@ -22,7 +24,11 @@ html[data-v=mascote] { font-size: min(4vw, 100vh / 35); }                     /*
 @keyframes m-respira { 50% { transform: scale(1.006, 1.014); } }
 @keyframes m-balanca { 0%, 100% { transform: rotate(-.8deg); } 30% { transform: translateY(-.22rem) rotate(.2deg); } 60% { transform: rotate(1deg); } }
 @keyframes m-rabo { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(5deg); } }
-/* cada expressão tem o seu jeito de se mexer */
+/* o V2 desenha tudo numa tela só; sobra espaço em cima para o pulo */
+#mascote:not([data-modo=v1]) .pulo { display: none; }
+#mascote canvas.vivo { position: absolute; left: 50%; bottom: 0; width: 25rem; height: 35rem; margin-left: -12.5rem;
+  filter: drop-shadow(0 0 .09rem #fffa) drop-shadow(0 .1rem .3rem #0006); }
+/* V1: cada expressão tem o seu jeito de se mexer */
 #mascote[data-cara=feliz] .pulo { animation: m-pulinho .62s ease-in-out 4; }
 #mascote[data-cara=feliz] .rabo { animation-duration: .9s; }
 #mascote[data-cara=festa] .pulo { animation: m-pulo .78s cubic-bezier(.3, 0, .5, 1) infinite; }
@@ -77,7 +83,7 @@ html[data-v=mascote] { font-size: min(4vw, 100vh / 35); }                     /*
 #mascote .balao small { display: block; font-size: 1.1rem; color: #8a5a9c; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 """
 
-JS = r"""
+JS = mascot_rig.JS + r"""
 // ------------------------------------------------------------------------------ mascote
 const FIGURA = {
   coracao: ["0 0 48 48", "M24 42C10 32 5 25 5 17 5 5 19 4 24 13 29 4 43 5 43 17 43 25 38 32 24 42Z"],
@@ -112,8 +118,11 @@ const EFEITO = {
   bravo: () => [solto("raiva", 67, 23, 3.6, "#FF3B3B", "pulsa", .7, 0), solto("nuvem", 4, 22, 2.6, "#E9E6F2", "fumaca", 1.2, 0, "--vento:-1.6rem"),
     solto("nuvem", 70, 14, 2.6, "#E9E6F2", "fumaca", 1.2, .6, "--vento:1.6rem")],
   dormindo: () => [[62, 24, 1.8], [68, 20, 2.4], [75, 15, 3]].map(([x, y, t], i) => solto("zzz", x, y, t, "#CFE3FF", "sobe", 4.2, i * 1.4, "--vento:2.4rem;--giro:12deg"))};
+const EFEITO_V2 = {                            // [figurinhas, espera em ms]: o V2 atua com o corpo, precisa de menos coisa voando
+  feliz: [EFEITO.feliz, 420], festa: [() => EFEITO.festa().filter((_, i) => i % 2 === 0), 420], apaixonado: [EFEITO.apaixonado, 420],
+  surpreso: [EFEITO.surpreso, 60], dormindo: [EFEITO.dormindo, 5200]};
 const SLOTS = ["costas", "roupa", "pescoco", "rosto", "cabeca"];
-let boneco = null, sono = 0, relogioReacao = 0, relogioSono = 0, reagindo = null;
+let boneco = null, sono = 0, relogioReacao = 0, relogioSono = 0, relogioEfeito = 0, reagindo = null;
 const reacoes = [];
 function camada(grupo, classe, arte) {
   const i = el("img", classe);
@@ -137,7 +146,13 @@ function criaMascote() {
   boneco.itens.cabeca = camada(cabeca, "chapeu");
   ser.append(tronco, cabeca);
   pulo.append(ser);
-  palco.append(el("div", "chao"), pulo, boneco.efeito, boneco.balao);
+  const chao = el("div", "chao");
+  palco.append(chao, pulo, boneco.efeito, boneco.balao);
+  boneco.vivo = gatoVivo(tela => palco.insertBefore(tela, boneco.efeito), (vivo, motivo) => {
+    trocouGato(palco, vivo, motivo);
+    if (!vivo) chao.style.cssText = "";
+    efeitos(palco.dataset.cara);
+  }, altura => { const k = 1 - Math.min(.55, altura / 260); chao.style.cssText = `transform:scale(${k});opacity:${k}`; });
   boneco.efeito.style.cssText = "inset:auto auto 0 50%;width:25rem;height:29.36rem;margin-left:-12.5rem";
   cara("normal");
 }
@@ -164,13 +179,22 @@ function cara(nome) {
   palco.dataset.cara = "";
   void palco.offsetWidth;                    // recomeça a animação mesmo se a expressão for igual
   palco.dataset.cara = nome;
-  boneco.efeito.replaceChildren(...(EFEITO[nome] ? EFEITO[nome]() : []));
+  boneco.vivo.cara(nome);
+  efeitos(nome);
+}
+function efeitos(nome) {
+  const v2 = $("#mascote").dataset.modo !== "v1", [cria, espera] = v2 ? EFEITO_V2[nome] || [] : [EFEITO[nome], 0];
+  clearTimeout(relogioEfeito);
+  boneco.efeito.replaceChildren(...(cria && !espera ? cria() : []));
+  if (cria && espera) relogioEfeito = setTimeout(() => boneco.efeito.replaceChildren(...cria()), espera);
 }
 function mascote(m) {
   $("#mascote").hidden = vista !== "mascote";
   if (vista !== "mascote") return;
   if (!boneco) criaMascote();
+  poeVersao(boneco, $("#mascote"), m.version);
   vesteTudo(boneco, m.look);
+  boneco.vivo.veste(m.look);
   sono = m.sleep;
   acordado();
 }

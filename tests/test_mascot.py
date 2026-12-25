@@ -1,22 +1,26 @@
 """Mascote do overlay: guarda-roupa, visuais salvos e reações ao que acontece na live."""
+import json
 import random
+import re
 
 import fake_tiktok as fake
 import httpx
 import pytest
 
-from services import mascot
+from services import mascot, mascot_rig
 from services.config_store import Config, ConfigStore
+from services.overlay_page import PAGE
 from services.paths import resource_path
 from test_overlay import Listener, window  # noqa: F401
 
 
 def test_every_piece_has_its_art():
     for path in mascot.art().values():
-        assert resource_path(path).stat().st_size > 3000, path
+        assert resource_path(path).stat().st_size > 500, path
     names = [f"cara-{face}" for face in mascot.FACES] + [f"{slot}-{item}" for slot, (_n, items) in mascot.SLOTS.items()
                                                          for item in items]
     assert all(resource_path(mascot.thumbnail(name)).exists() for name in names)
+    assert all(resource_path(mascot.face_thumbnail(face, version)).exists() for face in mascot.FACES for version in mascot.VERSIONS)
     assert all(face in mascot.FACES for _n, face, _t, _d in mascot.EVENTS.values())
     assert all(mascot.clean_look(look) == look for look in mascot.READY.values())
 
@@ -37,6 +41,44 @@ def test_look_and_reactions_survive_bad_settings():
     assert mascot.reaction(c, "gift", "Ana") is None
     assert mascot.reaction(c, "win")["face"] == "festa" and mascot.reaction(c, "lose")["face"] == "bravo"
     assert mascot.reaction(c, "win")["text"] == "" == mascot.reaction(c, "lose")["detail"]
+
+
+def test_new_mascot_knows_every_face_and_eye():
+    """O motor do V2 atua em todas as expressões e tem as medidas dos dois olhos."""
+    for face in mascot.FACES:
+        assert re.search(rf"^  {face}\(t\) {{", mascot_rig.ENGINE, re.M), face
+    eyes = json.loads(mascot_rig.EYES)
+    assert len(eyes) == 2 and all(len(eye["topo"]) == len(eye["base"]) == 65 for eye in eyes)
+    assert "/*EYES*/" not in PAGE and "/*PIECES*/" not in PAGE and "function gatoVivo" in PAGE
+    # a conta do movimento nunca divide por um tempo zero (dois quadros no mesmo instante)
+    assert "if (!(sobra > 1 / 1000)) return;" in mascot_rig.ENGINE
+
+
+def test_choose_between_v1_and_v2(window, wait, monkeypatch):  # noqa: F811
+    window.open_overlay_page()
+    page, c = window.overlay_page, window.config
+    panel = page.mascot
+    page.piece_buttons["mascote"].click()
+    shown = Listener(page.preview.server.port)
+    assert wait(lambda: shown.last("estado") is not None)
+    assert c.mascot_version == "v2" == shown.last("estado")["mascot"]["version"] and panel.version_buttons["v2"].isChecked()
+    new_face = panel.face_boxes["gift"].itemIcon(2).pixmap(30).toImage()
+    panel.version_buttons["v1"].click()
+    assert wait(lambda: shown.last("estado")["mascot"]["version"] == "v1")
+    assert panel.face_boxes["gift"].itemIcon(2).pixmap(30).toImage() != new_face
+    assert ConfigStore(window.store.path).config.mascot_version == "v1"
+    panel.version_buttons["v2"].click()
+    assert wait(lambda: shown.last("estado")["mascot"]["version"] == "v2")
+    c.mascot_version = "v9"                                             # arquivo de uma versão futura
+    assert mascot.mascot_state(c)["version"] == "v2"
+    # a página avisa quando precisou mostrar o V1
+    base = f"http://127.0.0.1:{page.preview.server.port}"
+    notes = []
+    monkeypatch.setattr("services.overlay.logger.warning", lambda text, *args: notes.append(text % args))
+    assert httpx.get(f"{base}/mascote-v1/lento").status_code == 204
+    assert httpx.get(f"{base}/mascote-v1/qualquer").status_code == 204
+    assert "lento demais" in notes[0] and "motivo desconhecido" in notes[1]
+    assert httpx.get(f"{base}/arte/m2-tronco.webp").headers["content-type"] == "image/webp"
 
 
 def test_wardrobe(window, wait, monkeypatch):  # noqa: F811

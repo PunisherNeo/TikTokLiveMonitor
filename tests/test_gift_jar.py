@@ -88,7 +88,7 @@ def test_live_gifts_fall_in_the_jar(window, server, wait, live):  # noqa: F811
     page.jar_title.setText("Doces")
     page.jar_min.setValue(10)
     assert wait(lambda: live.last("estado")["jar"]["title"] == "Doces")
-    server.send(fake.gift("bia", "Bia", gift_type=2, price=5), fake.gift("bia", "Bia", gift_type=2, price=10, name="Bolo"))
+    server.send(fake.gift("bia", "Bia", gift_type=2, price=5), fake.gift("bia", "Bia", gift_type=2, price=10, name="Bolo", gift_id=6003))
     assert wait(lambda: live.last("cai")["coins"] == 16)
     assert live.last("cai")["img"] == "Bolo"                       # sem imagem: a página desenha um docinho
     window._keep_live(finished=True)

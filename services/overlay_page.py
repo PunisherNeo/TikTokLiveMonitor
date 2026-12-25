@@ -442,7 +442,7 @@ function estado(s) {
   }
   segundos = s.seconds;
   mascote(s.mascot);
-  estadoDoPote(s.jar, s.mascot.look);
+  estadoDoPote(s.jar, s.mascot);
   document.documentElement.dataset.f = s.fundo || "";
   $("#top").hidden = !tem("top") || !s.top.length;
   const usadas = new Map();

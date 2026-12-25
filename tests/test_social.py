@@ -89,11 +89,11 @@ def test_follower_badge_and_filter(window, server, wait):
 
 def test_gift_ranking(window, server, wait):
     connect(window, wait)
-    server.send(fake.gift("ana", "Ana", gift_type=2, price=100, name="Pena"),
-                fake.gift("bia", "Bia", gift_type=2, price=500, name="Coroa"),
+    server.send(fake.gift("ana", "Ana", gift_type=2, price=100, name="Pena", gift_id=6004),
+                fake.gift("bia", "Bia", gift_type=2, price=500, name="Coroa", gift_id=6001),
                 fake.gift("ana", "Ana", gift_type=2, price=1, name="Rose"),
                 fake.gift("ana", "Ana", gift_type=2, price=1, name="Rose"),
-                fake.gift("caio", "Caio", gift_type=2, price=30, name="Pena"))
+                fake.gift("caio", "Caio", gift_type=2, price=30, name="Pena", gift_id=6004))
     assert wait(lambda: window.monitor.stats.gift_events == 5)
     window.rankings_button.click()
     page = window.gifts_page
@@ -182,7 +182,7 @@ def test_share_sound_and_special_entries(window, server, wait, monkeypatch):
 def test_summary_after_live(window, server, wait, tmp_path):
     window.config.show_summary = True
     connect(window, wait)
-    server.send(fake.gift("ana", "Ana", gift_type=2, price=300, name="Pena"),
+    server.send(fake.gift("ana", "Ana", gift_type=2, price=300, name="Pena", gift_id=6004),
                 fake.gift("bia", "Bia", gift_type=2, price=50, name="Rose"),
                 fake.comment("bia", "Bia", "oi"), fake.comment("bia", "Bia", "tudo bem?"),
                 fake.comment("ana", "Ana", "eae"), fake.like("caio", "Caio", 20, total=500),
@@ -282,7 +282,7 @@ def test_warns_when_tiktok_sends_no_follow_info(window, server, wait):
 def test_previous_summaries(window, server, wait):
     from services.summary import load_summaries
     connect(window, wait)
-    server.send(fake.gift("ana", "Ana", gift_type=2, price=300, name="Pena"), fake.follow("bia", "Bia"),
+    server.send(fake.gift("ana", "Ana", gift_type=2, price=300, name="Pena", gift_id=6004), fake.follow("bia", "Bia"),
                 fake.battle(4), fake.battle(5, scores=(900, 100)))
     assert wait(lambda: window.monitor.stats.follows == 1 and len(window._session_battles) == 1)
     disconnect(window, wait)

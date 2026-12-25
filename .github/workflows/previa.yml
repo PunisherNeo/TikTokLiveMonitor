@@ -1,13 +1,13 @@
-name: Teste dos nomes dos presentes
+name: Teste do mascote no Edge
 on: {push: {branches: [teste-previa]}}
 jobs:
   t:
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     env: {PYTHONUTF8: 1}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: pip install TikTokLive==7.0.1 PySide6-Essentials==6.8.3
-      - run: python nomes.py
+      - run: pip install PySide6-Essentials==6.8.3 httpx pillow playwright TikTokLive==7.0.1 pygame-ce qtawesome
+      - run: python edge.py
