@@ -158,8 +158,8 @@ def test_overlay_follows_the_live(window, server, wait):
     for n in range(1, 6):                                           # combo de 5 rosas: alerta a partir de 3
         server.send(fake.gift("ana", "Ana", count=n, end=int(n == 5), group=9))
     server.send(fake.follow("bia", "Bia"), fake.share("caio", "Caio"),
-                fake.gift("rival", "Rival", gift_type=2, price=500, name="Coroa"), )
-    server.send(fake.gift("fora", "Fora", gift_type=2, price=900, name="Leão"), room=fake.ROOM2)
+                fake.gift("rival", "Rival", gift_type=2, price=500, name="Coroa", gift_id=6001), )
+    server.send(fake.gift("fora", "Fora", gift_type=2, price=900, name="Leão", gift_id=6002), room=fake.ROOM2)
     assert wait(lambda: len(listener.all("alerta")) == 5)
     alerts = listener.all("alerta")
     assert [(a["user"], a["count"]) for a in alerts if a.get("gift") == "Rose" or a.get("combo")] == \

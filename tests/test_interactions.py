@@ -1,4 +1,5 @@
 """Interações: aviso no começo do presente, catálogo, áudios, fila de sons e tocar na live."""
+import json
 import math
 import struct
 import time
@@ -50,11 +51,50 @@ def test_catalog_learn_and_merge(tmp_path):
                                                   "image": {"urlList": ["http://x", "https://y/gg.png"]}},
                                                  {"id": 0}, "lixo"]}})
     assert items[1] == {"gift_id": 7, "name": "GG", "coins": 1, "image_url": "https://y/gg.png"}
-    assert store.merge_catalog(items) == 1
+    assert store.merge_catalog(items) == (1, 0)
     assert parse_gift_list(None) == [] and parse_gift_list({"gifts": "x"}) == []
     store.save_catalog()
     again = InteractionStore(tmp_path)
     assert sorted(again.catalog) == [-3, -2, -1, 7, 5655] and again.catalog[5655].seen_at
+
+
+def test_portuguese_names_replace_english_ones(tmp_path):
+    """O arquivo de antes tinha os nomes em inglês; a lista nova troca, e a live não traz o inglês de volta."""
+    folder = tmp_path / "interacoes"
+    folder.mkdir()
+    (folder / "presentes_catalogo.json").write_text(json.dumps(
+        [{"gift_id": 5655, "name": "Rose", "coins": 1, "image_url": None, "seen_at": "2026-12-01T10:00:00-03:00"},
+         {"gift_id": 12, "name": "Old Gift", "coins": 5, "image_url": None, "seen_at": ""}]), "utf-8")
+    store = InteractionStore(folder)
+    assert store.official_name(5655) == "" and store.official_name(None) == ""       # ainda não se sabe
+    items = [{"gift_id": 5655, "name": "Rosa", "coins": 1, "image_url": None},
+             {"gift_id": 12843, "name": "Torta de abóbora", "coins": 5, "image_url": None},
+             {"gift_id": 77, "name": "", "coins": 5, "image_url": None}]
+    assert store.merge_catalog(items) == (2, 1) and store.merge_catalog(items) == (0, 0)
+    now = datetime.now().astimezone()
+    store.learn(GiftReceived(now, "s", "l", "Ana", "ana", 5655, "Rose", 1, 1))
+    store.learn(GiftReceived(now, "s", "l", "Ana", "ana", 77, "Cat", 1, 5))
+    store.save_catalog()
+    again = InteractionStore(folder)
+    assert [again.official_name(i) for i in (5655, 12843, 12, 77)] == ["Rosa", "Torta de abóbora", "", ""]
+    assert (again.catalog[12].name, again.catalog[77].name) == ("Old Gift", "Cat")
+
+
+def test_live_shows_portuguese_names(window, server, wait):
+    server.gift_list = [{"id": 5655, "name": "Rosa", "diamond_count": 1}]
+    window.interactions.learn(GiftReceived(datetime.now().astimezone(), "s", "l", "A", "a", 5655, "Rose", 1, 1))
+    window.user_input.setText("live_exemplo")
+    window.connect_button.click()
+    assert wait(lambda: window.interactions.official_name(5655) == "Rosa")
+    assert server.gift_list_languages == [("pt-BR", "pt-BR")]
+    server.send(fake.gift("ana", "Ana", count=1, end=1, group=3))                    # a live manda "Rose"
+    assert wait(lambda: (window.refresh(), "Rosa" in window.gift_panel.view.toPlainText())[1])
+    assert "Rose" not in window.gift_panel.view.toPlainText()
+    assert wait(lambda: "1 com o nome atualizado para o português" in window.log_view.toPlainText())
+    window.interactions_button.click()
+    window.interactions_page.search.setText("rosa")
+    window.interactions_page.reload()
+    assert window.interactions_page.list.count() == 1
 
 
 def test_audio_import_and_rules(tmp_path):

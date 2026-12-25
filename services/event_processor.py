@@ -66,6 +66,7 @@ class EventProcessor:
                  on_activity: Callable[[Activity], None] | None = None,
                  on_viewers: Callable[[int], None] | None = None,
                  on_stickers: Callable[[StickersSent], None] | None = None,
+                 gift_name: Callable[[int | None], str] | None = None,
                  now: Callable[[], datetime] = local_now,
                  monotonic: Callable[[], float] = time.monotonic):
         self.session_id = session_id
@@ -83,6 +84,7 @@ class EventProcessor:
         self._on_activity = on_activity
         self._on_viewers = on_viewers
         self._on_stickers = on_stickers
+        self._gift_name = gift_name or (lambda gift_id: "")     # nome em português, quando se conhece
         # Avisado assim que um presente é enviado (no começo da sequência), para os sons de interação.
         self._on_gift_sent = on_gift_sent or (lambda gift: None)
         # Unidades novas assim que chegam (num combo, a cada toque): para repetir o som pela quantidade.
@@ -245,7 +247,7 @@ class EventProcessor:
         gift = GiftReceived(
             timestamp=self._now(), session_id=self.session_id, live_username=self.live_username,
             nickname=nickname, username=username, gift_id=gift_id,
-            gift_name=_text(getattr(info, "name", "")),
+            gift_name=self._gift_name(gift_id) or _text(getattr(info, "name", "")),
             quantity=_positive(getattr(event, "repeat_count", 0)) or 1,
             # No Protobuf, "ausente" e "zero" são iguais: zero é tratado como não informado.
             diamond_unit_price=_positive(getattr(info, "diamond_count", 0)),
