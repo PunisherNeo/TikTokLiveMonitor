@@ -162,6 +162,7 @@ class FakeTikTok:
         self.sign_calls = 0
         self.gift_list_calls = 0
         self.gift_list_rooms: list = []
+        self.gift_list_languages: list = []
         self.gift_list = [{"id": 5655, "name": "Rose", "diamond_count": 1,
                            "image": {"url_list": ["https://127.0.0.1:9/rose.webp"]}},
                           {"id": 5658, "name": "Perfume", "diamond_count": 20}]
@@ -206,6 +207,7 @@ class FakeTikTok:
                 if parts.path == "/webcast/gift/list/":
                     fake.gift_list_calls += 1
                     fake.gift_list_rooms.append(query.get("room_id", [None])[0])
+                    fake.gift_list_languages.append((query["app_language"][0], query["webcast_language"][0]))
                     if fake.gift_list is None:
                         return self.reply(200, json.dumps({"status_code": 4003, "data": {}}))
                     return self.reply(200, json.dumps({"data": {"gifts_info": {"gifts": fake.gift_list}}}))

@@ -1,5 +1,10 @@
 # Novidades
 
+## 1.35.1
+
+- **Nomes dos presentes em português do Brasil.** A lista de presentes agora é pedida ao TikTok em português. Os nomes que você já tinha em inglês são trocados na próxima vez que conectar numa live, e os sons escolhidos continuam nos mesmos presentes.
+- O nome em português também aparece no painel de presentes, no overlay, no mascote e no histórico. Alguns presentes o próprio TikTok não traduz e continuam em inglês.
+
 ## 1.35.0
 
 - **Overlay: Pote de presentes.** Cada presente que você recebe cai num pote de vidro com a própria imagem, quica e se empilha de verdade. Os mais caros caem maiores.

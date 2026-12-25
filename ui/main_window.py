@@ -205,6 +205,7 @@ class MainWindow(QMainWindow):
         self._likes_tick = 0
         self.gift_images = GiftImages(store.path.parent / "cache" / "presentes", self)
         self.interactions = InteractionStore(store.path.parent / "interacoes")
+        self.monitor.gift_name = self.rival.gift_name = self.interactions.official_name
         self.sound_player = SoundPlayer(self)
         self.tts = TtsWorker(store.path.parent / "voz", self)
         if store.config.tts_voice:                       # vozes que saíram do programa
@@ -893,11 +894,12 @@ class MainWindow(QMainWindow):
                                              "pela conexão com a live.")
 
     def _gift_catalog(self, gifts: list) -> None:
-        new = self.interactions.merge_catalog(gifts)
+        new, renamed = self.interactions.merge_catalog(gifts)
         self.interactions_page.catalog_changed()
         self.monitor.log.emit("success" if new else "info",
                               f"Lista de presentes do TikTok: {len(gifts)} presentes"
-                              + (f", {new} novos nas interações." if new else ", nenhum novo."))
+                              + (f", {new} novos nas interações" if new else ", nenhum novo")
+                              + (f", {renamed} com o nome atualizado para o português." if renamed else "."))
 
     # ------------------------------------------------------- overlay (OBS / LIVE Studio)
     def _gift_in_jar(self, gift: GiftReceived, added: int) -> None:

@@ -32,7 +32,7 @@ O ícone de nota musical abre a lista de presentes. Escolha um presente e clique
 - O som toca assim que o presente é enviado; numa sequência, uma vez, no começo.
 - Por padrão os sons esperam um ao outro numa fila de até 10; marque **Tocar ao mesmo tempo** para sobrepor.
 - Só os presentes da sua live tocam, não os do adversário. Ao conectar, a opção "Tocar os sons das interações" permite desligar os sons numa live de outra pessoa.
-- A lista de presentes vem do catálogo do TikTok ao conectar e cresce com cada presente que chega.
+- A lista de presentes vem do catálogo do TikTok ao conectar, com os nomes em português do Brasil, e cresce com cada presente que chega. Alguns presentes o próprio TikTok não traduz.
 - Os áudios enviados ficam em `biblioteca\Meus áudios`.
 - **Sons padrão:** os áudios da pasta [`biblioteca`](biblioteca) deste repositório são baixados para `biblioteca\Padrão` ao abrir o programa, a cada 3 horas e pelo botão **Buscar sons padrão**. Para adicionar, envie os arquivos para essa pasta no GitHub (veja o LEIA-ME de lá); não precisa publicar versão nova. Só coloque áudios que você pode distribuir: o repositório é público.
 

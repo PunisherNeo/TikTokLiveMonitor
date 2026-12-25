@@ -1,33 +1,32 @@
-import asyncio, json, sys
+import asyncio, sys, tempfile
+from pathlib import Path
 sys.path.insert(0, ".")
+from types import SimpleNamespace
+from PySide6.QtCore import QCoreApplication
 from TikTokLive import TikTokLiveClient
-from TikTokLive.client.web.web_settings import WebDefaults, Location
-from services.interactions import parse_gift_list
-print("sorteado:", dict(Location))
+from services.interactions import InteractionStore
+from services.tiktok_client import LiveWorker
+app = QCoreApplication([])
 async def main():
-    c = TikTokLiveClient(unique_id="tiktok")
-    base = {}
-    for nome, extra in (
-        ("como hoje", {}),
-        ("en", dict(app_language="en", webcast_language="en", browser_language="en-US", region="US", priority_region="US")),
-        ("pt-BR tudo", dict(app_language="pt-BR", webcast_language="pt-BR", browser_language="pt-BR", region="BR", priority_region="BR", tz_name="America/Sao_Paulo")),
-        ("pt-BR so idioma", dict(app_language="pt-BR", webcast_language="pt-BR", browser_language="pt-BR")),
-        ("pt", dict(app_language="pt", webcast_language="pt", browser_language="pt-BR", region="BR", priority_region="BR")),
-    ):
+    room = None
+    for nome in ("cazetv", "cnnbrasil", "jovempannews", "recordnews", "bandjornalismo", "sbtnews", "skynews", "abcnews", "aljazeeraenglish", "nbcnews", "gb_news", "lofigirl"):
+        c = TikTokLiveClient(unique_id=nome)
         try:
-            r = await c.web.get(url=WebDefaults.tiktok_webcast_url + "/gift/list/", extra_params=extra)
-            try: data = r.json()
-            except ValueError: data = None
-            g = parse_gift_list(data)
-            base[nome] = {x["gift_id"]: x["name"] for x in g}
-            print(f"\n== {nome}: HTTP {r.status_code}, {len(g)} presentes", "" if g else r.text[:300])
-            print("  ", [(x["gift_id"], x["name"], x["coins"]) for x in g[:14]])
-            if g and nome.startswith("pt-BR tudo"):
-                cru = json.dumps(data, ensure_ascii=False); i = cru.find('"diamond_count"'); print("   cru:", cru[max(0, i-900):i+300])
-        except Exception as ex: print(nome, "ERRO", repr(ex)[:200])
-        await asyncio.sleep(1)
-    a, b = base.get("en") or {}, base.get("pt-BR tudo") or {}
-    dif = [(i, a[i], b[i]) for i in a if i in b and a[i] != b[i]]
-    print(f"\nem comum {len(set(a) & set(b))}, nome diferente {len(dif)}; so no BR {len(set(b)-set(a))}"); print(dif[:60])
-    await c.web.close()
+            rid = await c.web.fetch_room_id_from_html(nome)
+            vivo = await c.web.fetch_is_live(room_id=int(rid))
+            print(nome, "sala", bool(rid), "ao vivo", vivo)
+            if rid and (room is None or vivo): room = str(rid)
+            if vivo: break
+        except Exception as ex: print(nome, type(ex).__name__)
+        finally: await c.web.close()
+    for sala in (None, room):
+        out, logs = [], []
+        w = LiveWorker("x", SimpleNamespace(room_id=sala), False)
+        w.gift_catalog.connect(out.append); w.log.connect(lambda *a: logs.append(a))
+        c = TikTokLiveClient(unique_id="tiktok")
+        await w._fetch_catalog(c); await c.web.close()
+        store = InteractionStore(Path(tempfile.mkdtemp()))
+        if out: store.merge_catalog(out[0])
+        print("com sala" if sala else "sem sala", len(out[0]) if out else 0, logs,
+              [store.official_name(i) for i in (5655, 7934, 5780, 12843, 1296807, 1462838, 440713, 5794, 18484, 8086, 5269, 5658, 5487, 6064, 5827, 5585)])
 asyncio.run(main())

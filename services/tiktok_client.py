@@ -21,6 +21,8 @@ RECONNECT_DELAYS = (5, 10, 20, 40, 60)
 CONNECT_TIMEOUT = 60
 
 CONNECTING, CONNECTED, DISCONNECTED = "connecting", "connected", "disconnected"
+# A biblioteca pede tudo em inglês; a lista de presentes vem com os nomes no idioma pedido aqui.
+GIFT_LANGUAGE = {"app_language": "pt-BR", "webcast_language": "pt-BR", "browser_language": "pt-BR"}
 BATTLE_METHODS = {"WebcastLinkMicBattle", "WebcastLinkMicArmies"}
 
 
@@ -284,7 +286,7 @@ class LiveWorker(QThread):
             # A rota pronta da biblioteca não informa a sala; o TikTok precisa dela.
             response = await asyncio.wait_for(client.web.get(
                 url=WebDefaults.tiktok_webcast_url + "/gift/list/",
-                extra_params={"room_id": room_id} if room_id else None), 20)
+                extra_params=GIFT_LANGUAGE | ({"room_id": room_id} if room_id else {})), 20)
             try:
                 data = response.json()
             except ValueError:

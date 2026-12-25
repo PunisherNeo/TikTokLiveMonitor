@@ -53,6 +53,7 @@ class KnownGift:
     coins: int | None = None
     image_url: str | None = None
     seen_at: str = ""          # última vez que chegou numa live sua ("" = só do catálogo)
+    official: bool = False     # nome da lista do TikTok, pedida em português (o da live pode vir em inglês)
 
 
 @dataclass
@@ -121,7 +122,8 @@ class InteractionStore:
             raw = _read_json(self.folder / "presentes_catalogo.json")
             for item in raw or []:
                 gift = KnownGift(int(item["gift_id"]), str(item.get("name") or ""), item.get("coins"),
-                                 item.get("image_url"), str(item.get("seen_at") or ""))
+                                 item.get("image_url"), str(item.get("seen_at") or ""),
+                                 item.get("official") is True)
                 if gift.gift_id > 0:
                     self.catalog[gift.gift_id] = gift
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as ex:
@@ -192,9 +194,9 @@ class InteractionStore:
             self.catalog[gift.gift_id] = KnownGift(gift.gift_id, gift.gift_name, gift.diamond_unit_price,
                                                    gift.image_url, now)
             return True
-        changed = (not known.seen_at or (gift.gift_name and gift.gift_name != known.name)
-                   or (gift.image_url and not known.image_url))
-        known.name = gift.gift_name or known.name
+        name = known.name if known.official else gift.gift_name or known.name
+        changed = not known.seen_at or name != known.name or (gift.image_url and not known.image_url)
+        known.name = name
         known.coins = gift.diamond_unit_price or known.coins
         known.image_url = gift.image_url or known.image_url
         known.seen_at = now
@@ -216,23 +218,30 @@ class InteractionStore:
             known.seen_at = sent.timestamp.isoformat(timespec="seconds")
         return changed
 
-    def merge_catalog(self, items: list[dict]) -> int:
-        """Acrescenta presentes do catálogo do TikTok. Devolve quantos eram novos."""
-        new = 0
+    def official_name(self, gift_id: int | None) -> str:
+        """O nome em português, da lista do TikTok ("" se o presente ainda não veio nela)."""
+        known = self.catalog.get(gift_id) if gift_id else None
+        return known.name if known is not None and known.official else ""
+
+    def merge_catalog(self, items: list[dict]) -> tuple[int, int]:
+        """Junta a lista do TikTok ao catálogo. Devolve quantos eram novos e quantos mudaram de nome."""
+        new = renamed = 0
         for item in items:
             gift_id = item.get("gift_id")
             if not isinstance(gift_id, int) or gift_id <= 0:
                 continue
-            known = self.catalog.get(gift_id)
+            known, name = self.catalog.get(gift_id), item.get("name") or ""
             if known is None:
-                self.catalog[gift_id] = KnownGift(gift_id, item.get("name") or "", item.get("coins"),
-                                                  item.get("image_url"))
+                self.catalog[gift_id] = KnownGift(gift_id, name, item.get("coins"), item.get("image_url"),
+                                                  official=bool(name))
                 new += 1
             else:
-                known.name = known.name or item.get("name") or ""
+                if name:
+                    renamed += bool(known.name) and known.name != name
+                    known.name, known.official = name, True
                 known.coins = known.coins or item.get("coins")
                 known.image_url = known.image_url or item.get("image_url")
-        return new
+        return new, renamed
 
     def gifts(self) -> list[KnownGift]:
         """Eventos especiais no topo; depois as figurinhas; depois os presentes, do mais barato ao mais
