@@ -65,6 +65,14 @@ class Config:
     overlay_sound_gift: str = "generico"
     overlay_sound_follow: str = "generico"
     overlay_sound_share: str = "generico"
+    # Pote de presentes (services/gift_jar.py)
+    overlay_jar_title: str = ""        # vazio: "Pote de presentes"
+    overlay_jar_size: int = 100        # % do tamanho dos presentes
+    overlay_jar_min: int = 1           # moedas do presente para cair no pote
+    overlay_jar_full: str = "esvaziar"
+    overlay_jar_total: bool = True     # mostrar moedas e potes cheios
+    overlay_jar_cat: bool = True       # o gatinho ao lado, com a roupa do mascote
+    overlay_jar_hue: int = 0           # cor da fita
     # Mascote do overlay (services/mascot.py)
     mascot_look: dict = field(default_factory=dict)         # parte do corpo -> {"item", "hue"}
     mascot_looks: dict = field(default_factory=dict)        # visuais salvos pelo usuário: nome -> look
@@ -82,6 +90,7 @@ class Config:
 
 
 RANGES = {"tts_speed": (50, 200), "tts_volume": (0, 100), "tts_max_chars": (20, 500), "tts_fan_level": (1, 50), "mascot_big_gift": (1, 100_000), "mascot_sleep": (0, 120),
+          "overlay_jar_size": (70, 200), "overlay_jar_min": (1, 50_000), "overlay_jar_hue": (0, 359),
           "overlay_port": (80, 65535), "overlay_alert_min": (1, 50000), "overlay_alert_seconds": (2, 20),
           "overlay_top_count": (1, 10), "overlay_likes_count": (1, 10), "overlay_sound_volume": (0, 100), "overlay_goal_target": (1, 100_000_000),
           "resume_minutes": (0, 1440)}

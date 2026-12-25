@@ -1,5 +1,12 @@
 # Novidades
 
+## 1.35.0
+
+- **Overlay: Pote de presentes.** Cada presente que você recebe cai num pote de vidro com a própria imagem, quica e se empilha de verdade. Os mais caros caem maiores.
+- Quando o pote enche, ele comemora, os presentes saltam para fora e começa outro. Se preferir, ele continua cheio e os mais antigos somem.
+- O gatinho fica ao lado, com a roupa do Mascote, e reage a cada presente. O Mascote também ganhou a reação **Pote cheio**.
+- Dá para mudar o título, o tamanho dos presentes, o valor mínimo e a cor da fita, e esvaziar o pote na hora.
+
 ## 1.34.0
 
 - **Overlay: Mascote.** O gatinho fofo ganhou uma aba só dele, dentro do overlay, com link próprio.

@@ -1,7 +1,7 @@
 """A página que o OBS / TikTok LIVE Studio mostra. Um arquivo só, sem nada baixado de fora
 (menos a imagem do presente e as fotos de perfil, que vêm do TikTok). O fundo é transparente."""
 
-from services import mascot_page
+from services import jar_page, mascot_page
 
 PAGE = r"""<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><title>Overlay TikTok LIVE Monitor</title>
@@ -319,6 +319,7 @@ html[data-g=anonovo][data-v=tudo] #alerta { height: 16rem; }
 <div id="curtidas" hidden><div class="espia enfeite t-gatinhos"><div class="bicho"></div></div><div class="caixa">
 <div class="gato enfeite t-fofo"><img data-arte="fofo"><img class="olhos" data-arte="fofo-olhos"></div><h2></h2><ol></ol></div></div>
 <div id="mascote" hidden></div>
+<div id="pote" hidden></div>
 <div id="alerta" hidden></div>
 <script>
 "use strict";
@@ -441,6 +442,7 @@ function estado(s) {
   }
   segundos = s.seconds;
   mascote(s.mascot);
+  estadoDoPote(s.jar, s.mascot.look);
   document.documentElement.dataset.f = s.fundo || "";
   $("#top").hidden = !tem("top") || !s.top.length;
   const usadas = new Map();
@@ -558,7 +560,9 @@ function agenda() {
 const canal = new EventSource(tem("alerta") ? "/eventos?alertas=1" : "/eventos");    // se o programa fechar, reconecta sozinho quando ele voltar
 canal.addEventListener("estado", e => estado(JSON.parse(e.data)));
 canal.addEventListener("alerta", e => alerta(JSON.parse(e.data)));
+canal.addEventListener("pote", e => poteInteiro(JSON.parse(e.data)));
+canal.addEventListener("cai", e => presentesNoPote(JSON.parse(e.data)));
 canal.addEventListener("reacao", e => reagir(JSON.parse(e.data)));
 </script></body></html>
 """
-PAGE = PAGE.replace("/*MASCOTE*/", mascot_page.CSS).replace("//MASCOTE\n", mascot_page.JS)
+PAGE = PAGE.replace("/*MASCOTE*/", mascot_page.CSS + jar_page.CSS).replace("//MASCOTE\n", mascot_page.JS + jar_page.JS)

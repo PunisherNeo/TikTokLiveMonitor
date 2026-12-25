@@ -37,6 +37,7 @@ class SavedLive:
     seen: list[list[str]] = field(default_factory=list)     # mensagens já contadas (o TikTok repete as últimas)
     counted: list[str] = field(default_factory=list)        # presentes já contados
     recording: dict[str, bool] = field(default_factory=dict)
+    jar: dict[str, Any] = field(default_factory=dict)       # pote de presentes do overlay
 
     def can_resume(self, username: str, minutes: int, now: datetime) -> bool:
         gap = now - self.last_alive

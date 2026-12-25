@@ -7,11 +7,12 @@ import qtawesome as qta
 from PySide6.QtCore import QLocale, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QGuiApplication
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QColorDialog, QComboBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
-                               QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSpinBox, QVBoxLayout,
+                               QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSlider, QSpinBox, QVBoxLayout,
                                QWidget)
 
 from services.alert_sounds import KINDS, AlertSounds
 from services.config_store import ConfigStore
+from services.gift_jar import FULL
 from services.mascot import reaction
 from services.overlay import (GOAL_KINDS, THEMES, OverlayServer, overlay_url, piece_size, valid_color,
                               valid_theme)
@@ -25,7 +26,9 @@ PIECES = {"tudo": ("Tudo junto", "As peças numa fonte só, do tamanho da tela d
           "top": ("Top presenteadores", "Quem mais enviou moedas nesta live"),
           "curtidas": ("Top curtidas", "Quem mais curtiu nesta live"),
           "meta": ("Barra de meta", "Quanto falta para a meta da live"),
-          "mascote": ("Mascote", "O gatinho que reage a presentes, seguidores e batalhas")}
+          "mascote": ("Mascote", "O gatinho que reage a presentes, seguidores e batalhas"),
+          "pote": ("Pote", "Cada presente recebido cai num pote de vidro, que vai enchendo")}
+OWN_STYLE = ("mascote", "pote")             # não seguem o layout nem entram no "Tudo junto"
 UPLOAD = "enviar"
 BACKGROUNDS = {"live": "Live", "escuro": "Escuro", "claro": "Claro"}
 HELP = ("<b>OBS:</b> Fontes &gt; + &gt; Navegador. Cole o link em URL e use a largura e a altura indicadas.<br><br>"
@@ -51,6 +54,7 @@ class OverlayPage(QFrame):
     back_requested = Signal()
     changed = Signal()                       # alguma opção mudou (a janela atualiza o overlay)
     test_requested = Signal()
+    empty_jar_requested = Signal()
     listen_requested = Signal(str)           # tipo de alerta: tocar o som dele agora
 
     def __init__(self, store: ConfigStore, server: OverlayServer, palette: Palette, on_log, preview_data: Path,
@@ -142,6 +146,29 @@ class OverlayPage(QFrame):
         self.likes_in_all = QCheckBox("Mostrar também no \"Tudo junto\"")
         self.likes_in_all.setToolTip("Fica à direita, ao lado do Top presenteadores")
         self.likes_in_all.setChecked(c.overlay_likes_in_all)
+        self.jar_title = QLineEdit(c.overlay_jar_title)
+        self.jar_title.setMaxLength(40)
+        self.jar_title.setPlaceholderText("Pote de presentes")
+        self.jar_min = _spin(1, 50_000, c.overlay_jar_min, 1, " moeda(s)")
+        self.jar_min.setToolTip("Presentes abaixo desse valor não caem no pote")
+        self.jar_size = _spin(70, 200, c.overlay_jar_size, 10, " %")
+        self.jar_size.setToolTip("Presentes menores: cabem mais no pote.\nOs mais caros sempre caem maiores.")
+        self.jar_full = QComboBox()
+        for key, name in FULL.items():
+            self.jar_full.addItem(name, key)
+        self.jar_full.setCurrentIndex(max(0, self.jar_full.findData(c.overlay_jar_full)))
+        self.jar_full.setFixedWidth(205)
+        self.jar_total = QCheckBox("Mostrar moedas e potes cheios")
+        self.jar_total.setChecked(c.overlay_jar_total)
+        self.jar_cat = QCheckBox("Gatinho ao lado do pote")
+        self.jar_cat.setToolTip("Ele usa a mesma roupa do Mascote")
+        self.jar_cat.setChecked(c.overlay_jar_cat)
+        self.jar_hue = QSlider(Qt.Horizontal)
+        self.jar_hue.setRange(0, 359)
+        self.jar_hue.setValue(c.overlay_jar_hue)
+        self.jar_hue.setFixedWidth(180)
+        self.jar_empty = QPushButton("Esvaziar o pote da live")
+        self.jar_empty.setToolTip("Recomeça o pote do zero agora. Ele também esvazia sozinho a cada live nova.")
         self.goal_kind = QComboBox()
         for key, label in GOAL_KINDS.items():
             self.goal_kind.addItem(label, key)
@@ -178,6 +205,10 @@ class OverlayPage(QFrame):
             "meta": self._section("Barra de meta", (("Contar", self.goal_kind), ("Meta", self.goal_target),
                                                     ("Título", self.goal_title), ("", self.goal_repeat))),
             "mascote": MascotPanel(store, palette),
+            "pote": self._section("Pote de presentes", (
+                ("Título", self.jar_title), ("Presentes a partir de", self.jar_min), ("Tamanho", self.jar_size),
+                ("Quando encher", self.jar_full), ("Cor da fita", self.jar_hue), ("", self.jar_total), ("", self.jar_cat),
+                ("", self.jar_empty))),
             "geral": self._section("Conexão", (("Porta", self.port),))}
         self.mascot: MascotPanel = self._sections["mascote"]
         for section in self._sections.values():
@@ -268,11 +299,17 @@ class OverlayPage(QFrame):
         self.port.valueChanged.connect(lambda _v: (self._save(), self._port_timer.start()))
         for box in (self.min_coins, self.seconds, self.top_count, self.likes_count, self.goal_target):
             box.valueChanged.connect(self._save)
-        for check in (self.follow, self.share, self.top_photos, self.likes_photos, self.likes_in_all, self.goal_repeat):
+        for check in (self.follow, self.share, self.top_photos, self.likes_photos, self.likes_in_all, self.goal_repeat,
+                      self.jar_total, self.jar_cat):
             check.toggled.connect(self._save)
         self.goal_kind.currentIndexChanged.connect(self._save)
         self.theme.currentIndexChanged.connect(self._theme_changed)
         self.goal_title.textChanged.connect(self._save)
+        for box in (self.jar_min, self.jar_size, self.jar_hue):
+            box.valueChanged.connect(self._save)
+        self.jar_title.textChanged.connect(self._save)
+        self.jar_full.currentIndexChanged.connect(self._save)
+        self.jar_empty.clicked.connect(self.empty_jar_requested)
         self.mascot.changed.connect(self._save)
         self.mascot.test_requested.connect(self.show_reaction)
         self.set_palette(palette)
@@ -343,8 +380,8 @@ class OverlayPage(QFrame):
         self.piece_buttons[piece].setChecked(True)
         for key, section in self._sections.items():
             section.setVisible(key == piece or key == "geral" or (key == "som" and piece == "alerta")
-                               or (piece != "mascote" and key == "layout")
-                               or (piece == "tudo" and key != "mascote"))
+                               or (piece not in OWN_STYLE and key == "layout")
+                               or (piece == "tudo" and key not in OWN_STYLE))
         self._options.setFixedWidth(400 if piece == "mascote" else 345)
         self.replay.setVisible(piece in ("tudo", "alerta"))
         self._show_size()
@@ -421,6 +458,13 @@ class OverlayPage(QFrame):
         c.overlay_likes_count = self.likes_count.value()
         c.overlay_likes_photos = self.likes_photos.isChecked()
         c.overlay_likes_in_all = self.likes_in_all.isChecked()
+        c.overlay_jar_title = self.jar_title.text().strip()
+        c.overlay_jar_min = self.jar_min.value()
+        c.overlay_jar_size = self.jar_size.value()
+        c.overlay_jar_full = self.jar_full.currentData()
+        c.overlay_jar_total = self.jar_total.isChecked()
+        c.overlay_jar_cat = self.jar_cat.isChecked()
+        c.overlay_jar_hue = self.jar_hue.value()
         c.overlay_goal_kind = self.goal_kind.currentData()
         c.overlay_goal_target = self.goal_target.value()
         c.overlay_goal_title = self.goal_title.text().strip()

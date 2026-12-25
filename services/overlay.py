@@ -19,12 +19,13 @@ from typing import Any
 from models.events import Activity, GiftReceived, SessionStats, single_line
 from services.app_log import logger
 from services.gift_images import _safe_url
+from services.gift_jar import ART as JAR_ART, jar_state
 from services.likes import GiftBoard, LikeBoard, RankBoard
 from services.mascot import art as mascot_art, mascot_state
 from services.overlay_page import PAGE
 from services.paths import resource_path
 
-VIEWS = ("alerta", "top", "curtidas", "meta", "mascote", "tudo")
+VIEWS = ("alerta", "top", "curtidas", "meta", "mascote", "pote", "tudo")
 # O TikTok LIVE Studio não aceita "localhost" nem 127.0.0.1 como link: exige um nome com ponto.
 # localtest.me é um domínio público que sempre aponta para o próprio computador (127.0.0.1).
 STUDIO_HOST = "localtest.me"
@@ -42,7 +43,7 @@ CLEAN = ("clean", "anonovo")             # sem painel, direto sobre a live
 ART = {f"{font}.woff2": f"assets/overlay/{font}.woff2" for font in ("fredoka", "grandstander")} | {
     f"{name}.webp": f"assets/overlay/gatinhos/{name}.webp" for name in ("gatinha", "novelo")} | {
     f"{name}.webp": f"assets/overlay/fofo/{name}.webp" for name in (
-        "fofo", "fofo-neon", "fofo-olhos", "fofo-papel", "fofo-anonovo")} | mascot_art()
+        "fofo", "fofo-neon", "fofo-olhos", "fofo-papel", "fofo-anonovo")} | mascot_art() | JAR_ART
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
@@ -61,7 +62,7 @@ def valid_theme(name: str) -> str:
 
 def piece_size(piece: str, config) -> tuple[int, int]:
     """Largura e altura da fonte no OBS / LIVE Studio."""
-    if piece == "mascote":
+    if piece in ("mascote", "pote"):
         return 500, 700
     theme = valid_theme(config.overlay_theme)
     cats = theme in ("gatinhos", "fofo", "fofoneon")         # os bichos passam da borda do painel
@@ -97,7 +98,7 @@ def build_state(config, stats: SessionStats, gifters: RankBoard, likes: RankBoar
         "likes_title": "Top curtidas", "likes_height": piece_size("curtidas", config)[1] / 20,
         "likes_photos": config.overlay_likes_photos, "likes_in_all": config.overlay_likes_in_all,
         "likes": _ranked(likes, config.overlay_likes_count, config.overlay_likes_photos),
-        "mascot": mascot_state(config),
+        "mascot": mascot_state(config), "jar": jar_state(config),
         "goal": {"title": title, "value": value, "target": step * (laps + 1), "laps": laps},
     }
 
@@ -137,6 +138,10 @@ def example_alerts(config, image: str = "") -> list[dict[str, Any]]:
     return alerts
 
 
+def _event(name: str, data: dict[str, Any]) -> bytes:
+    return f"event: {name}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n".encode("utf-8")
+
+
 # ---------------------------------------------------------------------- servidor
 class _Server(ThreadingHTTPServer):
     daemon_threads = True
@@ -160,6 +165,7 @@ class OverlayServer:
         self._clients: set[queue.Queue] = set()
         self._lock = threading.Lock()
         self._state = ""
+        self._jar = ""                       # o pote de presentes inteiro, para quem abrir a página agora
         self.port = 0
         self.joined = 0                      # quantas páginas já se ligaram
 
@@ -206,9 +212,21 @@ class OverlayServer:
         """Uma reação do mascote."""
         self._send("reacao", json.dumps(data, ensure_ascii=False))
 
+    def set_jar(self, jar: dict[str, Any]) -> None:
+        """Troca o pote inteiro (live nova, tamanho mudou, esvaziado à mão)."""
+        self._put(_event("pote", jar), jar)
+
+    def drop(self, messages: list[dict[str, Any]], jar: dict[str, Any]) -> None:
+        """Presentes caindo no pote; `jar` é como ele fica depois."""
+        self._put(b"".join(_event("cai", message) for message in messages), jar)
+
     def _send(self, event: str, data: str) -> None:
-        message = f"event: {event}\ndata: {data}\n\n".encode("utf-8")      # o JSON não tem quebras de linha
+        self._put(f"event: {event}\ndata: {data}\n\n".encode("utf-8"))      # o JSON não tem quebras de linha
+
+    def _put(self, message: bytes, jar: dict[str, Any] | None = None) -> None:
         with self._lock:
+            if jar is not None:                  # junto do envio: quem entrar agora não vê o presente duas vezes
+                self._jar = json.dumps(jar, ensure_ascii=False)
             for client in self._clients:
                 if client.qsize() < 200:                 # fonte travada: não acumula sem fim
                     client.put(message)
@@ -220,6 +238,8 @@ class OverlayServer:
             client: queue.Queue = queue.Queue()
             if self._state:
                 client.put(f"event: estado\ndata: {self._state}\n\n".encode("utf-8"))
+            if self._jar:
+                client.put(f"event: pote\ndata: {self._jar}\n\n".encode("utf-8"))
             self._clients.add(client)
             if alerts:
                 self._alert_clients.add(client)

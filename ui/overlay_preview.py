@@ -4,6 +4,7 @@ Tem um servidor próprio, numa porta qualquer e só enquanto a tela está aberta
 com o overlay desligado e os exemplos nunca aparecem na live."""
 from __future__ import annotations
 
+import random
 import time
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from PySide6.QtCore import QRect, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import QFrame, QLabel, QPushButton, QVBoxLayout, QWidget
 
+from services.gift_jar import GiftJar
 from services.overlay import OverlayServer, example_alerts, example_state
 from services.paths import resource_path
 from ui.webview2 import WebView2
@@ -23,6 +25,9 @@ def fit(size: QSize, area: QRect) -> QRect:
     result = QRect(area.topLeft(), size.scaled(area.size(), Qt.KeepAspectRatio))
     result.moveCenter(area.center())
     return result
+
+
+JAR_EXAMPLES = [("", 1), ("a", 1), ("b", 1), ("c", 5), ("d", 10), ("e", 30), ("f", 99), ("g", 199), ("h", 500), ("i", 1000)]
 
 
 class OverlayPreview(QFrame):
@@ -39,7 +44,10 @@ class OverlayPreview(QFrame):
         self._host: QWidget | None = None
         self._unavailable = not (WebView2.supported() and QGuiApplication.platformName() == "windows")
         self._pages = 0                      # páginas que já se ligaram ao servidor
+        self._jar_size = 0
         self._next_alert, self._alert_index = 0.0, 0
+        self.jar_samples: list[tuple[str, int]] = []      # (imagem, moedas) de presentes de verdade, para o pote
+        self._jar, self._next_gift = GiftJar(), 0.0
 
         self.message = QLabel(alignment=Qt.AlignCenter)
         self.message.setWordWrap(True)
@@ -73,6 +81,11 @@ class OverlayPreview(QFrame):
         """Alguma opção mudou: a página já aberta se atualiza na hora."""
         if self.server.running:
             self.server.set_state({**example_state(self._config), "fundo": self.background})
+            size = self._config.overlay_jar_size
+            if size != self._jar_size:                   # os presentes mudaram de tamanho: refaz a pilha
+                self._jar_size = size
+                self._jar.fit(self._config)
+                self.server.set_jar(self._jar.snapshot(self._config))
 
     def set_background(self, name: str) -> None:
         self.background = name
@@ -96,6 +109,11 @@ class OverlayPreview(QFrame):
             self._next_alert = time.monotonic() + .5
         elif self._pages and time.monotonic() >= self._next_alert:
             self.play_alert()
+        if self.view == "pote" and self._pages and time.monotonic() >= self._next_gift:
+            image, coins = random.choice(self.jar_samples or JAR_EXAMPLES)
+            messages = self._jar.add(image, coins, random.choice((1, 1, 2, 5)) if coins < 30 else 1, self._config)
+            self.server.drop(messages, self._jar.snapshot(self._config))
+            self._next_gift = time.monotonic() + (5 if any(m["full"] for m in messages) else .45)
 
     # --------------------------------------------------------------- navegador
     def showEvent(self, event) -> None:

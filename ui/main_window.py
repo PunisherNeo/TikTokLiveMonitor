@@ -41,10 +41,12 @@ from ui.battle import BattleBar, BattleHistoryDialog, load_battles
 from ui.blacklist_page import BlacklistPage
 from ui.goals_page import GoalsPage
 from ui.interactions_page import InteractionsPage
+from services.gift_jar import GiftJar
 from services.mascot import BATTLE_EVENTS, reaction
 from services.overlay import (OverlayServer, activity_alert, build_state, example_alerts, example_state,
                               gift_alert)
 from ui.overlay_page import OverlayPage
+from ui.overlay_preview import JAR_EXAMPLES
 from ui.tts_page import TtsPage
 from ui.activity_page import ActivityPage, activity_line
 from ui.likes_page import CommentsPage, GiftsPage, LikesPage, RankingsPage
@@ -53,7 +55,7 @@ from ui.summary_history import SummaryHistoryDialog
 from ui.reports_page import ReportsPage
 from ui.record_dialog import RecordChoice, RecordDialog
 from ui.update_banner import UpdateBanner
-from services.gift_images import GiftImages, image_key
+from services.gift_images import GiftImages, _safe_url, image_key
 from ui.widgets import (BADGE, IMAGE, GripSplitter, HistoryPanel, HistoryView, Line, StatCard, StatusDot, StayOpenMenu,
                         one_line)
 
@@ -222,6 +224,8 @@ class MainWindow(QMainWindow):
         self._alert_shown.connect(self._alert_appeared)
         self._sticker_played: dict[str, float] = {}      # pessoa -> quando uma figurinha dela tocou
         self._overlay_example = False            # mostrando dados de exemplo
+        self.jar = GiftJar()                     # pote de presentes desta live
+        self._jar_size = 0                       # tamanho com que o pote foi mandado para a página
         self._goal_seen: tuple | None = None     # última situação da barra de meta, para o mascote comemorar
         self._overlay_timer = QTimer(self, singleShot=True, interval=15000)
         self._overlay_timer.timeout.connect(self._end_overlay_example)
@@ -582,6 +586,7 @@ class MainWindow(QMainWindow):
         self.overlay_page.changed.connect(self._update_overlay)
         self.overlay_page.listen_requested.connect(self.play_alert_sound)
         self.overlay_page.test_requested.connect(self.show_overlay_example)
+        self.overlay_page.empty_jar_requested.connect(self.empty_jar)
         self._update_overlay()
         self.tts_page.sounds_requested.connect(lambda: self._open_subpage(self.interactions_page))
         self.tts_page.back_requested.connect(lambda: self.interactions_button.setChecked(False))
@@ -713,7 +718,7 @@ class MainWindow(QMainWindow):
             boards={"gifters": dump_board(self.gifters), "comments": dump_board(self.comments),
                     "likes": dump_board(self.likes)},
             units=dict(self.gifters.units), battles=list(self._battle_results()), follows=self.follow_book.dump(),
-            recording=asdict(self._recording), **self.monitor.snapshot())
+            recording=asdict(self._recording), jar=self.jar.dump(), **self.monitor.snapshot())
         self.live_file.save(self._saved_live, wait=finished)
 
     def _keep_live_tick(self) -> None:
@@ -766,6 +771,7 @@ class MainWindow(QMainWindow):
     def _gift_units(self, gift: GiftReceived, added: int) -> None:
         if self.overlay.running and (gift.diamond_total or 0) >= self.config.overlay_alert_min:
             self._overlay_alert(gift_alert(gift), gift.gift_id)
+        self._gift_in_jar(gift, added)
         self._mascot("big" if (gift.diamond_total or 0) >= self.config.mascot_big_gift else "gift",
                      gift.nickname or "@" + gift.username, gift.gift_label()
                      + (f" ×{format_int(gift.quantity)}" if gift.quantity > 1 else ""),
@@ -894,7 +900,27 @@ class MainWindow(QMainWindow):
                               + (f", {new} novos nas interações." if new else ", nenhum novo."))
 
     # ------------------------------------------------------- overlay (OBS / LIVE Studio)
+    def _gift_in_jar(self, gift: GiftReceived, added: int) -> None:
+        """Os presentes novos caem no pote do overlay (ele se enche mesmo com o overlay desligado)."""
+        coins = gift.diamond_unit_price or 1
+        if coins < self.config.overlay_jar_min:
+            return
+        messages = self.jar.add(gift.image_url if _safe_url(gift.image_url) else gift.gift_label(), coins, added,
+                                self.config)
+        if not self._overlay_example:                    # durante o teste na live, aparecem quando ele acabar
+            self.overlay.drop(messages, self.jar.snapshot(self.config))
+        if any(message["full"] for message in messages):
+            self._mascot("jar")
+
+    def empty_jar(self) -> None:
+        self.jar.clear()
+        self.overlay.set_jar(self.jar.snapshot(self.config))
+
     def _update_overlay(self) -> None:
+        if self._jar_size != self.config.overlay_jar_size:
+            self._jar_size = self.config.overlay_jar_size
+            self.jar.fit(self.config)
+            self.overlay.set_jar(self.jar.snapshot(self.config))
         if self.overlay.running and not self._overlay_example:
             state = build_state(self.config, self.monitor.stats, self.gifters, self.likes)
             self.overlay.set_state(state)
@@ -922,13 +948,26 @@ class MainWindow(QMainWindow):
         self.overlay.set_state(example_state(self.config))
         self._overlay_alert(example_alerts(self.config, self._example_gift_image())[0], None)
         self._mascot("gift", "Ana", "Rosa ×5")
+        example = GiftJar()
+        for image, coins in self._jar_samples() or JAR_EXAMPLES:
+            self.overlay.drop(example.add(image, coins, 3 if coins < 30 else 1, self.config),
+                              example.snapshot(self.config))
         self._overlay_timer.start()
 
     def _example_gift_image(self) -> str:
         rose = self.interactions.catalog.get(5655)
         return (rose.image_url or "") if rose else ""
 
+    def _jar_samples(self) -> list[tuple[str, int]]:
+        """Presentes de verdade para os exemplos: dos que já chegaram e da lista do TikTok, dos baratos aos caros."""
+        known = sorted((g for g in self.interactions.catalog.values() if g.gift_id > 0 and _safe_url(g.image_url) and g.coins),
+                       key=lambda g: (g.coins, g.gift_id))
+        cheap, dear = [g for g in known if g.coins <= 10][:12], [g for g in known if 10 < g.coins <= 5000]
+        return [(g.image_url, g.coins) for g in cheap + dear[::max(1, len(dear) // 8)][:8]]
+
     def _end_overlay_example(self) -> None:
+        if self._overlay_example:
+            self.overlay.set_jar(self.jar.snapshot(self.config))
         self._overlay_example = False
         self._update_overlay()
 
@@ -984,9 +1023,11 @@ class MainWindow(QMainWindow):
             page.mark_dirty()
             page.refresh_if_needed()
         self.follow_book.reset()
+        self.jar.clear()
         self.fan_book.reset()
         self._tts_filtered = False
         self._session_battles.clear()
+        self._jar_size = 0                       # pote novo (ou o da live retomada): manda inteiro
         self._earlier_results = []
         self._session_start = datetime.now().astimezone()
         resume, self._resuming = self._resuming, None
@@ -997,6 +1038,8 @@ class MainWindow(QMainWindow):
                 restore_board(board, resume.boards.get(name))
             self.gifters.units.update(resume.units)
             self.follow_book.restore(resume.follows)
+            self.jar.restore(resume.jar)
+            self.jar.fit(self.config)
             self._earlier_results = list(resume.battles)
             for page in self.ranking_pages:
                 page.mark_dirty()
@@ -1175,6 +1218,7 @@ class MainWindow(QMainWindow):
                 page.reload()
             elif page is self.overlay_page:
                 page.preview.gift_image = self._example_gift_image()
+                page.preview.jar_samples = self._jar_samples()
                 page.reload_sounds()
             self.pages.setCurrentWidget(page)
         elif self.pages.currentWidget() in self._pages_of(button):

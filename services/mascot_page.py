@@ -150,6 +150,14 @@ function veste(img, arte, matiz) {
   }
   img.style.filter = novo && matiz ? `hue-rotate(${matiz}deg)` : "";
 }
+function vesteTudo(gato, look) {
+  for (const s of SLOTS) {
+    const u = look[s];
+    veste(gato.itens[s], u ? `${s}-${u.item}` : "", u ? u.hue : 0);
+  }
+  const c = look.costas;
+  veste(gato.capa, c && c.item === "capa" ? "costas-capa-frente" : "", c ? c.hue : 0);
+}
 function cara(nome) {
   const palco = $("#mascote");
   for (const [n, i] of Object.entries(boneco.caras)) i.classList.toggle("on", n === nome);
@@ -162,12 +170,7 @@ function mascote(m) {
   $("#mascote").hidden = vista !== "mascote";
   if (vista !== "mascote") return;
   if (!boneco) criaMascote();
-  for (const s of SLOTS) {
-    const u = m.look[s];
-    veste(boneco.itens[s], u ? `${s}-${u.item}` : "", u ? u.hue : 0);
-  }
-  const c = m.look.costas;
-  veste(boneco.capa, c && c.item === "capa" ? "costas-capa-frente" : "", c ? c.hue : 0);
+  vesteTudo(boneco, m.look);
   sono = m.sleep;
   acordado();
 }

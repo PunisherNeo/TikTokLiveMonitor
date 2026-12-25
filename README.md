@@ -189,13 +189,16 @@ A aba **Overlay da live** (ícone de tela com estrela) tem peças para a sua cen
 | Top curtidas | `http://localhost:8777/curtidas` | 500 × 256 (3 pessoas) |
 | Barra de meta (moedas, seguidores, curtidas ou comentários) | `http://localhost:8777/meta` | 800 × 130 |
 | Mascote | `http://localhost:8777/mascote` | 500 × 700 |
+| Pote de presentes | `http://localhost:8777/pote` | 500 × 700 |
 | Tudo junto | `http://localhost:8777/tudo` | 1080 × 1920 |
 
 Em **Layout > Estilo** há seis visuais: **Padrão**, **Gatinhos neon**, **Gatinho fofo**, **Gatinho fofo neon**, **Clean** (sem painel: só a foto, o nome e a quantidade sobre a live, com o gatinho em cima do título; cada top usa 500 × 398 para 3 pessoas) e **Ano Novo** (o Clean com o gatinho de festa, fogos e confete; 500 × 458 para 3 pessoas, meta 800 × 230 e alerta 800 × 320). Nos três de gatinho com painel, cada top usa 500 × 424 (3 pessoas) e a meta 800 × 200; a aba mostra o tamanho certo de cada peça. As fontes Fredoka e Grandstander, usadas neles, têm licença SIL OFL (`assets/overlay/`).
 
 O top mostra a foto de perfil que o TikTok manda junto com o presente (opção **Mostrar a foto do perfil**); sem ela, aparece a inicial do nome. O **Top curtidas** funciona igual; marque **Mostrar também no "Tudo junto"** para ele aparecer lá, à direita.
 
-**Mascote:** o gatinho fofo numa peça só dele, com guarda-roupa (cabeça, rosto, pescoço, roupa e costas, cada item com controle de cor), visuais prontos e os que você salvar. Ele tem nove expressões animadas e reage a presentes, presentes grandes, novos seguidores, compartilhamentos, meta batida e ao começo e ao fim das batalhas; em cada linha de **Reações** dá para trocar a expressão ou desligar. Sem novidades por alguns minutos, ele cochila. Ele não aparece no "Tudo junto". O desenho fica em `assets/overlay/mascote`, gerado por `tools/mascote/gera.py`.
+**Mascote:** o gatinho fofo numa peça só dele, com guarda-roupa (cabeça, rosto, pescoço, roupa e costas, cada item com controle de cor), visuais prontos e os que você salvar. Ele tem nove expressões animadas e reage a presentes, presentes grandes, novos seguidores, compartilhamentos, meta batida, pote cheio e ao começo e ao fim das batalhas; em cada linha de **Reações** dá para trocar a expressão ou desligar. Sem novidades por alguns minutos, ele cochila. Ele não aparece no "Tudo junto". O desenho fica em `assets/overlay/mascote`, gerado por `tools/mascote/gera.py`.
+
+**Pote de presentes:** cada presente recebido cai num pote de vidro com a imagem dele, e os mais caros caem maiores. Ao encher, ele comemora e recomeça vazio (ou continua, com os mais antigos sumindo, em **Quando encher**). Ele se enche mesmo com o overlay desligado, volta como estava se o OBS recarregar a fonte ou se a live for retomada depois de uma queda, e recomeça a cada live. O gatinho ao lado usa a roupa do Mascote. Também tem o seu próprio link, fora do "Tudo junto".
 
 Em **Som dos alertas**, escolha o som genérico ou um para cada tipo de alerta. O som toca no computador quando o alerta aparece; para o público ouvir, capture o áudio do computador. Presentes e eventos com som próprio na aba de sons tocam só o deles.
 

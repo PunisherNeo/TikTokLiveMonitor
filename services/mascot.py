@@ -27,11 +27,12 @@ EVENTS = {"gift": ("Presente", "feliz", "Valeu, {name}!", ""),
           "follow": ("Novo seguidor", "apaixonado", "Oi, {name}!", "Que bom ter você aqui"),
           "share": ("Compartilhamento", "piscadinha", "Valeu, {name}!", "Compartilhou a live"),
           "goal": ("Meta batida", "festa", "Batemos a meta!", ""),
+          "jar": ("Pote cheio", "festa", "Enchemos o pote!", ""),
           "start": ("Começo de batalha", "bravo", "Bora pra batalha!", ""),
           "win": ("Vitória na batalha", "festa", "Ganhamos a batalha!", ""),
           "lose": ("Derrota na batalha", "triste", "Essa não deu...", "Bora pra próxima!"),
           "tie": ("Empate na batalha", "surpreso", "Empatou!", "")}
-SECONDS = {"gift": 5, "big": 7, "goal": 8, "win": 10, "lose": 8}
+SECONDS = {"gift": 5, "big": 7, "goal": 8, "jar": 7, "win": 10, "lose": 8}
 BATTLE_EVENTS = {"vitoria": "win", "derrota": "lose", "empate": "tie"}
 
 
