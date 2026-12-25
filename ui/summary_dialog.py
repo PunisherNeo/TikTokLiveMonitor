@@ -18,7 +18,8 @@ BRONZE = "#C2763D"
 
 
 class SummaryDialog(QDialog):
-    def __init__(self, summary: LiveSummary, palette: Palette, on_log=None, parent=None, on_history=None):
+    def __init__(self, summary: LiveSummary, palette: Palette, on_log=None, parent=None, on_history=None,
+                 on_export=None):
         super().__init__(parent)
         self.summary = summary
         self._p = palette
@@ -42,6 +43,13 @@ class SummaryDialog(QDialog):
         buttons.addStretch(1)
         buttons.addWidget(self.copy)
         buttons.addWidget(self.save)
+        self.export = None
+        if on_export is not None and not summary.live_now:
+            self.export = QPushButton("Exportar")
+            self.export.setIcon(qta.icon("mdi6.tray-arrow-up", color=palette.accent))
+            self.export.setToolTip("Salva esta live num arquivo, com todo o histórico, para importar em outro computador.")
+            self.export.clicked.connect(lambda: on_export(self, [self.summary]))
+            buttons.addWidget(self.export)
         buttons.addWidget(self.close_button)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 16, 16, 16)
@@ -51,7 +59,7 @@ class SummaryDialog(QDialog):
         self.copy.clicked.connect(self.copy_text)
         self.save.clicked.connect(self._choose_image)
         self.close_button.clicked.connect(self.accept)
-        self.setMinimumWidth(640)
+        self.setMinimumWidth(640 if self.export is None else 780)
 
     # ------------------------------------------------------------- montagem
     def _build_card(self) -> QFrame:

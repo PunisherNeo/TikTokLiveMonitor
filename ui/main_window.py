@@ -51,6 +51,7 @@ from ui.tts_page import TtsPage
 from ui.activity_page import ActivityPage, activity_line
 from ui.likes_page import CommentsPage, GiftsPage, LikesPage, RankingsPage
 from ui.summary_dialog import SummaryDialog
+from ui.live_transfer import ask_export
 from ui.summary_history import SummaryHistoryDialog
 from ui.reports_page import ReportsPage
 from ui.record_dialog import RecordChoice, RecordDialog
@@ -1518,10 +1519,13 @@ class MainWindow(QMainWindow):
         if self.summary_dialog is not None:
             self.summary_dialog.close()
         self.summary_dialog = SummaryDialog(summary, self._p, self.monitor.log.emit, self,
-                                            on_history=self.show_summary_history)
+                                            on_history=self.show_summary_history, on_export=self.export_lives)
         self.summary_dialog.setAttribute(Qt.WA_DeleteOnClose)
         self.summary_dialog.destroyed.connect(lambda: setattr(self, "summary_dialog", None))
         self.summary_dialog.show()
+
+    def export_lives(self, parent, summaries: list[LiveSummary]) -> None:
+        ask_export(parent, self.history_root, summaries, self.monitor.log.emit, self.monitor.storage.run)
 
     def show_summary_history(self) -> None:
         try:
@@ -1533,7 +1537,9 @@ class MainWindow(QMainWindow):
             self.history_dialog.close()
         self.history_dialog = SummaryHistoryDialog(summaries, self._p, self.monitor.log.emit, self,
                                                    root=self.history_root,
-                                                   live_now=self.monitor.session_id if self.monitor.active else "")
+                                                   live_now=self.monitor.session_id if self.monitor.active else "",
+                                                   run=self.monitor.storage.run,
+                                                   current=lambda: self.build_summary() if self.monitor.active else None)
         self.history_dialog.setAttribute(Qt.WA_DeleteOnClose)
         self.history_dialog.destroyed.connect(lambda: setattr(self, "history_dialog", None))
         self.history_dialog.finished.connect(                 # resumos juntados, apagados ou recuperados

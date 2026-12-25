@@ -1,5 +1,12 @@
 # Novidades
 
+## 1.39.0
+
+- **Exportar e importar lives.** Dá para mandar uma live inteira para outro computador: o resumo, o chat, os presentes, a atividade e as batalhas vão num arquivo só. Clique em **Exportar** no resumo da live, ou selecione uma ou mais em **Resumos anteriores**.
+- No outro computador, abra **Resumos anteriores** e clique em **Importar**. A live aparece na lista e nos Relatórios como se tivesse sido monitorada ali.
+- **Se já existir uma live da mesma pessoa no mesmo dia, o programa avisa e pergunta** se é para juntar as duas num resumo só, ficar com a que está chegando, deixar separadas ou ficar com a que já estava. Ao juntar, o que foi gravado nos dois computadores conta uma vez só.
+- Antes de mudar qualquer coisa, ele guarda uma cópia do que já existia.
+
 ## 1.38.0
 
 - **Mascote: expressão nova, "Pedinte".** A pupila abre até quase tomar o olho todo, a cabeça tomba de lado, ele solta um miadinho e pede com a pata. Para usar, abra o Overlay, escolha a peça Mascote e, em **Reações**, coloque **Pedinte** no acontecimento que quiser. Ela existe no V2 e no V1.

@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QHeaderV
 from models.events import format_int
 from services.summary import LiveSummary, delete_summaries, duration_text, load_summaries, period_text, plural
 from services.summary_merge import can_merge, merge_summaries, recover_summaries, replace_with_merged
+from ui.live_transfer import ask_export, ask_import
 from ui.summary_dialog import SummaryDialog
 from ui.theme import Palette
 from ui.widgets import fold
@@ -23,11 +24,13 @@ COLUMNS = ("Data", "Live", "Duração", "Diamantes", "Comentários", "Curtidas",
 
 class SummaryHistoryDialog(QDialog):
     def __init__(self, summaries: list[LiveSummary], palette: Palette, on_log=None, parent=None,
-                 root: Path | None = None, live_now: str = ""):
+                 root: Path | None = None, live_now: str = "", run=None, current=None):
         super().__init__(parent)
         self.summaries = summaries
         self.root = root                      # pasta dos históricos (para apagar)
         self.live_now = live_now              # sessão sendo monitorada agora
+        self._run = run or (lambda task: task())             # mexe nos arquivos sem atrapalhar a gravação ao vivo
+        self._current = current or (lambda: None)            # resumo parcial da live sendo monitorada
         self._p = palette
         self._log = on_log
         self._shown: list[LiveSummary] = []
@@ -97,7 +100,15 @@ class SummaryHistoryDialog(QDialog):
         self.recover_button.setIcon(qta.icon("mdi6.backup-restore", color=palette.accent))
         self.recover_button.setToolTip("Monta o resumo das lives que têm histórico gravado, mas\n"
                                        "ficaram sem resumo (o computador desligou no meio, por exemplo).")
-        for button in (self.merge_button, self.recover_button):
+        self.export_button = QPushButton("Exportar")
+        self.export_button.setIcon(qta.icon("mdi6.tray-arrow-up", color=palette.accent))
+        self.export_button.setToolTip("Salva as lives selecionadas num arquivo só, com todo o histórico,\n"
+                                      "para importar em outro computador.")
+        self.import_button = QPushButton("Importar")
+        self.import_button.setIcon(qta.icon("mdi6.tray-arrow-down", color=palette.accent))
+        self.import_button.setToolTip("Traz para cá as lives de um arquivo exportado em outro computador.\n"
+                                      "Se alguma já existir, o programa pergunta o que fazer.")
+        for button in (self.merge_button, self.recover_button, self.export_button, self.import_button):
             button.setVisible(root is not None)
         self.open_button = QPushButton("Abrir resumo")
         self.open_button.setObjectName("primary")
@@ -106,6 +117,8 @@ class SummaryHistoryDialog(QDialog):
         hint = QLabel("Ctrl+clique seleciona vários.")
         hint.setObjectName("muted")
         buttons.addWidget(hint, 1)
+        buttons.addWidget(self.import_button)
+        buttons.addWidget(self.export_button)
         buttons.addWidget(self.recover_button)
         buttons.addWidget(self.merge_button)
         buttons.addWidget(self.delete_button)
@@ -118,7 +131,7 @@ class SummaryHistoryDialog(QDialog):
         layout.addLayout(top)
         layout.addWidget(holder, 1)
         layout.addLayout(buttons)
-        self.resize(1080, 560)
+        self.resize(1140, 580)
 
         self.search.textChanged.connect(self.reload)
         self.table.itemSelectionChanged.connect(self._update_buttons)
@@ -128,6 +141,8 @@ class SummaryHistoryDialog(QDialog):
         self.delete_button.clicked.connect(self.delete_selected)
         self.merge_button.clicked.connect(self.merge_selected)
         self.recover_button.clicked.connect(self.recover)
+        self.export_button.clicked.connect(lambda: self.export_selected())
+        self.import_button.clicked.connect(self.import_file)
         self.reload()
 
     def reload(self) -> None:
@@ -167,6 +182,7 @@ class SummaryHistoryDialog(QDialog):
         chosen = self.selected()
         self.delete_button.setEnabled(bool(chosen))
         self.merge_button.setEnabled(can_merge(chosen))
+        self.export_button.setEnabled(bool(chosen))
 
     def selected(self) -> list[LiveSummary]:
         rows = sorted({index.row() for index in self.table.selectionModel().selectedRows()})
@@ -186,6 +202,9 @@ class SummaryHistoryDialog(QDialog):
             if can_merge(self.selected()):
                 menu.addAction(qta.icon("mdi6.call-merge", color=self._p.accent),
                                f"Juntar {count} resumos num só").triggered.connect(self.merge_selected)
+            menu.addAction(qta.icon("mdi6.tray-arrow-up", color=self._p.accent),
+                           "Exportar live" if count == 1 else f"Exportar {count} lives").triggered.connect(
+                lambda: self.export_selected())
             menu.addAction(qta.icon("mdi6.delete-outline", color=self._p.error),
                            "Apagar resumo" if count == 1 else f"Apagar {count} resumos").triggered.connect(
                 self.delete_selected)
@@ -288,6 +307,21 @@ class SummaryHistoryDialog(QDialog):
             self._tell("Lives sem resumo", "Todas as lives gravadas já têm resumo.")
         return len(found)
 
+    def export_selected(self, parent=None, chosen: list[LiveSummary] | None = None) -> Path | None:
+        if self.root is None:
+            return None
+        return ask_export(parent or self, self.root, chosen or self.selected(), self._log or (lambda *_a: None), self._run)
+
+    def import_file(self) -> list[LiveSummary]:
+        if self.root is None:
+            return []
+        done = ask_import(self, self.root, self._p, self._log or (lambda *_a: None), self._run, self._current)
+        if done:
+            if self.opened is not None:
+                self.opened.close()
+            self._reload_from_disk(done[-1])
+        return done
+
     def _reload_from_disk(self, select: LiveSummary) -> None:
         self.summaries = load_summaries(self.root)
         self.search.clear()
@@ -301,7 +335,8 @@ class SummaryHistoryDialog(QDialog):
             return None
         if self.opened is not None:
             self.opened.close()
-        self.opened = SummaryDialog(self._shown[row], self._p, self._log, self)
+        self.opened = SummaryDialog(self._shown[row], self._p, self._log, self,
+                                    on_export=self.export_selected if self.root is not None else None)
         self.opened.setAttribute(Qt.WA_DeleteOnClose)
         self.opened.destroyed.connect(lambda: setattr(self, "opened", None))
         self.opened.show()

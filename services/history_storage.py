@@ -14,6 +14,7 @@ import queue
 import threading
 from collections import defaultdict
 from collections.abc import Callable
+from concurrent.futures import Future
 from pathlib import Path
 
 from models.events import event_from_record
@@ -54,6 +55,14 @@ class HistoryStorage:
         self._queue.put(done)
         return done.wait(timeout)
 
+    def run(self, task: Callable, timeout: float = 300.0):
+        """Executa `task` entre uma gravação e outra: ninguém escreve no histórico enquanto ela mexe nos arquivos."""
+        if self._closed or not self._thread.is_alive():
+            return task()
+        future: Future = Future()
+        self._queue.put((task, future))
+        return future.result(timeout)
+
     def close(self, timeout: float = 5.0) -> None:
         if not self._closed:
             self._closed = True
@@ -86,6 +95,7 @@ class HistoryStorage:
         running = True
         while running:
             waiters: list[threading.Event] = []
+            tasks: list[tuple[Callable, Future]] = []
             try:
                 items = [self._queue.get(timeout=self._retry_seconds if self._pending else None)]
             except queue.Empty:
@@ -100,6 +110,8 @@ class HistoryStorage:
                     running = False
                 elif isinstance(item, threading.Event):
                     waiters.append(item)
+                elif isinstance(item, tuple):
+                    tasks.append(item)
                 else:
                     line = json.dumps(item.to_record(), ensure_ascii=False, separators=(",", ":"))
                     # Emojis quebrados (surrogates soltos) não podem derrubar a gravação.
@@ -110,6 +122,11 @@ class HistoryStorage:
             self._write_pending()
             for waiter in waiters:
                 waiter.set()
+            for task, future in tasks:
+                try:
+                    future.set_result(task())
+                except Exception as ex:                    # quem pediu é que decide o que mostrar
+                    future.set_exception(ex)
 
     def _write_pending(self) -> None:
         error: OSError | None = None

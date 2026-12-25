@@ -152,6 +152,12 @@ Na aba de sons, **Repetir pela quantidade** faz o som tocar uma vez para cada un
 
 Os resumos ficam em `resumos.txt` e `resumos.jsonl`, na pasta de cada dia, quando algo da live está sendo gravado. Para ver os resumos anteriores, use o botão **Resumos anteriores** (na aba Atividade ou na janela do resumo) ou Configurações > "Resumos das lives anteriores…" Para apagar um resumo de teste, selecione-o na lista e clique em **Apagar** (ou tecle Delete).
 
+### Levar uma live para outro computador
+
+**Exportar**, na janela do resumo ou em **Resumos anteriores** (lá dá para selecionar várias com Ctrl+clique), salva um arquivo `.ttlm` com o resumo e todo o histórico gravado daquelas lives: chat, presentes, atividade e batalhas. No outro computador, abra **Resumos anteriores** e clique em **Importar**. As lives entram na lista, nos relatórios e nas pastas dos históricos.
+
+Se já existir ali uma live da mesma pessoa no mesmo horário ou no mesmo dia, o programa mostra as duas e pergunta: **juntar tudo num resumo só** (o que os dois computadores gravaram conta uma vez, pelo código que o TikTok dá a cada evento), **ficar só com a que está chegando**, **deixar separadas** (quando os horários não se cruzam) ou **ficar só com a que já está aqui**. Antes de mudar qualquer coisa, os arquivos daqueles dias são copiados para `copias-antes-de-importar`, na pasta dos históricos (ficam as cinco cópias mais novas); se algo falhar no meio, tudo volta como estava. Uma live que está sendo monitorada agora só pode ser importada depois que terminar.
+
 ### Relatórios
 
 A aba **Relatórios** (ícone de gráfico) reúne as lives anteriores por semana, mês, trimestre, ano ou tudo: totais e quanto mudaram em relação ao período anterior, evolução, média por live em cada dia da semana, lives do período e quem mais presenteou. Um período em andamento é comparado com o mesmo trecho do anterior. Os números vêm dos resumos; os presenteadores vêm do histórico de presentes. O ícone de calendário escolhe um intervalo de datas qualquer, comparado com a mesma quantidade de dias logo antes. **Planilha** salva um CSV e **Imagem** salva um PNG.
