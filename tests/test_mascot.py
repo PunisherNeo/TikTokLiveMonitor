@@ -153,6 +153,30 @@ def test_wardrobe(window, wait, monkeypatch):  # noqa: F811
     assert panel.isHidden() and page.theme.isVisible()
 
 
+def test_play_shows_the_animation_on_the_live_too(window, wait):  # noqa: F811
+    window.open_overlay_page()
+    page = window.overlay_page
+    panel, events = page.mascot, list(mascot.EVENTS)
+    page.piece_buttons["mascote"].click()
+    preview = Listener(page.preview.server.port)
+    assert wait(lambda: preview.last("estado") is not None)
+    panel.play_buttons[events.index("lose")].click()                    # overlay desligado: só na prévia
+    assert wait(lambda: len(preview.all("reacao")) == 1) and not page.server.running
+    page.enabled.setChecked(True)
+    on_air = Listener(window.config.overlay_port)
+    assert wait(lambda: on_air.last("estado") is not None)
+    panel.play_buttons[events.index("big")].click()
+    assert wait(lambda: on_air.last("reacao") is not None and len(preview.all("reacao")) == 2)
+    assert preview.last("reacao")["text"] == "UAU! Valeu, Ana!"
+    shown = on_air.last("reacao")
+    assert (shown["face"], shown["text"], shown["detail"], shown["seconds"]) == ("festa", "", "", preview.last("reacao")["seconds"])
+    box = panel.face_boxes["gift"]
+    box.setCurrentIndex(box.findData("surpreso"))                       # trocar a expressão mostra só na prévia
+    assert wait(lambda: preview.last("reacao")["face"] == "surpreso")
+    wait(lambda: False, timeout=.3)
+    assert len(on_air.all("reacao")) == 1
+
+
 @pytest.fixture
 def live(window, server, wait):  # noqa: F811
     window.overlay_page.enabled.setChecked(True)

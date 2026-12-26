@@ -40,7 +40,7 @@ def _face_icon(face: str) -> QIcon:
 
 class MascotPanel(QWidget):
     changed = Signal()
-    test_requested = Signal(str)             # acontecimento: mostrar a reação na prévia
+    test_requested = Signal(str, bool)       # mostrar a reação a um acontecimento: na prévia e, se True, na live também
 
     def __init__(self, store: ConfigStore, palette: Palette, parent=None):
         super().__init__(parent)
@@ -131,9 +131,9 @@ class MascotPanel(QWidget):
             play = QPushButton()
             play.setFixedWidth(38)
             play.setStyleSheet("padding: 7px 0;")
-            play.setToolTip("Ver na prévia")
-            play.setAccessibleName(f"Ver a reação na prévia: {name}")
-            play.clicked.connect(lambda _=False, e=event: self.test_requested.emit(e))
+            play.setToolTip("Mostrar agora, na prévia e na live (na live vai sem o balão)")
+            play.setAccessibleName(f"Mostrar a reação agora: {name}")
+            play.clicked.connect(lambda _=False, e=event: self.test_requested.emit(e, True))
             grid.addWidget(QLabel(name), line, 0)
             grid.addWidget(box, line, 1)
             grid.addWidget(play, line, 2)
@@ -305,7 +305,7 @@ class MascotPanel(QWidget):
         self.store.config.mascot_reactions[event] = {"face": face}
         self.changed.emit()
         if face:
-            self.test_requested.emit(event)
+            self.test_requested.emit(event, False)
 
     def _options_changed(self, *_args) -> None:
         config = self.store.config

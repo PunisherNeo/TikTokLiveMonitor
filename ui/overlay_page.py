@@ -485,12 +485,15 @@ class OverlayPage(QFrame):
         self.replay.setVisible(piece in ("tudo", "alerta"))
         self._show_size()
 
-    def show_reaction(self, event: str) -> None:
-        """Mostra na prévia como ele reage, com um nome de exemplo."""
+    def show_reaction(self, event: str, live: bool = False) -> None:
+        """Mostra na prévia como ele reage, com um nome de exemplo. Na live vai só a animação: o balão agradeceria um
+        presente que ninguém mandou."""
         detail = {"gift": "Rosa ×5", "big": "Leão"}.get(event, "")
         data = reaction(self.store.config, event, "Ana", detail)
         if data is not None:
             self.preview.react(data)
+            if live and self.server.running:
+                self.server.react(data | {"text": "", "detail": ""})
 
     def _show_size(self) -> None:
         self.size_label.setText(self.size_text())

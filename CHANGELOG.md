@@ -1,5 +1,9 @@
 # Novidades
 
+## 1.43.0
+
+- **Mascote: o botão de tocar das Reações agora mostra a animação na live também,** na mesma hora em que aparece na prévia. Na live vai só a animação, sem o balão, porque o nome da prévia é de exemplo. Trocar a expressão na lista continua aparecendo só na prévia.
+
 ## 1.42.0
 
 - **Agora existe um mascote só.** O Mascote V1, feito de imagens paradas, saiu do programa. Quem usava o V1 passa para o gatinho articulado, com as mesmas roupas, cores e reações.
