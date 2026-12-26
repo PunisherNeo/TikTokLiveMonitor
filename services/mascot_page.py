@@ -20,12 +20,12 @@ html[data-v=mascote] { font-size: min(4vw, 100vh / 35); }                     /*
 @keyframes m-brilha { 0%, 100% { transform: scale(0); opacity: 0; } 40%, 60% { transform: scale(1) rotate(20deg); opacity: 1; } }
 @keyframes m-estala { 0% { transform: scale(0); opacity: 0; } 12%, 70% { transform: scale(1); opacity: 1; } 85%, 100% { transform: scale(1.1); opacity: 0; } }
 /* balão de fala */
-#mascote .balao { position: absolute; left: 50%; bottom: 29.7rem; z-index: 5; width: max-content; max-width: 24rem; padding: .5rem 1.3rem .6rem;
+#mascote .balao { position: absolute; left: 50%; bottom: 22.7rem; z-index: 5; width: max-content; min-width: 7rem; max-width: 24rem; padding: .5rem 1.3rem .6rem;
   border-radius: 1.5rem; background: #fff; color: #33253c; font-size: 1.5rem; line-height: 1.2; text-align: center; text-shadow: none; text-wrap: balance; box-shadow: 0 0 0 .16rem var(--cor), 0 .25rem .8rem #0006;
-  opacity: 0; transform: translate(-50%, .8rem) scale(.8); transform-origin: 50% 110%; transition: opacity .18s, transform .3s cubic-bezier(.2, 1.7, .4, 1); }
+  opacity: 0; transform: translate(-50%, .8rem) scale(.8); transform-origin: 50% 110%; transition: opacity .18s, transform .3s cubic-bezier(.2, 1.7, .4, 1), bottom .25s; }
 #mascote .balao.longo { font-size: 1.2rem; padding: .4rem 1.2rem .45rem; } #mascote .balao.longo small { font-size: 1rem; }
 #mascote .balao.on { opacity: 1; transform: translate(-50%, 0); }
-#mascote .balao::after { content: ""; position: absolute; left: 50%; bottom: -.72rem; width: 1.2rem; height: 1.2rem; margin-left: -.6rem; background: #fff;
+#mascote .balao::after { content: ""; position: absolute; left: calc(50% - 1.5rem); bottom: -.72rem; width: 1.2rem; height: 1.2rem; margin-left: -.6rem; background: #fff;
   transform: rotate(45deg); border-radius: 0 0 .3rem 0; box-shadow: .16rem .16rem 0 0 var(--cor); }
 #mascote .balao div { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 #mascote .balao small { display: block; font-size: 1.1rem; color: #8a5a9c; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -59,11 +59,12 @@ const EFEITO = {                               // [figurinhas, espera em ms]: el
     solto("coracao", x, y, t, i % 2 ? "#FF7FAF" : "#FF3D74", "sobe", 2.6, i * .43, `--vento:${(i % 3 - 1) * 1.4}rem;--giro:${(i % 2 ? 1 : -1) * 16}deg`)), 420],
   surpreso: [() => [solto("exclama", 70, 12, 4.2, "#FFD34D", "estala", 2.4, 0, "rotate:12deg"), solto("exclama", 78, 17, 3, "#FFD34D", "estala", 2.4, .12, "rotate:24deg")], 60],
   dormindo: [() => [[62, 24, 1.8], [68, 20, 2.4], [75, 15, 3]].map(([x, y, t], i) => solto("zzz", x, y, t, "#CFE3FF", "sobe", 4.2, i * 1.4, "--vento:2.4rem;--giro:12deg")), 5200]};
+const PULO = {festa: 1.3, surpreso: .8, feliz: .3};                  // folga do balão, em rem, para ele não bater a cabeça
 let boneco = null, sono = 0, relogioReacao = 0, relogioSono = 0, relogioEfeito = 0, reagindo = null;
 const reacoes = [];
 function criaMascote() {
   const palco = $("#mascote"), chao = el("div", "chao");
-  boneco = {balao: el("div", "balao"), efeito: el("div", "efeito")};
+  boneco = {balao: el("div", "balao"), efeito: el("div", "efeito"), chapeu: "", topo: 0};
   palco.append(chao, boneco.efeito, boneco.balao);
   boneco.vivo = gatoVivo(tela => palco.insertBefore(tela, boneco.efeito),
     altura => { const k = 1 - Math.min(.55, altura / 260); chao.style.cssText = `transform:scale(${k});opacity:${k}`; });
@@ -73,16 +74,35 @@ function criaMascote() {
 function cara(nome) {
   $("#mascote").dataset.cara = nome;
   boneco.vivo.cara(nome);
+  poeBalao();
   const [cria, espera] = EFEITO[nome] || [];
   clearTimeout(relogioEfeito);
   boneco.efeito.replaceChildren();
   if (cria) relogioEfeito = setTimeout(() => boneco.efeito.replaceChildren(...cria()), espera);
+}
+function poeBalao() {                         // logo acima das orelhas ou do chapéu, o que for mais alto
+  boneco.balao.style.bottom = `${Math.max(22.7, boneco.topo + 1.2) + (PULO[$("#mascote").dataset.cara] || 0)}rem`;
+}
+function medeChapeu(item) {                    // a altura vem da própria imagem: serve para qualquer chapéu novo
+  if (boneco.chapeu === item) return;
+  boneco.chapeu = item;
+  boneco.topo = 0;
+  poeBalao();
+  if (item) fotoArte("m-cabeca-" + item).then(img => {
+    if (boneco.chapeu !== item) return;
+    const c = el("canvas"), x = c.getContext("2d"), [l, a] = [c.width, c.height] = [86, 101];
+    x.drawImage(img, 0, 0, l, a);
+    const i = x.getImageData(0, 0, l, a).data.findIndex((v, k) => k % 4 === 3 && v > 90);
+    if (i >= 0) boneco.topo = (a - Math.floor(i / 4 / l)) * 25 / l;
+    poeBalao();
+  }, () => {});
 }
 function mascote(m) {
   $("#mascote").hidden = vista !== "mascote";
   if (vista !== "mascote") return;
   if (!boneco) criaMascote();
   boneco.vivo.veste(m.look);
+  medeChapeu(m.look.cabeca ? m.look.cabeca.item : "");
   boneco.vivo.abre();
   sono = m.sleep;
   acordado();

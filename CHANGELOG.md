@@ -1,5 +1,9 @@
 # Novidades
 
+## 1.43.1
+
+- **Mascote: o balão ficou bem mais perto da cabeça.** Sem chapéu, ele aparece logo acima das orelhas. Com chapéu, sobe só o necessário para não cobrir. A pontinha do balão também aponta para a cabeça dele.
+
 ## 1.43.0
 
 - **Mascote: o botão de tocar das Reações agora mostra a animação na live também,** na mesma hora em que aparece na prévia. Na live vai só a animação, sem o balão, porque o nome da prévia é de exemplo. Trocar a expressão na lista continua aparecendo só na prévia.

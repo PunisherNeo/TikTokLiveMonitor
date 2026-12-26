@@ -56,6 +56,12 @@ def test_item_colors():
     assert PAGE.count('fotoCor("m-" + arquivo, u.base, u.color)') == 2
 
 
+def test_bubble_stays_close_to_the_head():
+    """O balão mede o chapéu na própria imagem (medeChapeu); sem chapéu, fica logo acima das orelhas."""
+    assert 'medeChapeu(m.look.cabeca ? m.look.cabeca.item : "")' in PAGE and "Math.max(22.7, boneco.topo + 1.2)" in PAGE
+    assert all(f"m-cabeca-{item}.webp" in mascot.art() for item in mascot.SLOTS["cabeca"][1])
+
+
 def test_helmets_hide_the_ears():
     helmets = [item for item in mascot.SLOTS["cabeca"][1] if item.startswith("capacete")]
     assert helmets == ["capacete", "capacete-orelhas"]                   # ehCapacete, na página, vale para os dois
