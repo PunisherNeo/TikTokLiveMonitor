@@ -431,6 +431,7 @@ function criaVigia() {
   camada(cabecinha, "pisca", "olhos-fechados");
   vigia.itens.rosto = camada(cabecinha, "rosto");
   vigia.itens.cabeca = camada(cabecinha, "chapeu");
+  vigia.orelhas = camada(cabecinha, "chapeu");
   caixa.append(corpinho, cabecinha);
   vigia.vivo = gatoVivo(tela => caixa.append(tela), (vivo, motivo) => trocouGato(caixa, vivo, motivo));
   pote.mesa.append(caixa);

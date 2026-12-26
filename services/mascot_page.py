@@ -20,6 +20,7 @@ html[data-v=mascote] { font-size: min(4vw, 100vh / 35); }                     /*
 #mascote .pisca { z-index: 2; opacity: 0; }
 #mascote[data-cara=normal] .pisca { animation: m-pisca 5.2s linear infinite; }
 #mascote :is(.rosto, .chapeu) { z-index: 3; }
+.tampa .cara { clip-path: polygon(0 100%, 0 47.3%, 14.2% 47.3%, 16.5% 40%, 22% 34%, 32% 31%, 43% 29%, 55% 31%, 66% 36%, 73.3% 42%, 74.5% 47%, 74.5% 50.9%, 100% 50.9%, 100% 100%); }      /* as orelhas ficam dentro do capacete */
 @keyframes m-pisca { 0%, 60%, 62.9%, 93%, 95.9%, 100% { opacity: 0; } 60.1%, 62.8%, 93.1%, 95.8% { opacity: 1; } }
 @keyframes m-respira { 50% { transform: scale(1.006, 1.014); } }
 @keyframes m-balanca { 0%, 100% { transform: rotate(-.8deg); } 30% { transform: translateY(-.22rem) rotate(.2deg); } 60% { transform: rotate(1deg); } }
@@ -147,6 +148,7 @@ function criaMascote() {
   camada(cabeca, "pisca", "olhos-fechados");
   boneco.itens.rosto = camada(cabeca, "rosto");
   boneco.itens.cabeca = camada(cabeca, "chapeu");
+  boneco.orelhas = camada(cabeca, "chapeu");
   ser.append(tronco, cabeca);
   pulo.append(ser);
   const chao = el("div", "chao");
@@ -177,6 +179,8 @@ function veste(img, arte, u) {
 }
 function vesteTudo(gato, look) {
   for (const s of SLOTS) veste(gato.itens[s], look[s] ? `${s}-${look[s].item}` : "", look[s]);
+  gato.itens.cabeca.parentNode.classList.toggle("tampa", ehCapacete(look.cabeca));
+  veste(gato.orelhas, look.cabeca && look.cabeca.item === "capacete-orelhas" ? "capacete-so-orelhas" : "", {});
   veste(gato.capa, look.costas && look.costas.item === "capa" ? "costas-capa-frente" : "", look.costas);
 }
 function cara(nome) {

@@ -15,9 +15,10 @@ VERSIONS = {"v2": "Mascote V2", "v1": "Mascote V1"}
 SLOTS: dict[str, tuple[str, dict[str, str]]] = {
     "cabeca": ("Cabeça", {"festa": "Chapéu de festa", "natal": "Gorro de Natal", "coroa": "Coroa", "bone": "Boné",
                           "bruxa": "Chapéu de bruxa", "cartola": "Cartola", "fones": "Fones", "laco": "Laço",
-                          "flores": "Coroa de flores"}),
+                          "flores": "Coroa de flores", "capacete": "Capacete tático",
+                          "capacete-orelhas": "Capacete com orelhas"}),
     "rosto": ("Rosto", {"escuros": "Óculos escuros", "redondos": "Óculos redondos", "coracoes": "Óculos de coração",
-                        "estrelas": "Óculos de estrela"}),
+                        "estrelas": "Óculos de estrela", "balaclava": "Balaclava"}),
     "pescoco": ("Pescoço", {"borboleta": "Gravata-borboleta", "guizo": "Coleira com guizo", "cachecol": "Cachecol",
                             "bandana": "Bandana", "medalha": "Medalha"}),
     "roupa": ("Roupa", {"moletom": "Moletom", "sueter": "Suéter de corações", "camisa": "Camisa 10",
@@ -27,8 +28,10 @@ SLOTS: dict[str, tuple[str, dict[str, str]]] = {
 # Cor principal de cada item no desenho: é ela que vira a cor escolhida. "" = de várias cores, tinge tudo.
 TINTS = {
     "cabeca": {"festa": "#455bad", "natal": "#d03641", "coroa": "#d6a94f", "bone": "#e25063", "bruxa": "#865fc6",
-               "cartola": "#b24471", "fones": "#eb82b4", "laco": "#e074a3", "flores": ""},
-    "rosto": {"escuros": "#e7c064", "redondos": "#e9c061", "coracoes": "#f276aa", "estrelas": "#f5d56f"},
+               "cartola": "#b24471", "fones": "#eb82b4", "laco": "#e074a3", "flores": "",
+               "capacete": "#404044", "capacete-orelhas": "#404044"},
+    "rosto": {"escuros": "#e7c064", "redondos": "#e9c061", "coracoes": "#f276aa", "estrelas": "#f5d56f",
+              "balaclava": "#242429"},
     "pescoco": {"borboleta": "#b7812d", "guizo": "#bf5353", "cachecol": "#bd3e50", "bandana": "#3576c3", "medalha": "#3a6dda"},
     "roupa": {"moletom": "#c497e8", "sueter": "#d53d50", "camisa": "#f4d82d", "smoking": "#51649a"},
     "costas": {"capa": "#df323f", "asas": "#dddee8"},
@@ -70,7 +73,7 @@ READY = {"Natural": {},
 
 def art() -> dict[str, str]:
     """Imagens que o servidor do overlay pode entregar: nome no link -> arquivo."""
-    names = [f"cara-{face}" for face in FACES] + ["rabo", "corpo", "olhos-fechados", "costas-capa-frente"]
+    names = [f"cara-{face}" for face in FACES] + ["rabo", "corpo", "olhos-fechados", "costas-capa-frente", "capacete-so-orelhas"]
     names += [f"{slot}-{item}" for slot, (_name, items) in SLOTS.items() for item in items]
     return ({f"m-{name}.webp": f"{FOLDER}/{name}.webp" for name in names}
             | {f"m2-{name}.webp": f"{FOLDER}/v2/{name}.webp" for name in PIECES})

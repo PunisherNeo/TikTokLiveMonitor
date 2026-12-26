@@ -49,7 +49,7 @@ vec2 corpo(vec2 p) {                          // tronco: x inclina, y torce, z r
   return vec2(370. + (p.x - 370.)*tronco2.x, 985. + (p.y - 985.)*tronco2.y);
 }
 vec2 cabeca(vec2 p) {                         // cab: guinada, inclinação, giro, escala; cab2: x, y, queixo, bochecha
-  if (orelhas > .5) { p = orelha(p, vec2(252., 408.), vec2(202., 254.), ore.x, ore.z, -1.); p = orelha(p, vec2(522., 426.), vec2(604., 284.), ore.y, ore.w, 1.); }
+  if (orelhas > .5) { p.y += ore2.z; p = orelha(p, vec2(252., 408.), vec2(202., 254.), ore.x, ore.z, -1.); p = orelha(p, vec2(522., 426.), vec2(604., 284.), ore.y, ore.w, 1.); p.y -= ore2.z; }
   float d = (p.x - 367.)/95.;                // (pow com base negativa dá resultados diferentes em cada placa)
   float q = exp(-d*d)*smoothstep(598., 655., p.y); p.y += cab2.z*q;
   vec2 e = vec2(abs(p.x - 367.) - 95., p.y - 590.)/vec2(62., 42.); float b = exp(-dot(e, e)); p += vec2(sign(p.x - 367.)*.45, -1.)*cab2.w*b;
@@ -59,6 +59,7 @@ vec2 cabeca(vec2 p) {                         // cab: guinada, inclinação, gir
   vec2 c = vec2(368., 535.), v = p - c, r = v/vec2(255., 215.); float m = max(0., 1. - dot(r, r));
   vec2 f = (p - vec2(367., 588.))/vec2(70., 48.);
   float z = 165.*pow(m, .7) + 34.*exp(-dot(f, f)) - 55.*(1. - smoothstep(-300., -110., v.y));
+  if (ore2.w > .5) { vec2 h = (p - vec2(381., 440.))/vec2(300., 270.); z = 178.*pow(max(0., 1. - dot(h, h)), .62); }        // capacete: casco liso, que não entorta
   float cy = cos(cab.x), sy = sin(cab.x), cp = cos(cab.y), sp = sin(cab.y);
   float z2 = z*cy - v.x*sy; v = vec2(v.x*cy + z*sy, v.y*cp + z2*sp); v *= cab.w*(1. + z2*.00022);
   vec2 o = vec2(368., 668.); return o + gira(c + v - o, cab.z) + cab2.xy;
@@ -97,6 +98,7 @@ function malha(nx, ny, ponto) {               // ponto(u, v) -> [x, y]; devolve 
   gl.bindBuffer(gl.ARRAY_BUFFER, m.t); gl.bufferData(gl.ARRAY_BUFFER, t, gl.STATIC_DRAW);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.i); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ind, gl.STATIC_DRAW); return m;
 }
+const CASCO = [[0, 100], [0, 47.3], [14.2, 47.3], [16.5, 40], [22, 34], [32, 31], [43, 29], [55, 31], [66, 36], [73.3, 42], [74.5, 47], [74.5, 50.9], [100, 50.9], [100, 100]], SOBE = 60;        // o que aparece da cabeça com o capacete (%)
 const GRADE = malha(56, 66, (u, v) => [u * LW, v * LH]);
 const ID = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 function matiz(g) {                            // a mesma conta do hue-rotate do CSS
@@ -483,10 +485,10 @@ function desenha() {
   gl.uniform4fv(U.tronco, estado.tronco); gl.uniform4f(U.tronco2, estado.sx, estado.sy, 0, 0); gl.uniform3f(U.mundo, -altura, 0, 0);
   gl.uniform4f(U.cab, M.guinada.x, M.inclina.x, M.giro.x + tremor * sin(relogio * 97) * .002, M.perto.x);
   gl.uniform4f(U.cab2, cabecaX.x + M.cx.x + tremor * sin(relogio * 109) * .9, cabecaY.x + altura + M.cy.x, max(0, bocaM[6].x) * .20, M.bochecha.x);
-  gl.uniform4f(U.ore2, M.cenho.x, M.almofada.x, 0, 0);
-  gl.uniform4f(U.ore, M.orelE.x, M.orelD.x, M.dobE.x, M.dobD.x);
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, T.pernas);
-  const v = s => roupas[s] || {}, r = v("roupa");
+  const v = s => roupas[s] || {}, r = v("roupa"), topo = v("cabeca");
+  const orelhas = (k, sobe, duro) => { gl.uniform4f(U.ore, M.orelE.x * k, M.orelD.x * k, M.dobE.x * k, M.dobD.x * k); gl.uniform4f(U.ore2, duro ? 0 : M.cenho.x, M.almofada.x, sobe, duro); };
+  orelhas(topo.cabeca ? 0 : 1, 0, 0);
   pinta(v("costas").tex, GRADE, 0, {cor: v("costas").cor});
   pinta(T.rabo, RABO, 0); pinta(T.tronco, GRADE, 0); const alta = ["E", "D"].map((l, i) => M["le" + l].x > .012 || M["an" + l].x > .02 ? braco(i) : null); pinta(r.semManga && (alta[0] ? r.semManga[0] : alta[1] && r.semManga[1]) || r.tex, GRADE, 0, {cor: r.cor});
   for (const i of [0, 1]) if (alta[i]) pinta(r.pata || T.corpo, BRACO[i].cima, 0, {masc: i}); for (const i of [0, 1]) if (!alta[i]) pinta(r.pata || T.corpo, PATA[i], 0, {masc: i});
@@ -498,12 +500,18 @@ function desenha() {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.uniform3f(U.mundo, -altura, 0, 0);
     pinta(pele, B.baixo, 0, {peso: [1, 0, 0]}); if (a.frente > 0) pinta(pele, B.pata, 0, {peso: de(a.frente)}); if (a.palma > 0) pinta(T.palma, B.palma, 0, {peso: [a.palma, 0, 0], caixa: palma});
   }
-  pinta(T.cabeca, GRADE, 1, {orelhas: true}); pinta(texRosto, GRADE, 1, {caixa: CAIXA});
-  pinta(v("rosto").tex, GRADE, 1, {cor: v("rosto").cor}); pinta(v("cabeca").tex, GRADE, 1, {cor: v("cabeca").cor});
+  if (topo.forro) { orelhas(0, 0, 1); pinta(topo.forro, GRADE, 1); orelhas(0, 0, 0); } pinta(topo.cabeca || T.cabeca, GRADE, 1, {orelhas: true}); pinta(texRosto, GRADE, 1, {caixa: CAIXA});
+  pinta(v("rosto").tex, GRADE, 1, {cor: v("rosto").cor}); if (topo.cabeca) orelhas(0, 0, 1); pinta(topo.tex, GRADE, 1, {cor: topo.cor});
+  if (topo.orelhas) { orelhas(.45, SOBE, 1); pinta(topo.orelhas, GRADE, 1, {orelhas: true}); }        // passando pelas aberturas do capacete
 }
 return {
   cara: entra, get cena() { return cena; }, get altura() { return altura; },
-  veste(itens) { for (const s in roupas) for (const x of [roupas[s].tex, roupas[s].pata, ...(roupas[s].semManga || [])]) if (x) gl.deleteTexture(x); roupas = {}; for (const s in itens) if (itens[s] && itens[s].img) roupas[s] = {tex: textura(itens[s].img), cor: itens[s].hue ? matiz(itens[s].hue) : null};
+  veste(itens) { for (const s in roupas) for (const x of [roupas[s].tex, roupas[s].pata, roupas[s].cabeca, roupas[s].orelhas, roupas[s].forro, ...(roupas[s].semManga || [])]) if (x) gl.deleteTexture(x); roupas = {}; for (const s in itens) if (itens[s] && itens[s].img) roupas[s] = {tex: textura(itens[s].img), cor: itens[s].hue ? matiz(itens[s].hue) : null};
+    if (roupas.cabeca && itens.cabeca.cobre) {  // capacete: a cabeça vai sem as orelhas (e elas voltam por cima, no que tem aberturas)
+      const c = document.createElement("canvas"), x = c.getContext("2d"); c.width = LW; c.height = LH; x.beginPath(); for (const [a, b] of CASCO) x.lineTo(a * LW / 100, b * LH / 100); x.clip(); x.drawImage(arte.cabeca, 0, 0, LW, LH); x.globalCompositeOperation = "source-atop";
+      for (const [a, b, r] of [[163, 392, 96], [582, 414, 98]]) { const q = x.createRadialGradient(a, b, r * .62, a, b, r); q.addColorStop(0, "#0a0a0c"); q.addColorStop(1, "#0a0a0c00"); x.fillStyle = q; x.fillRect(a - r, b - r, 2 * r, 2 * r); }        // sombra no lugar das orelhas
+      const f = document.createElement("canvas"), y = f.getContext("2d"); f.width = LW; f.height = LH; y.fillStyle = "#0a0a0c"; y.beginPath(); y.ellipse(381, 460, 234, 164, 0, 0, 7); y.fill(); roupas.cabeca.forro = textura(f);
+      roupas.cabeca.cabeca = textura(c); if (itens.cabeca.orelhas) roupas.cabeca.orelhas = textura(itens.cabeca.orelhas); }
     if (roupas.roupa) { const c = document.createElement("canvas"); c.width = LW; c.height = LH; const x = c.getContext("2d"); x.drawImage(arte.corpo, 0, 0, LW, LH); if (itens.roupa.hue) x.filter = `hue-rotate(${itens.roupa.hue}deg)`; x.drawImage(itens.roupa.img, 0, 0, LW, LH); roupas.roupa.pata = textura(c);
       const x2 = document.createElement("canvas").getContext("2d", {willReadFrequently: true}); x2.canvas.width = LW; x2.canvas.height = LH; x2.drawImage(itens.roupa.img, 0, 0, LW, LH);
       if (x2.getImageData(327, 912, 1, 1).data[3] > 128) roupas.roupa.semManga = [[240, 369], [369, 500]].map(([a, b]) => { const c = document.createElement("canvas"); c.width = LW; c.height = LH; const x = c.getContext("2d"), q = x.createLinearGradient(0, 838, 0, 862); q.addColorStop(0, "#0000"); q.addColorStop(1, "#000");
@@ -545,14 +553,14 @@ function pintaItem(img, base, cor) {           // só muda o que é da cor princ
   const c = el("canvas"), l = c.width = img.naturalWidth, a = c.height = img.naturalHeight, x = c.getContext("2d", {willReadFrequently: true});
   x.drawImage(img, 0, 0);
   const luz = (r, g, b) => .30 * r + .59 * g + .11 * b, rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-  const dados = x.getImageData(0, 0, l, a), p = dados.data, B = base ? rgb(base) : [158, 158, 158], Lb = luz(...B), bc = B.map(v => v - Lb), bb = Math.hypot(...bc), falta = Math.max(0, 40 - luz(...rgb(cor)));
+  const dados = x.getImageData(0, 0, l, a), p = dados.data, B = base ? rgb(base) : [158, 158, 158], Lb = luz(...B), bc = B.map(v => v - Lb), bb = Math.hypot(...bc), falta = Math.max(0, 40 - luz(...rgb(cor))), alto = .8 * Math.min(1, Lb / 150);
   const t = rgb(cor).map(v => v + falta);      // preto puro apagaria as dobras do tecido
   for (let k = 0; k < p.length; k += 4) {
     if (!p[k + 3]) continue;
     const L = luz(p[k], p[k + 1], p[k + 2]);
     if (bb < 26) {                             // branco (asas) ou de várias cores (flores): tinge tudo
-      const v = L / Lb, m = base ? 1 : .88;
-      for (let i = 0; i < 3; i++) p[k + i] = p[k + i] * (1 - m) + m * (t[i] * Math.min(1, v) + (255 - t[i]) * Math.min(1, Math.max(0, v - 1) * .8));
+      const v = L / Lb, m = base ? 1 : .88, tom = Lb < 100 ? 1 - Math.exp(-1.9 * v) : Math.min(1, v);       // item preto: a cor clara não estoura
+      for (let i = 0; i < 3; i++) p[k + i] = p[k + i] * (1 - m) + m * (t[i] * tom + (255 - t[i]) * Math.min(1, Math.max(0, v - 1) * alto));
       continue;
     }
     const d = [p[k] - L, p[k + 1] - L, p[k + 2] - L], n = Math.hypot(...d);
@@ -563,6 +571,7 @@ function pintaItem(img, base, cor) {           // só muda o que é da cor princ
   x.putImageData(dados, 0, 0);
   return c;
 }
+const ehCapacete = u => !!u && u.item.startsWith("capacete");       // cobre a cabeça: as orelhas de baixo somem
 function gatoVivo(poe, situacao, quadro) {     // situacao(true) = está na tela; situacao(false, motivo) = mostre o V1
   let tela = null, gato = null, medidor = null, quer = false, look = {}, nome = "normal", vez = 0, perdas = 0;
   function mede() {
@@ -572,10 +581,12 @@ function gatoVivo(poe, situacao, quadro) {     // situacao(true) = está na tela
   }
   function arruma() {                          // as roupas chegam depois: vale a última pedida
     const minha = ++vez, itens = {}, pedidos = [];
-    const pede = (parte, arquivo, u) => pedidos.push(fotoCor("m-" + arquivo, u.base, u.color).then(img => { itens[parte] = {img, hue: u.color ? 0 : u.hue}; }));
+    let orelhas = null;
+    const pede = (parte, arquivo, u) => pedidos.push(fotoCor("m-" + arquivo, u.base, u.color).then(img => { itens[parte] = {img, hue: u.color ? 0 : u.hue, cobre: ehCapacete(u)}; }));
     for (const s in look) pede(s, `${s}-${look[s].item}`, look[s]);
     if (look.costas && look.costas.item === "capa") pede("capa", "costas-capa-frente", look.costas);
-    Promise.all(pedidos).then(() => { if (gato && minha === vez) gato.veste(itens); }, () => {});
+    if (look.cabeca && look.cabeca.item === "capacete-orelhas") pedidos.push(fotoArte("m-capacete-so-orelhas").then(img => { orelhas = img; }));
+    Promise.all(pedidos).then(() => { if (itens.cabeca) itens.cabeca.orelhas = orelhas; if (gato && minha === vez) gato.veste(itens); }, () => {});
   }
   function tira() {
     if (medidor) medidor.disconnect();

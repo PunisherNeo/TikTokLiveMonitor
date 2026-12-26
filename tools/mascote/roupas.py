@@ -35,7 +35,39 @@ def estrelas():
         return ss(.3,.7,cv2.GaussianBlur(t.forma(P,False),(0,0),3*S))
     def v(t,b,cx,cy): t.over(mix(C('#ffb01f'),C('#fff09a'),ss(cy-40,cy+60,t.Y)),b*.34); reflexo(t,b,cx,cy,.4)
     oculos(t,f,v,lambda l: rampa(l,C('#8a4a02'),C('#ffc02e'),C('#fff3b0')),11); return t
-ROSTO=dict(escuros=escuros,redondos=redondos,coracoes=coracoes,estrelas=estrelas)
+def balaclava():
+    t=Tela(-40,60,520,460); cab=t.amostra(CABECA)[...,3]
+    LA=lambda l: rampa(l,C('#0b0b0e'),C('#2f2f36'),C('#6f6f7b'),C('#a9a9b5'))
+    # contorno: a cabeça sem as orelhas, com o tecido um pouco por cima do pelo
+    M=lambda P:[(x-130,y-240) for x,y in P]
+    corpo=t.forma(M([(150,470),(171,440),(214,404),(268,368),(322,340),(370,332),(420,338),(474,356),(520,392),(562,430),(590,472),(606,520),(609,566),(594,612),(552,646),(480,668),(400,680),(330,679),(250,668),(182,640),(141,600),(128,556),(134,508)]))
+    fura=t.forma(M([(196,500),(214,462),(262,442),(320,440),(371,446),(424,444),(482,448),(534,470),(557,516),(546,562),(500,588),(450,584),(408,566),(371,557),(334,558),(296,574),(250,580),(210,554)]))
+    m=np.clip(corpo-fura,0,1)
+    cx,cy=238,300; nx=(t.X-cx)/262; ny=(t.Y-cy)/196; q=np.sqrt(np.maximum(1-nx*nx-ny*ny,.02)); L=np.array([-.36,-.60,.71]); dif=np.clip(nx*L[0]+ny*L[1]+q*L[2],0,1)
+    foc=np.exp(-(((t.X-240)/62)**2+((t.Y-352)/46)**2)); gy=np.gradient(foc,axis=0)*S*38; gx=np.gradient(foc,axis=1)*S*38; dif=np.clip(dif-(gx*L[0]+gy*L[1])*1.0,0,1)                    # volume do focinho
+    malha=np.sin((t.X*.92+t.Y*.12)*2.15)*np.sin((t.Y*.95-t.X*.05)*1.5)
+    l=.06+.60*dif**1.25+malha*.018+t.ruido(1.2,3)*.018+t.ruido(14,7)*.03
+    t.over(LA(l),m)
+    def dobra(p,w=8,f=.5,c=.4): t.escurece(cv2.GaussianBlur(t.traco(M(p),w,(.25,.25)),(0,0),1.9*S)*m*f); t.over(C('#8f8f9c'),cv2.GaussianBlur(t.traco(np.asarray(M(p))+[0,-w*.72],w*.7,(.3,.3)),(0,0),1.5*S)*m*c*.62)
+    for p,w,f in(([(166,548),(212,590),(268,604),(322,592)],9,.55),([(158,590),(214,622),(282,628)],8,.45),([(586,556),(540,602),(484,616),(428,602)],9,.55),([(590,598),(532,634),(468,640)],8,.45),([(196,640),(270,656),(340,652)],7,.35),([(552,650),(478,664),(410,656)],7,.35),([(326,606),(368,596),(412,608)],6,.4),
+        ([(190,440),(236,410),(300,398)],8,.4),([(566,450),(516,414),(446,400)],8,.4),([(280,376),(340,366),(400,368)],6,.3)): dobra(p,w,f)
+    cost=M([(371,566),(369,600),(368,640),(369,676)]); t.escurece(cv2.GaussianBlur(t.traco(cost,5,(.02,.02)),(0,0),1.1*S)*m*.6); t.over(C('#8a8a96'),cv2.GaussianBlur(t.traco(np.asarray(cost)+[3.4,0],2,(.2,.2)),(0,0),.7*S)*m*.22)
+    
+    # barra da abertura
+    A=np.asarray(M([(196,500),(214,462),(262,442),(320,440),(371,446),(424,444),(482,448),(534,470),(557,516),(546,562),(500,588),(450,584),(408,566),(371,557),(334,558),(296,574),(250,580),(210,554)])); c=curva(A,True,16)
+    k=np.zeros((t.h,t.w),np.uint8); cv2.polylines(k,[t.pts(c)],True,255,int(20*S),cv2.LINE_AA,4); k=k.astype(np.float32)/255*(1-fura)*m
+    dentro=cv2.GaussianBlur(m,(0,0),5*S)*fura; t.over(np.zeros(3,np.float32),np.clip(dentro*1.5,0,.8)*.75)       # sombra do tecido no pelo
+    t.escurece(cv2.GaussianBlur(k,(0,0),2*S)*(m-k).clip(0,1)*.55); d,sp,_=volume(k,4,achata=.8); t.over(LA(l*.82+d*.26-.09),k)
+    n=np.gradient(c,axis=0); n/=np.maximum(np.linalg.norm(n,axis=1,keepdims=True),1e-6); nn=np.stack([-n[:,1],n[:,0]],1)
+    P=c-nn*7; seg=np.concatenate([[0],np.cumsum(np.linalg.norm(np.diff(P,axis=0),axis=1))]); 
+    for s0 in np.arange(0,seg[-1]-4,9.5):
+        X=[np.interp(s0+z,seg,P[:,0]) for z in(0,2.5,5)]; Y=[np.interp(s0+z,seg,P[:,1]) for z in(0,2.5,5)]; t.over(C('#8a8a97'),t.traco(list(zip(X,Y)),1.3,(.01,.01),False)*.5)
+    # furos das orelhas: barra fina na base
+    for p in([(148,476),(172,440),(214,404),(268,368),(322,341)],[(420,338),(474,356),(520,392),(562,430),(592,476)]):
+        k=t.traco(M(p),9,(.12,.12)); d,_,_=volume(k,4.5); t.over(LA(d*.8+.04),k)
+    borda=np.clip(corpo-cv2.erode(corpo,np.ones((3,3)),iterations=int(5*S/1.5)),0,1); t.escurece(cv2.GaussianBlur(borda,(0,0),2*S)*.25)
+    return t
+ROSTO=dict(escuros=escuros,redondos=redondos,coracoes=coracoes,estrelas=estrelas,balaclava=balaclava)
 # ------------------------------------------------------------------ pescoço (fica embaixo do queixo: a cabeça vem por cima)
 def peito(): return Tela(60,395,420,660)
 def queixo_sombra(t,m,op=.55): q=ss(34,-4,t.Y-(425-((t.X-238)/150)**2*17)); t.escurece(q*m*op)

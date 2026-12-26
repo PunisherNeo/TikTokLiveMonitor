@@ -1,5 +1,10 @@
 # Novidades
 
+## 1.41.0
+
+- **Mascote: capacete tático e balaclava.** O capacete vem em dois jeitos: **Capacete tático**, que cobre as orelhas, e **Capacete com orelhas**, com aberturas para elas passarem. A balaclava deixa só os olhos de fora e combina com os dois.
+- Para usar: Overlay > Mascote > **Guarda-roupa**. Os capacetes ficam em **Cabeça** e a balaclava em **Rosto**, no lugar dos óculos. Funcionam no V2, no V1 e no gatinho do pote, e aceitam **Escolher cor**.
+
 ## 1.40.1
 
 - **Corrigido: "[object Promise]" no lugar da foto** no Top presenteadores e no Top curtidas do overlay. O erro vinha desde a versão 1.36.0, para quem usa **Mostrar a foto do perfil**.

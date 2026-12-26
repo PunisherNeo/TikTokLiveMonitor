@@ -57,6 +57,15 @@ def test_item_colors():
     assert 'fotoCor("m-" + arquivo, u.base, u.color)' in PAGE and 'fotoCor("m-" + arte, u.base, cor)' in PAGE
 
 
+def test_helmets_hide_the_ears():
+    helmets = [item for item in mascot.SLOTS["cabeca"][1] if item.startswith("capacete")]
+    assert helmets == ["capacete", "capacete-orelhas"]                   # ehCapacete, na página, vale para os dois
+    assert 'u.item.startsWith("capacete")' in PAGE and ".tampa .cara { clip-path: polygon(" in PAGE
+    assert "m-capacete-so-orelhas.webp" in mascot.art()                  # as que voltam por cima, no segundo
+    assert 'fotoArte("m-capacete-so-orelhas")' in PAGE and '"capacete-so-orelhas" : ""' in PAGE
+    assert PAGE.count(".orelhas = camada(") == 2                         # no mascote e no gatinho do pote
+
+
 def test_new_mascot_knows_every_face_and_eye():
     """O motor do V2 atua em todas as expressões e tem as medidas dos dois olhos."""
     for face in mascot.FACES:
