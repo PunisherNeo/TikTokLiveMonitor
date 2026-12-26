@@ -18,10 +18,9 @@ from test_overlay import Listener, window  # noqa: F401
 def test_every_piece_has_its_art():
     for path in mascot.art().values():
         assert resource_path(path).stat().st_size > 500, path
-    names = [f"cara-{face}" for face in mascot.FACES] + [f"{slot}-{item}" for slot, (_n, items) in mascot.SLOTS.items()
-                                                         for item in items]
+    names = [f"{slot}-{item}" for slot, (_n, items) in mascot.SLOTS.items() for item in items]
     assert all(resource_path(mascot.thumbnail(name)).exists() for name in names)
-    assert all(resource_path(mascot.face_thumbnail(face, version)).exists() for face in mascot.FACES for version in mascot.VERSIONS)
+    assert all(resource_path(mascot.face_thumbnail(face)).exists() for face in mascot.FACES)
     assert all(face in mascot.FACES for _n, face, _t, _d in mascot.EVENTS.values())
     assert all(mascot.clean_look(look) == look for look in mascot.READY.values())
 
@@ -52,25 +51,23 @@ def test_item_colors():
     assert mascot.item_color("costas", {"item": "capa", "hue": 0}) == mascot.TINTS["costas"]["capa"]
     r, g, b = (int(mascot.item_color("costas", {"item": "capa", "hue": 120})[i:i + 2], 16) for i in (1, 3, 5))
     assert g > r and g > b                                               # vermelho girado 120 graus é verde
-    for name in ("fotoCor", "pintaItem"):                                # o V1 e o pote usam a mesma pintura
+    for name in ("fotoCor", "pintaItem"):                                # o desenho vivo e a foto usam a mesma pintura
         assert PAGE.count(f"function {name}(") == 1
-    assert 'fotoCor("m-" + arquivo, u.base, u.color)' in PAGE and 'fotoCor("m-" + arte, u.base, cor)' in PAGE
+    assert PAGE.count('fotoCor("m-" + arquivo, u.base, u.color)') == 2
 
 
 def test_helmets_hide_the_ears():
     helmets = [item for item in mascot.SLOTS["cabeca"][1] if item.startswith("capacete")]
     assert helmets == ["capacete", "capacete-orelhas"]                   # ehCapacete, na página, vale para os dois
-    assert 'u.item.startsWith("capacete")' in PAGE and ".tampa .cara { clip-path: polygon(" in PAGE
+    assert 'u.item.startsWith("capacete")' in PAGE and PAGE.count("const CASCO = ") == 1
     assert "m-capacete-so-orelhas.webp" in mascot.art()                  # as que voltam por cima, no segundo
-    assert 'fotoArte("m-capacete-so-orelhas")' in PAGE and '"capacete-so-orelhas" : ""' in PAGE
-    assert PAGE.count(".orelhas = camada(") == 2                         # no mascote e no gatinho do pote
+    assert 'fotoArte("m-capacete-so-orelhas")' in PAGE and 'l.push(["capacete-so-orelhas"])' in PAGE
 
 
 def test_new_mascot_knows_every_face_and_eye():
-    """O motor do V2 atua em todas as expressões e tem as medidas dos dois olhos."""
+    """O motor atua em todas as expressões e tem as medidas dos dois olhos."""
     for face in mascot.FACES:
         assert re.search(rf"^  {face}\(t\) {{", mascot_rig.ENGINE, re.M), face
-        assert f'"{face}"' in PAGE, face                                 # e o V1 tem a imagem de cada uma
     eyes = json.loads(mascot_rig.EYES)
     assert len(eyes) == 2 and all(len(eye["topo"]) == len(eye["base"]) == 65 for eye in eyes)
     assert "/*EYES*/" not in PAGE and "/*PIECES*/" not in PAGE and "function gatoVivo" in PAGE
@@ -78,31 +75,27 @@ def test_new_mascot_knows_every_face_and_eye():
     assert "if (!(sobra > 1 / 1000)) return;" in mascot_rig.ENGINE
 
 
-def test_choose_between_v1_and_v2(window, wait, monkeypatch):  # noqa: F811
+def test_only_one_mascot(window, wait, monkeypatch):  # noqa: F811
+    """O V1 saiu: configurações antigas que o usavam passam para o gatinho de agora, com as mesmas roupas."""
+    path = window.store.path
+    look = {"cabeca": {"item": "natal", "hue": 40}}
+    path.write_text(json.dumps({"mascot_version": "v1", "mascot_look": look, "mascot_sleep": 9}), encoding="utf-8")
+    old = ConfigStore(path)
+    assert not hasattr(old.config, "mascot_version") and old.config.mascot_look == look and old.config.mascot_sleep == 9
+    assert mascot.mascot_state(old.config) == {"look": look, "sleep": 9}
+    old.save()
+    assert "mascot_version" not in json.loads(path.read_text(encoding="utf-8"))
+    assert not [name for name in mascot.art() if name.startswith("m-cara-")] and "poeVersao" not in PAGE
+    # a página avisa quando o desenho vivo não rodou e ficou a foto
     window.open_overlay_page()
-    page, c = window.overlay_page, window.config
-    panel = page.mascot
-    page.piece_buttons["mascote"].click()
-    shown = Listener(page.preview.server.port)
-    assert wait(lambda: shown.last("estado") is not None)
-    assert c.mascot_version == "v2" == shown.last("estado")["mascot"]["version"] and panel.version_buttons["v2"].isChecked()
-    new_face = panel.face_boxes["gift"].itemIcon(2).pixmap(30).toImage()
-    panel.version_buttons["v1"].click()
-    assert wait(lambda: shown.last("estado")["mascot"]["version"] == "v1")
-    assert panel.face_boxes["gift"].itemIcon(2).pixmap(30).toImage() != new_face
-    assert ConfigStore(window.store.path).config.mascot_version == "v1"
-    panel.version_buttons["v2"].click()
-    assert wait(lambda: shown.last("estado")["mascot"]["version"] == "v2")
-    c.mascot_version = "v9"                                             # arquivo de uma versão futura
-    assert mascot.mascot_state(c)["version"] == "v2"
-    # a página avisa quando precisou mostrar o V1
-    base = f"http://127.0.0.1:{page.preview.server.port}"
+    base = f"http://127.0.0.1:{window.overlay_page.preview.server.port}"
     notes = []
     monkeypatch.setattr("services.overlay.logger.warning", lambda text, *args: notes.append(text % args))
-    assert httpx.get(f"{base}/mascote-v1/lento").status_code == 204
-    assert httpx.get(f"{base}/mascote-v1/qualquer").status_code == 204
+    assert httpx.get(f"{base}/mascote-parado/lento").status_code == 204
+    assert httpx.get(f"{base}/mascote-parado/qualquer").status_code == 204
     assert "lento demais" in notes[0] and "motivo desconhecido" in notes[1]
-    assert httpx.get(f"{base}/arte/m2-tronco.webp").headers["content-type"] == "image/webp"
+    for name in ("m2-tronco", "m-parado-corpo", "m-parado-cabeca"):
+        assert httpx.get(f"{base}/arte/{name}.webp").headers["content-type"] == "image/webp"
 
 
 def test_wardrobe(window, wait, monkeypatch):  # noqa: F811

@@ -10,8 +10,8 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QColorDialog, QComboBox,
                                QLabel, QPushButton, QSpinBox, QToolButton, QVBoxLayout, QWidget)
 
 from services.config_store import ConfigStore
-from services.mascot import (EVENTS, FACES, READY, SLOTS, VERSIONS, clean_look, face_for, face_thumbnail, item_color,
-                             random_look, thumbnail, valid_version)
+from services.mascot import (EVENTS, FACES, READY, SLOTS, clean_look, face_for, face_thumbnail, item_color,
+                             random_look, thumbnail)
 from services.paths import resource_path
 from ui.theme import Palette
 
@@ -34,8 +34,8 @@ def _icon(name: str) -> QIcon:
     return QIcon(str(resource_path(thumbnail(name))))
 
 
-def _face_icon(face: str, version: str) -> QIcon:
-    return QIcon(str(resource_path(face_thumbnail(face, version))))
+def _face_icon(face: str) -> QIcon:
+    return QIcon(str(resource_path(face_thumbnail(face))))
 
 
 class MascotPanel(QWidget):
@@ -50,26 +50,6 @@ class MascotPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(8)
-
-        # ---- versão
-        layout.addWidget(self._title("Versão"))
-        versions, group = QHBoxLayout(), QButtonGroup(self)
-        versions.setSpacing(4)
-        self.version_buttons: dict[str, QPushButton] = {}
-        for version, name in VERSIONS.items():
-            button = QPushButton(name)
-            button.setObjectName("segment")
-            button.setCheckable(True)
-            button.setToolTip("O gatinho se mexe de verdade: pisca, vira a cabeça, levanta as patas. Se o programa de "
-                              "transmissão não aguentar, o V1 entra no lugar sozinho." if version == "v2" else
-                              "O gatinho anterior, feito de imagens. É mais leve para o computador.")
-            button.clicked.connect(lambda _=False, v=version: self._pick_version(v))
-            group.addButton(button)
-            versions.addWidget(button)
-            self.version_buttons[version] = button
-        versions.addStretch(1)
-        layout.addLayout(versions)
-        layout.addSpacing(4)
 
         # ---- visuais inteiros
         layout.addWidget(self._title("Visual"))
@@ -145,7 +125,7 @@ class MascotPanel(QWidget):
             box.setAccessibleName(f"Reação: {name}")
             box.addItem("Não reagir", "")
             for face, label in FACES.items():
-                box.addItem(_face_icon(face, valid_version(store.config.mascot_version)), label, face)
+                box.addItem(_face_icon(face), label, face)
             box.setCurrentIndex(max(0, box.findData(face_for(store.config, event))))
             box.currentIndexChanged.connect(lambda _i, e=event: self._face_changed(e))
             play = QPushButton()
@@ -199,7 +179,6 @@ class MascotPanel(QWidget):
         self.big.valueChanged.connect(self._options_changed)
         self.sleep.valueChanged.connect(self._options_changed)
         self.bubble.toggled.connect(self._options_changed)
-        self.version_buttons[valid_version(store.config.mascot_version)].setChecked(True)
         self.set_palette(palette)
         self._fill_looks()
         self.show_slot(self.slot)
@@ -232,15 +211,6 @@ class MascotPanel(QWidget):
             buttons[item] = button
         grid.setColumnStretch(COLUMNS, 1)
         return box, buttons
-
-    def _pick_version(self, version: str) -> None:
-        if version == self.store.config.mascot_version:
-            return
-        self.store.config.mascot_version = version
-        for box in self.face_boxes.values():
-            for index in range(1, box.count()):
-                box.setItemIcon(index, _face_icon(box.itemData(index), version))
-        self.changed.emit()
 
     # -------------------------------------------------------------- guarda-roupa
     def show_slot(self, slot: str) -> None:

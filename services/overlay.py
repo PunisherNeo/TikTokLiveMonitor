@@ -33,8 +33,8 @@ STUDIO_HOST = "localtest.me"
 HOSTS = ("localhost", "127.0.0.1", STUDIO_HOST)
 MAX_CLIENTS = 24
 KEEP_ALIVE = 15
-# Por que a página trocou o mascote V2 pelo V1 (services/mascot_rig.py).
-V1_REASONS = {"webgl": "o navegador não tem WebGL", "placa": "a placa de vídeo reiniciou",
+# Por que a página deixou o mascote parado numa foto (services/mascot_rig.py).
+STILL_REASONS = {"webgl": "o navegador não tem WebGL", "placa": "a placa de vídeo reiniciou",
               "lento": "o desenho ficou lento demais", "imagem": "uma imagem não carregou"}
 GOAL_KINDS = {"diamonds": "Moedas", "follows": "Novos seguidores", "likes": "Curtidas", "messages": "Comentários"}
 DEFAULT_COLOR = "#22D3EE"
@@ -311,9 +311,9 @@ class OverlayServer:
                         overlay._on_shown(int(path[8:]))
                     self.send_response(204)
                     self.end_headers()
-                elif path.startswith("mascote-v1/"):
-                    logger.warning("O mascote V2 não rodou (%s); a página mostra o V1.",
-                                   V1_REASONS.get(path[11:], "motivo desconhecido"))
+                elif path.startswith("mascote-parado/"):
+                    logger.warning("O mascote ficou parado numa foto: %s.",
+                                   STILL_REASONS.get(path[15:], "motivo desconhecido"))
                     self.send_response(204)
                     self.end_headers()
                 elif path.startswith("arte/") and path[5:] in ART:

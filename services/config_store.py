@@ -85,7 +85,6 @@ class Config:
     overlay_battle_wins: bool = False       # vitórias de cada lado contra o mesmo oponente
     overlay_battle_best_of: int = 3         # services/battle_series.py: BEST_OF
     # Mascote do overlay (services/mascot.py)
-    mascot_version: str = "v2"         # "v2" (articulado) ou "v1" (imagens)
     mascot_look: dict = field(default_factory=dict)         # parte do corpo -> {"item", "hue"}
     mascot_looks: dict = field(default_factory=dict)        # visuais salvos pelo usuário: nome -> look
     mascot_reactions: dict = field(default_factory=dict)    # acontecimento -> {"face"}

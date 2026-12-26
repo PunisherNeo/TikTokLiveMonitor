@@ -1,4 +1,4 @@
-"""Miniaturas das expressões do mascote V2 (mini/v2-*.webp), fotografadas do próprio motor, e o rosto pedinte do V1.
+"""Miniaturas das expressões do mascote (mini/v2-*.webp), fotografadas do próprio motor.
 
 Precisa de numpy, Pillow, playwright e um Chrome. Rode da pasta do projeto: python tools/mascote/carinhas.py"""
 import base64
@@ -28,8 +28,8 @@ async function foto(artes, olhos, cara, t) {
   g.cara(cara);
   for (let i = 0; i < t * 60; i++) g.avanca(1 / 60);
   g.desenha();
-  return [tela.toDataURL("image/png"), g.rosto.toDataURL("image/png")];
-}</script>""" % ENGINE.replace("  desenha, M, estado\n", "  desenha, M, estado, rosto\n")
+  return tela.toDataURL("image/png");
+}</script>""" % ENGINE
 
 
 
@@ -53,16 +53,11 @@ with sync_playwright() as p:
     for cara, t in MOMENTO.items():
         pagina = navegador.new_page()
         pagina.set_content(PAGINA)
-        corpo, rosto = map(abre, pagina.evaluate("([a, o, c, t]) => foto(a, o, c, t)", [artes, json.loads(EYES), cara, t]))
+        corpo = abre(pagina.evaluate("([a, o, c, t]) => foto(a, o, c, t)", [artes, json.loads(EYES), cara, t]))
         pagina.close()
         q = np.array(corpo)
         topo = int(np.argmax((q[..., 3] > 60).sum(1) > 25))
         y, x = np.mgrid[0:q.shape[0], 0:q.shape[1]]
         q[((x - 370) / 270) ** 8 + ((y - topo - 195) / 262) ** 8 > 1] = 0          # só a cabeça
         miniatura(Image.fromarray(q), f"v2-{cara}")
-        if cara == "pedinte":                                                     # o V1 usa a cabeça parada com esse rosto
-            cabeca = Image.open(PASTA / "v2/cabeca.webp").convert("RGBA")
-            cabeca.alpha_composite(rosto, (150, 390))
-            cabeca.save(PASTA / "cara-pedinte.webp", quality=92, method=6)
-            miniatura(cabeca, "cara-pedinte")
     navegador.close()

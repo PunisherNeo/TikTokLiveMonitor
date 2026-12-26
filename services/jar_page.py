@@ -35,19 +35,7 @@ html[data-v=pote] { font-size: min(4vw, 100vh / 35); }                         /
 @keyframes p-chuva { 0% { transform: none; opacity: 1; } 80% { opacity: 1; } 100% { transform: translate(var(--vento), 34rem) rotate(var(--giro)); opacity: 0; } }
 #pote .vigia { position: absolute; right: -1.5rem; bottom: 4.6rem; width: 11.9rem; height: 13.98rem; z-index: 4;
   filter: drop-shadow(0 0 .08rem #fffa) drop-shadow(0 .1rem .3rem #0007); }
-#pote .vigia .corpinho, #pote .vigia .cabecinha { position: absolute; inset: 0; }
-#pote .vigia img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
-#pote .vigia .cabecinha { transform-origin: 43% 66%; animation: m-balanca 5.4s ease-in-out infinite; }
-#pote .vigia .corpinho { transform-origin: 43% 98%; animation: m-respira 3.6s ease-in-out infinite; }
-#pote .vigia .rabo { transform-origin: 65% 93%; animation: m-rabo 3s ease-in-out infinite; }
-#pote .vigia .cara { opacity: 0; transition: opacity .01s .14s; }
-#pote .vigia .cara.on { opacity: 1; z-index: 1; transition: opacity .14s; }
-#pote .vigia .pisca { z-index: 2; opacity: 0; }
-#pote .vigia[data-cara=normal] .pisca { animation: m-pisca 5.2s linear infinite; }
-#pote .vigia :is(.rosto, .chapeu) { z-index: 3; }
-#pote .vigia:not([data-modo=v1]) > div { display: none; }
 #pote .vigia canvas.vivo { position: absolute; left: 0; bottom: 0; width: 100%; height: 119.2%; }
-#pote .vigia[data-modo=v1][data-cara=festa] { animation: m-pulo .78s cubic-bezier(.3, 0, .5, 1) infinite; transform-origin: 43% 99%; }
 """
 
 JS = r"""
@@ -414,26 +402,12 @@ function olha(cara, tempo) {                  // o gatinho ao lado reage
 }
 function caraDoVigia(cara) {
   if (vigia.cara === cara) return;
-  vigia.cara = vigia.caixa.dataset.cara = cara;
-  for (const [nome, i] of Object.entries(vigia.caras)) i.classList.toggle("on", nome === cara);
+  vigia.cara = cara;
   vigia.vivo.cara(cara);
 }
 function criaVigia() {
-  const caixa = el("div", "vigia"), corpinho = el("div", "corpinho"), cabecinha = el("div", "cabecinha");
-  vigia = {caixa, itens: {}, caras: {}};
-  vigia.itens.costas = camada(corpinho, "");
-  camada(corpinho, "rabo", "rabo");
-  camada(corpinho, "", "corpo");
-  vigia.itens.roupa = camada(corpinho, "");
-  vigia.capa = camada(corpinho, "");
-  vigia.itens.pescoco = camada(corpinho, "");
-  for (const nome of ["normal", "feliz", "festa"]) vigia.caras[nome] = camada(cabecinha, "cara", "cara-" + nome);
-  camada(cabecinha, "pisca", "olhos-fechados");
-  vigia.itens.rosto = camada(cabecinha, "rosto");
-  vigia.itens.cabeca = camada(cabecinha, "chapeu");
-  vigia.orelhas = camada(cabecinha, "chapeu");
-  caixa.append(corpinho, cabecinha);
-  vigia.vivo = gatoVivo(tela => caixa.append(tela), (vivo, motivo) => trocouGato(caixa, vivo, motivo));
+  const caixa = el("div", "vigia");
+  vigia = {caixa, vivo: gatoVivo(tela => caixa.append(tela))};
   pote.mesa.append(caixa);
   caraDoVigia("normal");
 }
@@ -454,10 +428,8 @@ function estadoDoPote(j, m) {
   if (j.cat && !vigia) criaVigia();
   if (vigia) {
     vigia.caixa.hidden = !j.cat;
-    vesteTudo(vigia, m.look);
     vigia.vivo.veste(m.look);
-    if (j.cat) poeVersao(vigia, vigia.caixa, m.version);
-    else { vigia.vivo.fecha(); vigia.versao = ""; }
+    if (j.cat) vigia.vivo.abre(); else vigia.vivo.fecha();
   }
 }
 """

@@ -1,8 +1,8 @@
-"""O mascote V2: um gatinho articulado, desenhado com WebGL, que respira, olha em volta e atua em cada reação.
+"""O mascote: um gatinho articulado, desenhado com WebGL, que respira, olha em volta e atua em cada reação.
 
 `Gatinho(tela, arte)` é o motor: malhas que dobram, molas e o rosto redesenhado a cada quadro. A atuação de cada
-expressão está em CENA (funções do tempo em segundos). `gatoVivo` põe o motor numa caixa da página e avisa quando o
-navegador não dá conta (sem WebGL, placa reiniciada, lento demais): aí a página mostra o V1, feito de imagens.
+expressão está em CENA (funções do tempo em segundos). `gatoVivo` põe o motor numa caixa da página. Se o computador for
+lento, ele desenha com menos pontos; se não der mesmo (sem WebGL, placa reiniciada), deixa uma foto parada, com as roupas.
 As peças ficam em assets/overlay/mascote/v2, geradas por tools/mascote/gatinho.py e tools/mascote/pata.py."""
 
 PIECES = ("tronco", "corpo", "rabo", "cabeca", "pernas", "bracos", "palma") + tuple(
@@ -14,6 +14,7 @@ EYES = """[{"x":150.97,"y":277.4,"rx":46.5,"ry":45.16,"topo":[0.122,0.069,0.012,
 ENGINE = r"""
 // Gatinho articulado: malhas que dobram (WebGL), física de molas e um rosto desenhado a cada quadro.
 // Coordenadas: o desenho em repouso tem 860 x 1010; o chão fica em y = 985.
+const CASCO = [[0, 100], [0, 47.3], [14.2, 47.3], [16.5, 40], [22, 34], [32, 31], [43, 29], [55, 31], [66, 36], [73.3, 42], [74.5, 47], [74.5, 50.9], [100, 50.9], [100, 100]];        // o que aparece da cabeça com o capacete (%)
 function Gatinho(tela, arte, opcoes) {
 "use strict";
 const LW = 860, LH = 1010, ALTO = 1204, CHAO = 985, EIXO = 370, PI = Math.PI;
@@ -98,7 +99,7 @@ function malha(nx, ny, ponto) {               // ponto(u, v) -> [x, y]; devolve 
   gl.bindBuffer(gl.ARRAY_BUFFER, m.t); gl.bufferData(gl.ARRAY_BUFFER, t, gl.STATIC_DRAW);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.i); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ind, gl.STATIC_DRAW); return m;
 }
-const CASCO = [[0, 100], [0, 47.3], [14.2, 47.3], [16.5, 40], [22, 34], [32, 31], [43, 29], [55, 31], [66, 36], [73.3, 42], [74.5, 47], [74.5, 50.9], [100, 50.9], [100, 100]], SOBE = 60;        // o que aparece da cabeça com o capacete (%)
+const SOBE = 60;        // quanto as orelhas sobem para passar pelo capacete
 const GRADE = malha(56, 66, (u, v) => [u * LW, v * LH]);
 const ID = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 function matiz(g) {                            // a mesma conta do hue-rotate do CSS
@@ -526,7 +527,7 @@ return {
 """
 
 HOST = r"""
-// ---------------------------------------------------------------- o gatinho V2 numa caixa da página
+// ---------------------------------------------------------------- o gatinho numa caixa da página
 const OLHOS_V2 = /*EYES*/, PECAS_V2 = "/*PIECES*/".split(" "), fotosV2 = {};
 function fotoArte(nome) {
   if (!fotosV2[nome]) fotosV2[nome] = new Promise((ok, erro) => {
@@ -572,11 +573,19 @@ function pintaItem(img, base, cor) {           // só muda o que é da cor princ
   return c;
 }
 const ehCapacete = u => !!u && u.item.startsWith("capacete");       // cobre a cabeça: as orelhas de baixo somem
-function gatoVivo(poe, situacao, quadro) {     // situacao(true) = está na tela; situacao(false, motivo) = mostre o V1
-  let tela = null, gato = null, medidor = null, quer = false, look = {}, nome = "normal", vez = 0, perdas = 0;
+function camadasDaFoto(look) {                 // [arquivo, item, vai dentro do capacete?]
+  const l = [], vai = s => { if (look[s]) l.push([`${s}-${look[s].item}`, look[s]]); };
+  vai("costas"); l.push(["parado-corpo"]); vai("roupa");
+  if (look.costas && look.costas.item === "capa") l.push(["costas-capa-frente", look.costas]);
+  vai("pescoco"); l.push(["parado-cabeca", null, ehCapacete(look.cabeca)]); vai("rosto"); vai("cabeca");
+  if (look.cabeca && look.cabeca.item === "capacete-orelhas") l.push(["capacete-so-orelhas"]);
+  return l;
+}
+function gatoVivo(poe, quadro) {               // quadro(altura): a que altura ele está do chão, a cada desenho
+  let tela = null, gato = null, foto = null, medidor = null, quer = false, look = {}, nome = "normal", vez = 0, perdas = 0, nitidez = 1;
   function mede() {
     if (!tela || !tela.clientWidth) return;
-    const k = Math.min(2, window.devicePixelRatio || 1), l = Math.min(1400, Math.round(tela.clientWidth * k)), a = Math.round(l * 1.4);
+    const k = Math.min(2, window.devicePixelRatio || 1), l = Math.min(1400, Math.round(tela.clientWidth * k * nitidez)), a = Math.round(l * 1.4);
     if (tela.width !== l || tela.height !== a) { tela.width = l; tela.height = a; if (gato) gato.desenha(); }
   }
   function arruma() {                          // as roupas chegam depois: vale a última pedida
@@ -592,14 +601,32 @@ function gatoVivo(poe, situacao, quadro) {     // situacao(true) = está na tela
     if (medidor) medidor.disconnect();
     if (tela) { const g = tela.getContext("webgl2") || tela.getContext("webgl"), x = g && g.getExtension("WEBGL_lose_context"); tela.remove(); tela = gato = medidor = null; if (x) x.loseContext(); }
   }
+  function fotografa() {                       // onde o desenho vivo não roda, fica uma foto dele com as roupas
+    if (!foto) { foto = el("canvas", "vivo"); foto.width = 860; foto.height = 1204; poe(foto); }
+    const minha = ++vez, l = camadasDaFoto(look);
+    Promise.all(l.map(([arquivo, u]) => u ? fotoCor("m-" + arquivo, u.base, u.color) : fotoArte("m-" + arquivo))).then(imagens => {
+      if (!foto || minha !== vez) return;
+      const x = foto.getContext("2d");
+      x.clearRect(0, 0, 860, 1204);
+      imagens.forEach((img, i) => {
+        const [, u, tampa] = l[i];
+        x.save();
+        if (tampa) { x.beginPath(); for (const [a, b] of CASCO) x.lineTo(a * 8.6, 194 + b * 10.1); x.clip(); }
+        if (u && u.hue && !u.color) x.filter = `hue-rotate(${u.hue}deg)`;
+        x.drawImage(img, 0, 194, 860, 1010);
+        x.restore();
+      });
+    }, () => {});
+  }
+  function guardaFoto() { if (foto) foto.remove(); foto = null; }
   function para(motivo, volta) {
     tira();
-    situacao(false, motivo);
-    if (volta) setTimeout(() => { if (quer && !tela) abre(); }, 4000);
+    fotografa();
+    if (quadro) quadro(0);
+    fetch("/mascote-parado/" + motivo).catch(() => {});                                     // fica anotado no log do programa
+    if (volta) setTimeout(() => { if (quer && !tela) comeca(); }, 4000);
   }
-  function abre() {
-    quer = true;
-    if (tela) return;
+  function comeca() {
     const minha = tela = el("canvas", "vivo");
     let antes = 0, falta = 0, pintado = 0, vistos = 0, lentos = 0;
     const anda = agora => {
@@ -609,7 +636,7 @@ function gatoVivo(poe, situacao, quadro) {     // situacao(true) = está na tela
       if (d > 0) { antes = agora; falta = Math.min(.1, falta + d / 1000); }
       if (d > 0 && d < 500) {                  // acima disso a página estava escondida, não lenta
         if (d > 110) lentos++;
-        if (++vistos >= 60) { if (lentos > 45) { para("lento"); return; } vistos = lentos = 0; }
+        if (++vistos >= 60) { if (lentos > 45) { if (nitidez < .4) { para("lento"); return; } nitidez *= .6; mede(); } vistos = lentos = 0; }        // pesado: menos pontos
       }
       if ((nome === "normal" || nome === "dormindo") && agora - pintado < 28) return;       // parado, 30 quadros bastam
       pintado = agora;
@@ -627,32 +654,22 @@ function gatoVivo(poe, situacao, quadro) {     // situacao(true) = está na tela
       if (tela !== minha) return;
       const arte = {olhos: OLHOS_V2};
       PECAS_V2.forEach((p, i) => { arte[p] = fotos[i]; });
-      try { gato = Gatinho(minha, arte); } catch (e) { console.warn("Mascote V2:", e); }
+      try { gato = Gatinho(minha, arte); } catch (e) { console.warn("Mascote:", e); }
       if (!gato) { para("webgl"); return; }
       gato.cara(nome);
       arruma();
       gato.desenha();
-      situacao(true);
+      guardaFoto();
       antes = performance.now();
       requestAnimationFrame(anda);
-    }, () => { if (tela === minha) para("imagem"); });
+    }, () => { if (tela === minha) para("imagem", ++perdas < 4); });
   }
   return {
-    abre,
-    fecha() { quer = false; tira(); },
+    abre() { if (!quer) { quer = true; comeca(); } },
+    fecha() { quer = false; tira(); guardaFoto(); },
     cara(n) { nome = n; if (gato) gato.cara(n); },
-    veste(l) { const novo = JSON.stringify(l) !== JSON.stringify(look); look = l; if (gato && novo) arruma(); }
+    veste(l) { const novo = JSON.stringify(l) !== JSON.stringify(look); look = l; if (novo) { if (gato) arruma(); else if (foto) fotografa(); } }
   };
-}
-function poeVersao(g, caixa, versao) {          // "v1" são as imagens; no V2 elas ficam de reserva
-  if (g.versao === versao) return;
-  g.versao = versao;
-  if (versao === "v1") { g.vivo.fecha(); caixa.dataset.modo = "v1"; }
-  else { caixa.dataset.modo = "espera"; g.vivo.abre(); }
-}
-function trocouGato(caixa, vivo, motivo) {
-  caixa.dataset.modo = vivo ? "v2" : "v1";
-  if (!vivo) fetch("/mascote-v1/" + motivo).catch(() => {});                                // fica anotado no log do programa
 }
 """.replace("/*EYES*/", EYES.replace("\n", " ")).replace("/*PIECES*/", " ".join(PIECES))
 

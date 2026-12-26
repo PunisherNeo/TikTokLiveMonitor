@@ -16,7 +16,7 @@ def poli(p,b=1.0,suave=True):
     q=curva(p,True,12) if suave else np.asarray(p,float); m=np.zeros((LH,LW),np.uint8); cv2.fillPoly(m,[((q+[OX,OY])*16).round().astype(np.int32)],255,cv2.LINE_AA,4); m=m.astype(np.float32)/255
     return cv2.GaussianBlur(m,(0,0),b) if b else m
 # ---- cabeça sem olhos nem boca
-r=Rosto(0); r.fechado(0); r.fechado(1); CABV=r.pronto(); sv('cabeca',CABV)
+r=Rosto(); r.fechado(0); r.fechado(1); CABV=r.pronto(); sv('cabeca',CABV)
 # ---- pernas da frente (coordenadas do gato = recorte/3 + (60,400))
 P=lambda L:[(x/3+60,y/3+400) for x,y in L]
 PE=P([(300,380),(210,520),(222,640),(262,745),(296,850),(292,905),(278,950),(284,1000),(330,1032),(400,1036),(475,1032),(516,1000),(520,940),(524,880),(534,760),(534,660),(528,590),(470,500),(400,400)])

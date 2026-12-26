@@ -1,5 +1,11 @@
 # Novidades
 
+## 1.42.0
+
+- **Agora existe um mascote só.** O Mascote V1, feito de imagens paradas, saiu do programa. Quem usava o V1 passa para o gatinho articulado, com as mesmas roupas, cores e reações.
+- **Computador lento:** antes de desistir, o desenho do gatinho perde um pouco de nitidez para ficar mais leve.
+- **Sem aceleração de vídeo no OBS ou no LIVE Studio,** aparece uma foto parada dele, com as roupas que você escolheu. O balão e os efeitos continuam.
+
 ## 1.41.0
 
 - **Mascote: capacete tático e balaclava.** O capacete vem em dois jeitos: **Capacete tático**, que cobre as orelhas, e **Capacete com orelhas**, com aberturas para elas passarem. A balaclava deixa só os olhos de fora e combina com os dois.
