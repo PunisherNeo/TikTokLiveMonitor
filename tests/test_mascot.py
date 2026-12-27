@@ -88,7 +88,7 @@ def test_only_one_mascot(window, wait, monkeypatch):  # noqa: F811
     path.write_text(json.dumps({"mascot_version": "v1", "mascot_look": look, "mascot_sleep": 9}), encoding="utf-8")
     old = ConfigStore(path)
     assert not hasattr(old.config, "mascot_version") and old.config.mascot_look == look and old.config.mascot_sleep == 9
-    assert mascot.mascot_state(old.config) == {"look": look, "sleep": 9}
+    assert mascot.mascot_state(old.config) == {"look": look, "sleep": 9, "habits": list(mascot.HABITS), "every": 40}
     old.save()
     assert "mascot_version" not in json.loads(path.read_text(encoding="utf-8"))
     assert not [name for name in mascot.art() if name.startswith("m-cara-")] and "poeVersao" not in PAGE
@@ -181,6 +181,44 @@ def test_play_shows_the_animation_on_the_live_too(window, wait):  # noqa: F811
     assert wait(lambda: preview.last("reacao")["face"] == "surpreso")
     wait(lambda: False, timeout=.3)
     assert len(on_air.all("reacao")) == 1
+
+
+def test_habits_match_the_engine():
+    """Cada mania do painel existe no motor, com a mesma duração, e a página recebe a lista."""
+    found = re.search(r"^const MANIA = \{$(.*?)^\};$", mascot_rig.ENGINE, re.M | re.S).group(1)
+    engine = {key: float(seconds) for key, seconds in re.findall(r"^  (\w+): \[([\d.]+), t => \{", found, re.M)}
+    assert engine == {key: seconds for key, (_name, seconds) in mascot.HABITS.items()}
+    assert not set(mascot.HABITS) & set(mascot.FACES)
+    assert "boneco.vivo.manias(m.habits, m.every);" in PAGE and "vigia.vivo.manias(m.habits, m.every);" in PAGE
+    config = Config(mascot_habits_off=["rabo", "sumiu"])
+    assert mascot.habits_on(config) == [key for key in mascot.HABITS if key != "rabo"]
+    assert mascot.habit("pao")["habit"] and "if (!reagindo || reagindo.habit) proxima();" in PAGE       # o presente não espera
+    config.mascot_habits_off = "pao"                                    # arquivo estragado: ficam todas
+    assert mascot.habits_on(config) == list(mascot.HABITS)
+
+
+def test_habits_panel(window, wait):  # noqa: F811
+    window.open_overlay_page()
+    page = window.overlay_page
+    panel = page.mascot
+    page.piece_buttons["mascote"].click()
+    preview = Listener(page.preview.server.port)
+    assert wait(lambda: preview.last("estado") is not None)
+    assert all(check.isChecked() for check in panel.habit_checks.values()) and panel.every.value() == 40
+    panel.habit_checks["vagalume"].setChecked(False)
+    panel.every.setValue(90)
+    assert wait(lambda: preview.last("estado")["mascot"]["every"] == 90)
+    assert "vagalume" not in preview.last("estado")["mascot"]["habits"] and "pao" in preview.last("estado")["mascot"]["habits"]
+    saved = ConfigStore(window.store.path).config
+    assert (saved.mascot_habits_off, saved.mascot_habit_every) == (["vagalume"], 90)
+    panel.habit_buttons["pao"].click()                                  # overlay desligado: só na prévia
+    assert wait(lambda: (preview.last("reacao") or {}).get("face") == "pao") and not page.server.running
+    page.enabled.setChecked(True)
+    on_air = Listener(window.config.overlay_port)
+    assert wait(lambda: on_air.last("estado") is not None)
+    panel.habit_buttons["vagalume"].click()                             # desligada também pode ser vista no botão
+    assert wait(lambda: (on_air.last("reacao") or {}).get("face") == "vagalume")
+    assert on_air.last("reacao")["text"] == "" and on_air.last("reacao")["seconds"] == mascot.HABITS["vagalume"][1]
 
 
 @pytest.fixture

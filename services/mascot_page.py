@@ -102,6 +102,7 @@ function mascote(m) {
   if (vista !== "mascote") return;
   if (!boneco) criaMascote();
   boneco.vivo.veste(m.look);
+  boneco.vivo.manias(m.habits, m.every);
   medeChapeu(m.look.cabeca ? m.look.cabeca.item : "");
   boneco.vivo.abre();
   sono = m.sleep;
@@ -133,7 +134,7 @@ function reagir(r) {
   if (igual) { Object.assign(igual, r); return; }
   if (reacoes.length >= 4) reacoes.shift();                          // chuva de presentes: fica com os mais novos
   reacoes.push(r);
-  if (!reagindo) proxima();
+  if (!reagindo || reagindo.habit) proxima();                        // uma mania não segura o agradecimento
 }
 function espera() {
   clearTimeout(relogioReacao);

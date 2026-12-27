@@ -1,5 +1,11 @@
 # Novidades
 
+## 1.45.0
+
+- **Mascote: nove manias para quando ele está parado.** Amassar pãozinho, lamber a patinha, esfregar a cabeça na tela, espreguiçar e bocejar, caçar um vaga-lume, vigiar o próprio rabo, piscada lenta, pescar de sono e sacudir a cabeça. Ele faz sozinho, e o gatinho do pote também.
+- Em Overlay > Mascote > **Manias, quando está parado** você liga ou desliga cada uma, toca no botão para mostrar na hora (na prévia e na live) e escolhe **de quanto em quanto tempo** ele faz uma: vem em 40 segundos. Se chegar um presente ou seguidor no meio, ele para e reage na hora.
+- **Roupas de manga comprida:** a manga acompanha a pata que levanta. O desenho do suéter não borra mais, e não sobra mais um pedaço do punho para trás.
+
 ## 1.44.0
 
 - **Novo overlay: Painel Neon.** Um letreiro de neon em que os nomes do **Top gifters** e do **Top curtidas** passam da direita para a esquerda, com a posição e as moedas ou curtidas de cada um. Ele acende quando aparece o primeiro nome da live.

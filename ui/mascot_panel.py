@@ -10,8 +10,8 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QColorDialog, QComboBox,
                                QLabel, QPushButton, QSpinBox, QToolButton, QVBoxLayout, QWidget)
 
 from services.config_store import ConfigStore
-from services.mascot import (EVENTS, FACES, READY, SLOTS, clean_look, face_for, face_thumbnail, item_color,
-                             random_look, thumbnail)
+from services.mascot import (EVENTS, FACES, HABITS, READY, SLOTS, clean_look, face_for, face_thumbnail, habits_on,
+                             item_color, random_look, thumbnail)
 from services.paths import resource_path
 from ui.theme import Palette
 
@@ -41,6 +41,7 @@ def _face_icon(face: str) -> QIcon:
 class MascotPanel(QWidget):
     changed = Signal()
     test_requested = Signal(str, bool)       # mostrar a reação a um acontecimento: na prévia e, se True, na live também
+    habit_requested = Signal(str)            # mostrar uma mania agora
 
     def __init__(self, store: ConfigStore, palette: Palette, parent=None):
         super().__init__(parent)
@@ -128,17 +129,12 @@ class MascotPanel(QWidget):
                 box.addItem(_face_icon(face), label, face)
             box.setCurrentIndex(max(0, box.findData(face_for(store.config, event))))
             box.currentIndexChanged.connect(lambda _i, e=event: self._face_changed(e))
-            play = QPushButton()
-            play.setFixedWidth(38)
-            play.setStyleSheet("padding: 7px 0;")
-            play.setToolTip("Mostrar agora, na prévia e na live (na live vai sem o balão)")
-            play.setAccessibleName(f"Mostrar a reação agora: {name}")
+            play = self._play("Mostrar agora, na prévia e na live (na live vai sem o balão)", f"Mostrar a reação agora: {name}")
             play.clicked.connect(lambda _=False, e=event: self.test_requested.emit(e, True))
             grid.addWidget(QLabel(name), line, 0)
             grid.addWidget(box, line, 1)
             grid.addWidget(play, line, 2)
             self.face_boxes[event] = box
-            self.play_buttons.append(play)
         layout.addLayout(grid)
         self.big = _Spin()
         self.big.setRange(1, 100_000)
@@ -170,6 +166,44 @@ class MascotPanel(QWidget):
         self.bubble.setChecked(store.config.mascot_bubble)
         layout.addWidget(self.bubble)
 
+        # ---- manias
+        layout.addSpacing(4)
+        layout.addWidget(self._title("Manias, quando está parado"))
+        habits = QGridLayout()
+        habits.setHorizontalSpacing(6)
+        habits.setVerticalSpacing(4)
+        habits.setColumnStretch(0, 1)
+        on = habits_on(store.config)
+        self.habit_checks: dict[str, QCheckBox] = {}
+        self.habit_buttons: dict[str, QPushButton] = {}
+        for line, (habit, (name, _seconds)) in enumerate(HABITS.items()):
+            check = QCheckBox(name)
+            check.setChecked(habit in on)
+            check.setToolTip("Marcada, ele faz sozinho de vez em quando")
+            check.toggled.connect(self._options_changed)
+            play = self._play("Mostrar agora, na prévia e na live", f"Mostrar a mania agora: {name}")
+            play.clicked.connect(lambda _=False, h=habit: self.habit_requested.emit(h))
+            habits.addWidget(check, line, 0)
+            habits.addWidget(play, line, 1)
+            self.habit_checks[habit], self.habit_buttons[habit] = check, play
+        layout.addLayout(habits)
+        self.every = _Spin()
+        self.every.setRange(10, 600)
+        self.every.setSingleStep(5)
+        self.every.setSuffix(" s")
+        self.every.setValue(store.config.mascot_habit_every)
+        self.every.setToolTip("Tempo médio entre uma mania e outra, quando não tem nenhuma reação acontecendo")
+        self.every.setButtonSymbols(QSpinBox.NoButtons)
+        self.every.setFixedWidth(120)
+        self.every.setAccessibleName("Fazer uma mania a cada")
+        self.every.valueChanged.connect(self._options_changed)
+        row = QHBoxLayout()
+        row.setSpacing(12)
+        row.addWidget(QLabel("Fazer uma a cada"))
+        row.addWidget(self.every)
+        row.addStretch(1)
+        layout.addLayout(row)
+
         self.looks.activated.connect(self._pick_look)
         self.dice.clicked.connect(lambda: self.wear(random_look()))
         self.save.clicked.connect(self._save_look)
@@ -188,6 +222,15 @@ class MascotPanel(QWidget):
         label = QLabel(text)
         label.setObjectName("statLabel")
         return label
+
+    def _play(self, tip: str, name: str) -> QPushButton:
+        button = QPushButton()
+        button.setFixedWidth(38)
+        button.setStyleSheet("padding: 7px 0;")
+        button.setToolTip(tip)
+        button.setAccessibleName(name)
+        self.play_buttons.append(button)
+        return button
 
     def _grid(self, slot: str, items: dict[str, str]) -> tuple[QWidget, dict[str, QToolButton]]:
         box = QWidget()
@@ -311,6 +354,8 @@ class MascotPanel(QWidget):
         config = self.store.config
         config.mascot_big_gift, config.mascot_sleep = self.big.value(), self.sleep.value()
         config.mascot_bubble = self.bubble.isChecked()
+        config.mascot_habits_off = [habit for habit, check in self.habit_checks.items() if not check.isChecked()]
+        config.mascot_habit_every = self.every.value()
         self.changed.emit()
 
     def set_palette(self, palette: Palette) -> None:

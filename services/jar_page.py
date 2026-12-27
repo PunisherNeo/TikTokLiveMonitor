@@ -429,6 +429,7 @@ function estadoDoPote(j, m) {
   if (vigia) {
     vigia.caixa.hidden = !j.cat;
     vigia.vivo.veste(m.look);
+    vigia.vivo.manias(m.habits, m.every);
     if (j.cat) vigia.vivo.abre(); else vigia.vivo.fecha();
   }
 }

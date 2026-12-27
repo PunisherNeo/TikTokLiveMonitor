@@ -37,6 +37,11 @@ TINTS = {
 FACES = {"normal": "Normal", "feliz": "Feliz", "festa": "Comemorando", "apaixonado": "Apaixonado",
          "piscadinha": "Piscadinha", "pedinte": "Pedinte", "surpreso": "Surpreso", "triste": "Triste", "bravo": "Bravo",
          "dormindo": "Dormindo"}
+# O que ele faz sozinho quando está parado -> (nome na tela, duração em segundos, a mesma de MANIA em services/mascot_rig.py)
+HABITS = {"pao": ("Amassar pãozinho", 9.6), "lambe": ("Lamber a patinha", 11.4), "esfrega": ("Esfregar a cabeça", 7.4),
+          "espreguica": ("Espreguiçar e bocejar", 6.6), "vagalume": ("Caçar um vaga-lume", 11.6),
+          "rabo": ("Vigiar o próprio rabo", 7.2), "beijinho": ("Piscada lenta", 6.4), "pesca": ("Pescar de sono", 9.4),
+          "sacode": ("Sacudir a cabeça", 3.0)}
 # acontecimento -> (nome na tela, expressão de fábrica, texto do balão, segunda linha do balão)
 EVENTS = {"gift": ("Presente", "feliz", "Valeu, {name}!", ""),
           "big": ("Presente grande", "festa", "UAU! Valeu, {name}!", ""),
@@ -136,9 +141,20 @@ def reaction(config, event: str, name: str = "", detail: str = "", key: str = ""
             "key": key}
 
 
+def habits_on(config) -> list[str]:
+    """As manias ligadas. Só as desligadas ficam guardadas: uma mania nova já chega ligada."""
+    off = config.mascot_habits_off if isinstance(config.mascot_habits_off, list) else []
+    return [key for key in HABITS if key not in off]
+
+
+def habit(key: str) -> dict[str, Any]:
+    """Uma mania pedida na hora, no botão de tocar."""
+    return {"face": key, "text": "", "detail": "", "seconds": HABITS[key][1], "key": "", "habit": True}
+
+
 def mascot_state(config) -> dict[str, Any]:
     look = clean_look(config.mascot_look)
     for slot, worn in look.items():
         if "color" in worn:
             worn["base"] = TINTS[slot][worn["item"]]
-    return {"look": look, "sleep": config.mascot_sleep}
+    return {"look": look, "sleep": config.mascot_sleep, "habits": habits_on(config), "every": config.mascot_habit_every}

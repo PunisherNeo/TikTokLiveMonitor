@@ -1,7 +1,7 @@
 """O mascote: um gatinho articulado, desenhado com WebGL, que respira, olha em volta e atua em cada reação.
 
 `Gatinho(tela, arte)` é o motor: malhas que dobram, molas e o rosto redesenhado a cada quadro. A atuação de cada
-expressão está em CENA (funções do tempo em segundos). `gatoVivo` põe o motor numa caixa da página. Se o computador for
+expressão está em CENA e a de cada mania (o que ele faz quando está parado), em MANIA: funções do tempo em segundos. `gatoVivo` põe o motor numa caixa da página. Se o computador for
 lento, ele desenha com menos pontos; se não der mesmo (sem WebGL, placa reiniciada), deixa uma foto parada, com as roupas.
 As peças ficam em assets/overlay/mascote/v2, geradas por tools/mascote/gatinho.py e tools/mascote/pata.py."""
 
@@ -139,10 +139,10 @@ function tira(pontos, meia, n, m) {
   const larg = i => typeof meia === "function" ? meia(i / n) : [meia, meia];
   const g = malha(m, n, (u, v) => { const i = Math.round(v * n), N = normal(i), w = larg(i), d = mix(-w[0], w[1], u); return [c[i][0] + N[0] * d, c[i][1] + N[1] * d]; });
   const pos = new Float32Array(g.rest.length);
-  g.dobra = (giro, estica, dx = 0, dy = 0, fina = 0) => {    // giro(s): quanto a direção mudou naquele ponto; estica(s): comprimento
+  g.dobra = (giro, estica, dx = 0, dy = 0, fina = 0, dedos = 0) => {    // giro(s): quanto a direção mudou naquele ponto; estica(s): comprimento
     let x = c[0][0] + dx, y = c[0][1] + dy, k = 0; const A = ang.map((a, i) => a + giro((i + .5) / n));
     for (let i = 0; i <= n; i++) {
-      const a = i === 0 ? A[0] : i === n ? A[n - 1] : (A[i - 1] + A[i]) / 2, w = larg(i), f = 1 - fina * sv(.05, .45, i / n) * (1 - sv(.62, .85, i / n) * .6);
+      const a = i === 0 ? A[0] : i === n ? A[n - 1] : (A[i - 1] + A[i]) / 2, w = larg(i), f = 1 - fina * sv(.05, .45, i / n) * (1 - sv(.62, .85, i / n) * .6) + dedos * .13 * sv(.80, .96, i / n);
       for (let j = 0; j <= m; j++) { const d = mix(-w[0], w[1], j / m) * f; pos[k++] = x - sin(a) * d; pos[k++] = y + cos(a) * d; }
       if (i < n) { const L = seg[i] * estica((i + .5) / n); x += cos(A[i]) * L; y += sin(A[i]) * L; }
     }
@@ -157,19 +157,43 @@ const PATA = [tira([[172, 528], [178, 575], [189, 630], [196, 690], [195, 725], 
 // ---------------------------------------------------------------- pata erguida: ombro, cotovelo e punho em três dimensões, vistos de frente
 const OSSO = [{s: -1, S: [302, 768], E: [317, 848], W: [327, 932], P: [322, 961], x: [276, 362.5]}, {s: 1, S: [446, 768], E: [427, 848], W: [416, 932], P: [410, 963], x: [361, 466]}];
 const BRACO = OSSO.map(o => ({cima: malha(6, 8, (u, v) => [o.E[0] + mix(-62, 62, u), mix(766, 866, v)]), pata: malha(8, 12, (u, v) => [mix(o.x[0], o.x[1], u), mix(910, 994, v)]), palma: malha(8, 8, (u, v) => [u * 112, v * 116]),
-  baixo: malha(6, 16, (u, v) => { const y = mix(796, 950, v), q = (y - o.E[1]) / 84; return [mix(o.E[0], o.W[0], q) + mix(-1, 1, u) * mix(56, 45, lim(q, 0, 1)), y]; })}));
+  baixo: malha(6, 16, (u, v) => { const y = mix(796, 950, v), q = (y - o.E[1]) / 84; return [mix(o.E[0], o.W[0], q) + mix(-1, 1, u) * mix(56, 45, lim(q, 0, 1)), y]; }),
+  tubo: malha(8, 46, (u, v) => { const r = v * 46, y = r < 1 ? mix(796, 822, r) : r < 34 ? mix(822, 888, ((r - 1) / 33) ** 2) : mix(888, 950, (r - 34) / 12), q = (y - o.E[1]) / 84; return [mix(o.E[0], o.W[0], q) + mix(-1, 1, u) * mix(56, 45, lim(q, 0, 1)), y]; })}));
 function molda(m, f) { const n = m.rest.length, p = m.pos || (m.pos = new Float32Array(n)); for (let k = 0; k < n; k += 2) { const q = f(m.rest[k], m.rest[k + 1]); p[k] = q[0]; p[k + 1] = q[1]; } gl.bindBuffer(gl.ARRAY_BUFFER, m.p); gl.bufferSubData(gl.ARRAY_BUFFER, 0, p); }
+function alcanca(l, o, E, W) {                 // leva o punho até (tx, ty); o cotovelo fica embaixo, junto do peito
+  const k = lim(M["ik" + l].x, 0, 1); if (k < .002) return 0;
+  const X = M["tx" + l].x, Y = M["ty" + l].x, sobe = lim((o.E[1] - Y) / 280, 0, 1);
+  E[0] = mix(E[0], o.E[0] + o.s * 15 + lim((X - o.E[0]) * .10, -14, 14), k); E[1] = mix(E[1], o.E[1] - 4 - 12 * sobe, k); W[0] = mix(W[0], X, sv(.30, 1, k)); W[1] = mix(W[1], Y, k); return k;
+}
+// o antebraço erguido é uma curva só, do cotovelo ao punho: ele estica como desenho animado, sem quebrar, e só o meio da manga estica (o punho da roupa fica do tamanho dele)
+function curvaBraco(o, E, W, k, z) {
+  const n = 24, dx = W[0] - E[0], dy = W[1] - E[1], d = hypot(dx, dy), b = 30 * lim(d / 200, 0, 1), C = [E[0] + dx * .42 + o.s * b, E[1] + dy * .46], P = [], A = [0];
+  for (let i = 0; i <= n; i++) { const t = i / n, a = (1 - t) ** 2, c = 2 * t * (1 - t), e = t * t; P.push([a * E[0] + c * C[0] + e * W[0], a * E[1] + c * C[1] + e * W[1]]); if (i) A.push(A[i - 1] + hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); }
+  const L = max(1, A[n]), CAPA = 40, longe = sv(35, 95, d), v = mix(lim(dy / 24, -1, 1), dy < 0 ? -1 : 1, longe), linha = {};
+  return (x, y) => {
+    let f = linha[y];
+    if (!f) {
+      const q = (y - o.E[1]) / 84, desce = 50 * sv(70, 170, L), fim = L + 28 * longe, meio = max(-CAPA * .4, L - 44 - desce), punho = max(meio, L - 16 - desce), s = y <= 822 ? -CAPA : y < 888 ? mix(-CAPA, meio, (y - 822) / 66) : y < 916 ? mix(meio, punho, (y - 888) / 28) : mix(punho, fim, (y - 916) / 34), g = lim(s, 0, L); let i = 1; while (i < n && A[i] < g) i++;
+      const h = (g - A[i - 1]) / max(1e-6, A[i] - A[i - 1]), t = mix((i - 1) / n, i / n, h); let tx = 2 * (1 - t) * (C[0] - E[0]) + 2 * t * (W[0] - C[0]), ty = 2 * (1 - t) * (C[1] - E[1]) + 2 * t * (W[1] - C[1]); const m = hypot(tx, ty) || 1; tx = mix(0, tx / m, longe); ty = mix(v, ty / m, longe);
+      const larg = mix(.90, .94, lim(s / L, 0, 1)) * mix(1, z, lim(s / L, 0, 1)) * sqrt(max(0, 1 - (s < 0 ? s / CAPA : max(0, s - L) / 30) ** 2)), nx = mix(1, v * ty, longe), ny = -v * tx;
+      f = linha[y] = [mix(P[i - 1][0], P[i][0], h) + tx * (s - g), mix(P[i - 1][1], P[i][1], h) + ty * (s - g), nx * larg, ny * larg, mix(o.E[0], o.W[0], q)];
+    }
+    const u = x - f[4]; return [f[0] + f[2] * u, f[1] + f[3] * u];
+  };
+}
 function braco(i) {                            // devolve quanto aparece da pata de frente e da palma
   const o = OSSO[i], l = "ED"[i], B = BRACO[i], s = o.s, L = lim(M["le" + l].x, 0, 1.1), a1 = .42 * L, a2 = max(0, M["an" + l].x), a3 = PI / 2 + M["pi" + l].x, lam = M["gi" + l].x, solto = 1 - sv(0, .9, a2), up = sv(1.27, 2.17, a3);
-  const S = [o.S[0] + s * 4 * L, o.S[1] - 7 * L], E = [o.E[0] + s * 13 * L, S[1] + 80 * cos(a1)], zE = 80 * sin(a1), dx = (o.W[0] - o.E[0]) * solto + s * 90 * sin(lam) * sv(.5, 1.7, a2), dy = 84 * cos(a2) * mix(1, cos(lam), 1 - solto), zW = zE + 84 * sin(a2), W = [E[0] + dx, E[1] + dy], pz = z => 1 + z * .0014;
-  molda(B.cima, (x, y) => { const q = (y - o.S[1]) / 80; return [x + mix(S[0] - o.S[0], E[0] - o.E[0], q), y + mix(S[1] - o.S[1], E[1] - o.E[1], q)]; });
-  const f = Math.atan2(dx - (o.W[0] - o.E[0]) * solto, abs(dy) + 42 * abs(sin(a2)) + 1), c0 = cos(f), c1 = -sin(f) * lim(dy / 25, -1, 1), kc = lim(dy / 84 / .35, -1, 1) * mix(1, .92, min(1, L));
-  molda(B.baixo, (x, y) => { const r = y - o.E[1], q = r / 84, u = (x - mix(o.E[0], o.W[0], q)) * mix(pz(zE), pz(zW) * mix(1, .88, min(1, L)), lim(q, 0, 1)); return [E[0] + (q < 0 ? mix(dx * q * lim(dy / 60, -1, 1) * lim(dy / 60, -1, 1), dx * q, solto) : dx * q) + c0 * u, E[1] + (q < 0 ? r * kc : dy * q) + c1 * u]; });
+  const S = [o.S[0] + s * 4 * L, o.S[1] - 7 * L], E = [o.E[0] + s * 13 * L, S[1] + 80 * cos(a1)], zE = 80 * sin(a1), zW = zE + 84 * sin(a2), W = [E[0] + (o.W[0] - o.E[0]) * solto + s * 90 * sin(lam) * sv(.5, 1.7, a2), E[1] + 84 * cos(a2) * mix(1, cos(lam), 1 - solto)], pz = z => 1 + z * .0014;
+  const ponta = alcanca(l, o, E, W), dx = W[0] - E[0], dy = W[1] - E[1];
+  molda(B.cima, (x, y) => { const q = (y - o.S[1]) / 80; return [x - (x - o.E[0]) * .5 * ponta * sv(.45, 1.1, q) + mix(S[0] - o.S[0], E[0] - o.E[0], q), y + mix(S[1] - o.S[1], E[1] - o.E[1], q)]; });
+  const f = Math.atan2(dx - (o.W[0] - o.E[0]) * solto, abs(dy) + 42 * abs(sin(a2)) + 1), kc = lim(dy / 84 / .35, -1, 1) * mix(1, .92, min(1, L));
+  const reto = (x, y) => { const r = y - o.E[1], q = r / 84, u = (x - mix(o.E[0], o.W[0], q)) * mix(pz(zE), pz(zW) * mix(1, .88, min(1, L)), lim(q, 0, 1)); return [E[0] + (q < 0 ? mix(dx * q * lim(dy / 60, -1, 1) * lim(dy / 60, -1, 1), dx * q, solto) : dx * q) + cos(f) * u, E[1] + (q < 0 ? r * kc : dy * q) - sin(f) * lim(dy / 25, -1, 1) * u]; };
+  if (ponta > 0) { const c = curvaBraco(o, E, W, ponta, pz(zW) * .92), m = sv(0, .35, ponta); molda(B.tubo, (x, y) => { const a = reto(x, y), b = c(x, y); return [mix(a[0], b[0], m), mix(a[1], b[1], m)]; }); } else molda(B.baixo, reto);
   const rot = s * lam * up * 1.05 + s * M["gp" + l].x, cr = cos(rot), sr = sin(rot), ox = (o.P[0] - o.W[0]) * solto, oy = 26 * cos(a3) + (o.P[1] - o.W[1]) * sin(a3), p = pz(zW + 24 * sin(a3) - 24 * solto * (1 - L)), C = [W[0] + ox * cr - oy * sr, W[1] + ox * sr + oy * cr];
-  const hy = a3 < PI / 2 ? mix(1.24, 1, sin(a3)) : 1 - .12 * sv(PI / 2, PI, a3), junta = (1 - sv(1.62, 2.1, a3)) * (1 - .85 * sv(.55, 1.15, a2)), P1 = mix(1, p, min(1, L * 1.5));
-  molda(B.pata, (x, y) => { const X = (x - o.P[0]) * P1, Y = ((y < 937 ? 937 + (y - 937) * junta : y) - o.P[1]) * P1 * hy; return [C[0] + X * cr - Y * sr, C[1] + X * sr + Y * cr]; });
+  const hy = a3 < PI / 2 ? mix(1.24, 1, sin(a3)) : 1 - .12 * sv(PI / 2, PI, a3), junta = mix((1 - sv(1.62, 2.1, a3)) * (1 - .85 * sv(.55, 1.15, a2)), .85, ponta * sv(45, 110, hypot(dx, dy))), P1 = mix(1, p, min(1, L * 1.5));
+  const dedos = 1 + .13 * M["de" + l].x; molda(B.pata, (x, y) => { const X = (x - o.P[0]) * P1 * mix(1, dedos, sv(925, 965, y)), Y = ((y < 937 ? 937 + (y - 937) * junta : y) - o.P[1]) * P1 * hy; return [C[0] + X * cr - Y * sr, C[1] + X * sr + Y * cr]; });
   const h = mix(.52, 1, sv(1.75, 2.85, a3)) * .93 * p, w = .95 * p; molda(B.palma, (x, y) => { const X = (x - 56) * w * -s, Y = (y - 58) * h; return [C[0] + X * cr - Y * sr, C[1] + X * sr + Y * cr]; });
-  return {frente: 1 - sv(2.08, 2.28, a3), palma: sv(1.86, 2.08, a3), sombra: sv(.08, .7, L), dobra: sv(1.1, 1.8, a2)};
+  return {frente: 1 - sv(2.08, 2.28, a3), palma: sv(1.86, 2.08, a3), sombra: sv(.08, .7, L), dobra: sv(1.1, 1.8, a2), baixo: ponta > 0 ? B.tubo : B.baixo, cai: dy > 0, alto: sv(20, 70, -dy)};
 }
 
 // ---------------------------------------------------------------- rosto
@@ -233,7 +257,7 @@ function olho(i, E) {
   g2.strokeStyle = "#000"; volta(); for (const [w, a] of [[34, .06], [26, .08], [19, .12], [13, .2]]) { g2.globalAlpha = a * mix(.35, 1, aberto) * (1 - quadroC); g2.lineWidth = w; g2.stroke(); } g2.globalAlpha = 1;
   if (vao > .03) {
     g2.save(); volta(); g2.clip(); g2.drawImage(arte["branco" + i], o.bx, o.by, 128, 128);
-    const gx = E.olharX * 15 * (E.olharX * o.s > 0 ? .4 : 1.1), gy = E.olharY * 12 - 4 * sv(.38, .86, f), r = o.r * 1.05 * (1 + .27 * E.pede); let q;
+    const gx = E.olharX * 15 * (E.olharX * o.s > 0 ? .4 : 1.1) + o.s * E.vesgo * 13, gy = E.olharY * 12 - 4 * sv(.38, .86, f), r = o.r * 1.05 * (1 + .27 * E.pede); let q;
     g2.drawImage(arte["iris" + i], o.ix + gx - r, o.iy + gy - r, 2 * r, 2 * r);
     const aperta = 1 - .32 * sv(.40, .82, f), px = o.prx * E.pupila * E.fenda * 1.06 * aperta, py = o.pry * mix(E.pupila, max(E.pupila, .92), 1 - E.fenda) * 1.06 * aperta, cx = o.px + gx, cy = o.py + gy;
     g2.drawImage(arte["pupila" + i], cx - px, cy - py, 2 * px, 2 * py);
@@ -307,6 +331,13 @@ function boca(E) {
     const q = g2.createLinearGradient(0, y, 0, y + L); q.addColorStop(0, "#c4536b"); q.addColorStop(.5, "#f48aa0"); q.addColorStop(1, "#ffb9c6"); g2.fillStyle = q; g2.fill(); g2.lineWidth = 2; g2.strokeStyle = "#2a0a12"; g2.stroke(); risco([[cx, y], [cx, y + L * .62]], 1.8, "#b84a62", .7);
     pincel(cima, 5.2, "#050306", 1, .22); }
 }
+const BICHO = malha(1, 1, (u, v) => [u * LW, v * LH]), lampada = document.createElement("canvas"); lampada.width = lampada.height = 128; const g4 = lampada.getContext("2d"); let texBicho = null;
+function desenhaBicho() {                       // vaga-lume: asas que batem e a luz que pulsa
+  const luz = .72 + .28 * sin(relogio * 5.2), asa = sin(relogio * 74); g4.setTransform(1, 0, 0, 1, 0, 0); g4.clearRect(0, 0, 128, 128); let c = g4.createRadialGradient(64, 70, 1, 64, 70, 58); c.addColorStop(0, "#fff3a0"); c.addColorStop(.18, "#ffe45cd0"); c.addColorStop(.45, "#ffd23a55"); c.addColorStop(1, "#ffc82000"); g4.globalAlpha = luz; g4.fillStyle = c; g4.fillRect(0, 0, 128, 128); g4.globalAlpha = 1;
+  for (const s of [-1, 1]) { g4.save(); g4.translate(64 + s * 3, 56); g4.rotate(s * (.75 + .45 * asa)); g4.beginPath(); g4.ellipse(s * 11, -5, 13, 6, 0, 0, 2 * PI); g4.fillStyle = "#ffffffc8"; g4.fill(); g4.lineWidth = 1.4; g4.strokeStyle = "#5b5030aa"; g4.stroke(); g4.restore(); }
+  g4.beginPath(); g4.ellipse(64, 57, 5, 7, 0, 0, 2 * PI); g4.fillStyle = "#3a2c1a"; g4.fill(); g4.beginPath(); g4.ellipse(64, 69, 6, 8.5, 0, 0, 2 * PI); c = g4.createLinearGradient(0, 60, 0, 78); c.addColorStop(0, "#c79a2a"); c.addColorStop(.5, "#fff6b8"); c.addColorStop(1, "#fffbe0"); g4.fillStyle = c; g4.fill();
+  texBicho = textura(lampada, texBicho, false);
+}
 function desenhaRosto(E) {
   g2.setTransform(1, 0, 0, 1, 0, 0); g2.clearRect(0, 0, RW, RH); g2.translate(-RX, -RY); g2.lineJoin = g2.lineCap = "round";
   if (E.corado > .02) for (const [x, y] of [[92, 338], [390, 352]]) { const q = g2.createRadialGradient(x, y, 2, x, y, 34); q.addColorStop(0, "#ff6f92"); q.addColorStop(1, "#ff6f9200"); g2.globalAlpha = .34 * E.corado; g2.fillStyle = q; g2.save(); g2.translate(0, y * .4); g2.scale(1, .6); g2.fillRect(x - 40, y - 60, 80, 120); g2.restore(); g2.globalAlpha = 1; }
@@ -331,7 +362,8 @@ for (const [n, x, k, c] of [["guinada", 0, 90, 15], ["inclina", 0, 110, 15], ["g
   ["orelE", 0, 210, 14], ["orelD", 0, 210, 14], ["dobE", 0, 160, 20], ["dobD", 0, 160, 20], ["amassa", 1, 330, 17], ["olharX", 0, 900, 58], ["olharY", 0, 900, 58], ["pupila", 1, 70, 16], ["fenda", 1, 70, 17],
   ["cima", 0, 260, 30], ["baixo", 0, 260, 30], ["arco", 0, 300, 34], ["bravo", 0, 220, 28], ["amor", 0, 120, 15], ["pede", 0, 90, 14], ["agua", 0, 40, 13], ["corado", 0, 40, 13], ["rugas", 0, 200, 26], ["lingua", 0, 260, 24], ["presas", .8, 200, 28], ["focinho", 0, 400, 26],
   ["bochecha", 0, 170, 22], ["cenho", 0, 170, 20], ["almofada", 0, 260, 24], ["chia", 0, 240, 27], ["canino", 0, 200, 27], ["raboBase", 0, 45, 9], ["raboCurva", 0, 40, 8], ["raboAmp", .22, 40, 12], ["raboLag", 0, 60, 7],
-  ["leE", 0, 90, 15], ["anE", 0, 62, 11.5], ["piE", 0, 95, 13], ["giE", 0, 130, 16], ["gpE", 0, 105, 12], ["leD", 0, 90, 15], ["anD", 0, 62, 11.5], ["piD", 0, 95, 13], ["giD", 0, 130, 16], ["gpD", 0, 105, 12], ["omE", 0, 120, 16], ["coE", 0, 130, 16], ["puE", 0, 150, 15], ["enE", 1, 260, 24], ["omD", 0, 120, 16], ["coD", 0, 130, 16], ["puD", 0, 150, 15], ["enD", 1, 260, 24]]) M[n] = new Mola(x, k, c);
+  ["leE", 0, 90, 15], ["anE", 0, 62, 11.5], ["piE", 0, 95, 13], ["giE", 0, 130, 16], ["gpE", 0, 105, 12], ["leD", 0, 90, 15], ["anD", 0, 62, 11.5], ["piD", 0, 95, 13], ["giD", 0, 130, 16], ["gpD", 0, 105, 12], ["omE", 0, 120, 16], ["coE", 0, 130, 16], ["puE", 0, 150, 15], ["enE", 1, 260, 24], ["omD", 0, 120, 16], ["coD", 0, 130, 16], ["puD", 0, 150, 15], ["enD", 1, 260, 24],
+  ["ikE", 0, 110, 19], ["txE", 322, 120, 20], ["tyE", 700, 120, 20], ["deE", 0, 200, 22], ["ikD", 0, 110, 19], ["txD", 410, 120, 20], ["tyD", 700, 120, 20], ["deD", 0, 200, 22], ["vesgo", 0, 260, 26]]) M[n] = new Mola(x, k, c);
 const bocaM = BOCA.neutra.map(x => new Mola(x, 300, 30));
 const cabecaY = new Mola(0, 420, 26), cabecaX = new Mola(0, 300, 24);
 let relogio = 0, cena = "normal", t0 = 0, altura = 0, vel = 0, pulos = [], fase = acaso() * 6, faseRabo = 0, respiro = 0, ritmo = 1.7, folego = 1, tremor = 0, gotas = [], pousou = 0;
@@ -339,7 +371,7 @@ let proxPisca = 1.4, piscaEm = -9, piscaDupla = false, proxOlhar = .8, mira = [0
 const nec = {x: 0, y: 0, vx: 0, vy: 0};
 const alvo = {};                                // o que a atuação pede neste instante
 function limpaAlvo() { Object.assign(alvo, {guinada: 0, inclina: 0, giro: 0, cx: 0, cy: 0, perto: 1, lado: 0, torce: 0, arrepio: 0, fundo: 0, orelE: 0, orelD: 0, dobE: 0, dobD: 0, amassa: 1, olharX: 0, olharY: 0, pupila: 1, fenda: 1, cima: 0, baixo: 0, arco: 0, bravo: 0,
-  amor: 0, pede: 0, agua: 0, corado: 0, rugas: 0, lingua: 0, presas: .8, focinho: 0, bochecha: 0, cenho: 0, almofada: 0, chia: 0, canino: 0, raboBase: 0, raboCurva: 0, raboAmp: .22, leE: 0, anE: 0, piE: 0, giE: 0, gpE: 0, leD: 0, anD: 0, piD: 0, giD: 0, gpD: 0, omE: 0, coE: 0, puE: 0, enE: 1, omD: 0, coD: 0, puD: 0, enD: 1,
+  amor: 0, pede: 0, agua: 0, corado: 0, rugas: 0, lingua: 0, presas: .8, focinho: 0, bochecha: 0, cenho: 0, almofada: 0, chia: 0, canino: 0, raboBase: 0, raboCurva: 0, raboAmp: .22, leE: 0, anE: 0, piE: 0, giE: 0, gpE: 0, leD: 0, anD: 0, piD: 0, giD: 0, gpD: 0, omE: 0, coE: 0, puE: 0, enE: 1, omD: 0, coD: 0, puD: 0, enD: 1, ikE: 0, txE: 322, tyE: 700, deE: 0, ikD: 0, txD: 410, tyD: 700, deD: 0, vesgo: 0, achata: 1, frente: false, bicho: null,
   boca: "neutra", fechaE: 0, fechaD: 0, raboVel: 1.6, respira: 1, ritmo: 1.75, pisca: true, vaga: 1, tremor: 0}); }
 const pulo = (quando, alto) => pulos.push({t: t0 + quando, alto, feito: false});
 function massagem(t, vel, quanto, de = 0) {      // amassar pãozinho: as patas da frente alternam
@@ -417,8 +449,86 @@ const CENA = {
     alvo.boca = b > .2 ? "bocejo" : "sono"; alvo.inclina = -.20 * b + .10 * d - .07 * cab * (1 - s) + .22 * s + .02 * r * s; alvo.cy = -8 * b + 13 * d - 8 * cab + 30 * s - 5 * r * s; alvo.giro = .05 * b + .14 * s; alvo.orelE = .22 * b + .30 * s; alvo.orelD = .22 * b + .40 * s; alvo.lingua = b * .6;
     alvo.fechaE = alvo.fechaD = max(sv(.3, .8, b), janela(t, 1, 2.45, .25), sv(2.2, 2.45, t) * mix(.5, 1, sv(2.7, 3.1, t)) * (1 - .55 * cab), s); alvo.arco = b * .5; alvo.cima = .4 * sv(0, .5, t); alvo.presas = 1; alvo.rugas = .3 * b; alvo.raboAmp = .07; alvo.raboVel = .8; alvo.raboCurva = .5 * s; alvo.raboBase = .12 * s; alvo.respira = 1 + 2.4 * s + b; alvo.ritmo = mix(1.7, 1.25, s); alvo.fundo = 8 * s; alvo.lado = 6 * s; alvo.pisca = false; alvo.vaga = 0;
   }};
+// ---------------------------------------------------------------- manias: o que ele faz quando está parado
+function cabecaEm(x, y) {                      // onde um ponto do rosto está na tela agora (a mesma conta do desenho)
+  const X = x - 368, Y = y - 535, m = max(0, 1 - (X / 255) ** 2 - (Y / 215) ** 2), z = 165 * m ** .7 + 34 * exp(-(((x - 367) / 70) ** 2) - ((y - 588) / 48) ** 2), cy = cos(M.guinada.x), sy = sin(M.guinada.x), z2 = z * cy - X * sy;
+  const k = M.perto.x * (1 + z2 * .00022), vx = (X * cy + z * sy) * k, vy = (Y * cos(M.inclina.x) + z2 * sin(M.inclina.x)) * k - 133, c = cos(M.giro.x), s = sin(M.giro.x);
+  return [368 + vx * c - vy * s + cabecaX.x + M.cx.x, 668 + vx * s + vy * c + cabecaY.x + M.cy.x];
+}
+const ROTA = [[0, 930, 300], [1.5, 668, 240], [2.7, 430, 150], [3.8, 178, 236], [5.0, 96, 470], [6.2, 150, 634], [7.0, 168, 640], [7.25, 250, 420], [7.6, 330, 470]];
+function voa(t) {                              // o caminho do vaga-lume, com um tremidinho de inseto
+  let i = 0; while (i < ROTA.length - 2 && t > ROTA[i + 1][0]) i++; const a = ROTA[i], b = ROTA[i + 1], q = sv(a[0], b[0], t), nariz = cabecaEm(367, 566), pousa = sv(7.35, 7.95, t), foge = sv(9.5, 10.7, t) ** 1.6;
+  let x = mix(a[1], b[1], q), y = mix(a[2], b[2], q); const solto = 1 - pousa * (1 - sv(9.4, 9.6, t)); x += (sin(t * 5.1) * 13 + sin(t * 9.7) * 6) * solto; y += (sin(t * 6.3 + 1) * 12 + sin(t * 11.3) * 5) * solto;
+  return [mix(mix(x, nariz[0], pousa), 640, foge), mix(mix(y, nariz[1], pousa), -240, foge)];
+}
+// leva a pata até um ponto do desenho: q = quanto subiu, (x, y) = punho, vira = giro da patinha
+function leva(l, q, x, y, vira = 0, abre = .25) {
+  const s = l === "E" ? -1 : 1, k = sv(.18, .8, q);
+  alvo["le" + l] = sv(0, .4, q); alvo["an" + l] = 2.1 * sv(.05, .85, q); alvo["pi" + l] = mix(-.9, abre, k); alvo["ik" + l] = k; alvo["tx" + l] = x; alvo["ty" + l] = y; alvo["gp" + l] = vira * k;
+  const p = sv(0, .35, q); alvo.lado -= s * 9 * p; alvo.torce -= s * .014 * p;
+}
+const MANIA = {
+  pao: [9.6, t => {                             // amassar pãozinho: uma pata aperta e abre os dedos enquanto a outra sobe, bem devagar, ronronando
+    const q = sv(0, .7, t) * (1 - sv(8.5, 9.3, t)), v = 4.1, passo = d => { const u = ((t * v / (2 * PI) + d) % 1 + 1) % 1; return sv(0, .20, u) * (1 - sv(.30, .52, u)); }, a = passo(0) * q, b = passo(.5) * q, m = b - a, fecha = 1 - .42 * janela(t, 3.6, 6.2, .8);
+    for (const [l, k, s] of [["E", a, -1], ["D", b, 1]]) { alvo["le" + l] = k; alvo["an" + l] = 1.12 * k; alvo["pi" + l] = -.42 * k; alvo["de" + l] = q * (1 - k) * .9 - .5 * k; }
+    alvo.lado = 13 * m; alvo.torce = .026 * m; alvo.giro = .050 * m + .02 * q; alvo.cy = (9 + 4 * abs(m)) * q; alvo.inclina = .10 * q; alvo.guinada = .05 * m; alvo.fundo = 4 * q;
+    alvo.fechaE = alvo.fechaD = fecha * q; alvo.arco = .15 * q; alvo.boca = "contente"; alvo.bochecha = 3 * q; alvo.corado = .5 * q; alvo.orelE = (.10 - .03 * m) * q; alvo.orelD = (.10 + .03 * m) * q;
+    alvo.raboAmp = .26; alvo.raboVel = 1.7; alvo.raboCurva = -.30 * q; alvo.tremor = .20 * q; alvo.respira = 1.5; alvo.ritmo = 1.7; alvo.pisca = false; alvo.vaga = 0;
+  }],
+  lambe: [11.4, t => {                          // lamber a pata e passar no rosto. A lambida acontece atrás da patinha: o que se vê é a cabeça subindo e descendo junto dela
+    const q = sv(0, .75, t) * (1 - sv(10.3, 11.0, t)), esf = janela(t, 3.7, 6.7, .45), lam = janela(t, .8, 3.7, .3) + janela(t, 6.7, 10.2, .3), u = (max(0, t - .9) / .62) % 1, [l, o, s] = outra ? ["D", "E", -1] : ["E", "D", 1];
+    const puxa = lam * sv(0, .52, u) * (1 - sv(.56, 1, u)), c = lim((t - 3.95) / 1.25, 0, 2) % 1, desce = esf * sv(.18, .72, c) * (1 - sv(.80, 1, c)), alto = esf * (1 - desce), lado = d => 367 - s * d;
+    alvo.frente = q > .02; leva(l, q, mix(lado(10), mix(lado(112), lado(66), desce), esf), mix(649 - 10 * puxa, mix(596, 676, desce), esf), mix(.10 - .05 * puxa, mix(.62, .30, desce), esf));
+    alvo.cy = (25 - 17 * puxa) * q + 15 * alto; alvo.inclina = (.17 - .14 * puxa) * q + .06 * alto; alvo.giro = s * (-.05 * q - .035 * puxa - .12 * alto - .04 * desce); alvo.guinada = s * (-.06 * q + .05 * esf); alvo.cx = -6 * s * q; alvo.perto = 1 + .02 * q; alvo.bochecha = 2.5 * puxa;
+    alvo["fecha" + l] = q * mix(.62 + .16 * puxa, .97, esf); alvo["fecha" + o] = q * mix(.62 + .16 * puxa, .80, esf); alvo.cima = .06 * q; alvo.arco = .2; alvo.olharY = .5 * q; alvo.boca = lam > .3 ? "sono" : "contente"; alvo.presas = 0;
+    alvo["orel" + l] = (.10 + .07 * puxa) * q + .30 * alto; alvo["dob" + l] = .45 * alto; alvo["orel" + o] = (.06 + .07 * puxa) * q; alvo.raboAmp = .20; alvo.raboVel = 1.5; alvo.raboCurva = .15 * q; alvo.pisca = false; alvo.vaga = 0; alvo.fundo = 5 * q;
+  }],
+  espreguica: [6.6, t => {                      // o corpo abaixa na frente, as patas esticam, bocejo de olho fechado, tremidinha e uma sacudida
+    const a = sv(.15, 1.2, t) * (1 - sv(3.7, 4.5, t)), b = janela(t, 1.1, 3.6, .5), x = janela(t, 2.0, 3.6, .4), s = janela(t, 4.6, 5.5, .2), pre = janela(t, 0, .5, .2);
+    alvo.achata = 1 - .115 * a + .02 * pre; alvo.enE = alvo.enD = 1 + .085 * a; alvo.omE = .06 * a; alvo.omD = -.06 * a; alvo.fundo = 14 * a; alvo.perto = 1 + .05 * a; alvo.cy = 26 * a - 16 * b - 4 * pre; alvo.inclina = .10 * a - .34 * b - .05 * pre;
+    alvo.fechaE = alvo.fechaD = max(sv(.4, 1.1, t) * (1 - sv(3.8, 4.2, t)), s); alvo.arco = .6 * b; alvo.boca = b > .2 ? "bocejo" : "contente"; alvo.lingua = .8 * b; alvo.presas = 1; alvo.rugas = .5 * b; alvo.bochecha = 3 * b; alvo.orelE = alvo.orelD = .34 * b + .10 * a; alvo.dobE = alvo.dobD = .15 * b;
+    alvo.giro = .05 * a + .10 * sin(t * 19) * s; alvo.guinada = .08 * sin(t * 19 + 1) * s; alvo.tremor = 1.1 * x; alvo.arrepio = .35 * x; alvo.raboBase = -.10 * a; alvo.raboCurva = .55 * a; alvo.raboAmp = mix(.22, .05, a); alvo.raboVel = mix(1.6, 6, x); alvo.respira = 1 + b; alvo.pisca = t > 5.4; alvo.vaga = 0;
+  }],
+  vagalume: [11.6, t => {                       // um vaga-lume passa; ele acompanha, dá uma patada, o bichinho pousa no nariz e vai embora
+    const [x, y] = voa(t), n = cabecaEm(367, 560), q = sv(.4, 1.0, t), some = sv(10.5, 11.2, t), dx = lim((x - n[0]) / 330, -1, 1), dy = lim((y - n[1]) / 330, -1, 1), nariz = janela(t, 7.6, 9.55, .25), mira2 = janela(t, 5.5, 6.95, .4), tapa = janela(t, 6.72, 7.5, .16), olhar = q * (1 - some) * (1 - nariz);
+    alvo.bicho = t < 11 ? [x, y] : null; alvo.guinada = .36 * dx * olhar; alvo.inclina = (dy < 0 ? .26 : .20) * dy * olhar - .03 * nariz; alvo.olharX = .95 * dx * olhar; alvo.olharY = .9 * dy * olhar + .55 * nariz; alvo.vesgo = nariz; alvo.giro = .07 * dx * olhar + .05 * nariz;
+    alvo.pupila = 1 + .30 * q * (1 - some) - .12 * nariz; alvo.fechaE = alvo.fechaD = -.14 * q * (1 - some) - .05 * nariz; alvo.orelE = (-.10 - .06 * dx) * q * (1 - some); alvo.orelD = (-.10 + .06 * dx) * q * (1 - some);
+    alvo.cy = 14 * mira2 - 8 * tapa - 3 * nariz; alvo.lado = -6 * mira2 + 3.2 * sin(t * 17) * mira2 * (1 - tapa); alvo.fundo = 8 * mira2; alvo.boca = t > 9.9 && t < 10.9 ? "miau" : nariz > .4 ? "bico" : "neutra"; alvo.presas = .2;
+    if (t > 6.5 && t < 8.6) { alvo.frente = tapa > .05; leva("E", tapa, 176, 668, -2.5, .1); }
+    alvo.raboAmp = .20 + .35 * mira2; alvo.raboVel = 1.6 + 5 * mira2; alvo.respira = nariz > .5 ? .3 : 1; alvo.pisca = t > 10.6; alvo.vaga = 0;
+  }],
+  sacode: [3.0, t => {                          // sacode a cabeça inteira, com as orelhas batendo atrasadas, e lambe o nariz
+    const e = janela(t, .30, 1.45, .22), w = t * 2 * PI * 3.3, l = janela(t, 1.95, 2.55, .15);
+    alvo.guinada = .40 * sin(w) * e; alvo.giro = .13 * sin(w - .5) * e; alvo.lado = 5 * sin(w - .9) * e; alvo.orelE = .30 * sin(w - 1.5) * e + .08 * e; alvo.orelD = -.30 * sin(w - 1.5) * e + .08 * e; alvo.fechaE = alvo.fechaD = sv(.12, .32, t) * (1 - sv(1.5, 1.75, t)); alvo.cima = .1;
+    alvo.cy = 8 * e; alvo.inclina = .08 * e; alvo.arrepio = .45 * e; alvo.boca = l > .1 ? "contente" : "neutra"; alvo.lingua = l; alvo.pisca = t > 1.8; alvo.vaga = 0; alvo.raboAmp = .3; alvo.raboVel = 3;
+  }],
+  beijinho: [6.4, t => {                        // piscada lenta: é assim que gato diz que gosta de alguém
+    const q = sv(0, .7, t) * (1 - sv(5.6, 6.3, t)), f = .55 * sv(.8, 1.4, t) + .45 * sv(1.4, 2.0, t) - .45 * sv(2.5, 3.0, t) - .30 * sv(2.9, 3.6, t) + .75 * sv(3.7, 4.2, t) - sv(4.6, 5.5, t);
+    alvo.fechaE = alvo.fechaD = max(0, f); alvo.giro = .09 * q; alvo.inclina = -.04 * q + .05 * f; alvo.cy = 3 * f * q; alvo.boca = "contente"; alvo.bochecha = 3 * q; alvo.corado = .45 * q; alvo.pupila = 1 + .14 * q; alvo.orelE = .05 * f; alvo.orelD = .05 * f; alvo.tremor = .16 * q; alvo.raboAmp = .3; alvo.raboVel = 1.6; alvo.raboCurva = -.3 * q; alvo.pisca = false; alvo.vaga = 0; alvo.respira = 1.3;
+  }],
+  pesca: [9.4, t => {                           // pescando de sono: a cabeça vai caindo, ele acorda no susto e disfarça
+    const cai = (a, b) => sv(a, b, t) ** 1.7 * (1 - sv(b + .02, b + .16, t)), c = cai(.8, 3.1) + 1.25 * cai(4.2, 6.6), susto = janela(t, 3.12, 3.75, .1) + 1.2 * janela(t, 6.62, 7.5, .1), d = janela(t, 7.2, 8.9, .35), pesa = lim(sv(.2, 1.2, t) * .45 + c * .6, 0, 1) * (1 - susto) * (1 - sv(6.6, 6.8, t));
+    alvo.inclina = .30 * c - .08 * susto; alvo.cy = 34 * c - 9 * susto; alvo.giro = .13 * c * (t < 4 ? 1 : -1); alvo.lado = 7 * c * (t < 4 ? 1 : -1); alvo.fechaE = alvo.fechaD = pesa - .16 * min(1, susto); alvo.cima = .18 * (1 - susto) * (1 - sv(6.6, 6.9, t)); alvo.boca = susto > .3 ? "bico" : t > 7.4 ? "contente" : "sono";
+    alvo.orelE = .22 * c - .14 * susto; alvo.orelD = .22 * c - .14 * susto; alvo.pupila = 1 - .15 * susto; const o = t < 8.05 ? -1 : 1; alvo.guinada = .20 * o * d; alvo.olharX = .8 * o * d; alvo.raboAmp = .08 + .2 * susto; alvo.raboVel = 1 + 5 * susto; alvo.respira = 1.7; alvo.ritmo = 1.4; alvo.pisca = t > 7.6; alvo.vaga = 0;
+  }],
+  rabo: [7.2, t => {                            // descobre o próprio rabo mexendo e fica de olho nele
+    const q = sv(.5, 1.0, t) * (1 - sv(6.0, 6.7, t)), foge = janela(t, 3.4, 4.1, .25), p = sin(faseRabo - 2.4);
+    alvo.guinada = (.34 + .05 * p) * q; alvo.inclina = .15 * q; alvo.giro = (.10 + .05 * p) * q; alvo.olharX = (.75 + .2 * p) * q; alvo.olharY = (.55 - .15 * p) * q; alvo.pupila = 1 + .26 * q; alvo.fechaE = alvo.fechaD = -.10 * q; alvo.orelE = -.08 * q; alvo.orelD = (-.13 + .05 * p) * q; alvo.cy = 6 * q; alvo.lado = 7 * q;
+    alvo.raboAmp = mix(.5, .85, q) * (1 - .9 * foge); alvo.raboVel = mix(2.2, 3.4, q); alvo.raboBase = -.10 * q; alvo.boca = foge > .3 ? "bico" : "neutra"; alvo.pisca = t > 6.4 || t < .4; alvo.vaga = 0;
+  }],
+  esfrega: [7.4, t => {                         // chega pertinho e esfrega a cabeça e a bochecha na tela, de um lado e do outro
+    const q = sv(.1, .9, t) * (1 - sv(6.2, 7.0, t)), l = -sv(.7, 1.5, t) + 2 * sv(2.3, 3.4, t) - 2 * sv(4.1, 5.1, t) + sv(5.7, 6.5, t), rela = sin(t * 4.6) * q * abs(l);
+    alvo.perto = 1 + .16 * q; alvo.giro = .25 * l + .035 * rela; alvo.guinada = -.20 * l; alvo.cx = l < 0 ? -6 * l : 24 * l; alvo.cy = 26 * q + 6 * rela; alvo.inclina = .10 * q - .10 * abs(l); alvo.lado = 12 * l; alvo.torce = .02 * l;
+    alvo.fechaE = alvo.fechaD = max(sv(.6, 1.1, t) * (1 - sv(5.9, 6.4, t)), 0); alvo.arco = .5 * q; alvo.boca = "contente"; alvo.bochecha = 5 * q; alvo.corado = .55 * q; alvo.orelE = .10 * q + .04 * max(0, -l); alvo.orelD = .10 * q + .12 * max(0, l); alvo.dobE = .45 * max(0, -l); alvo.dobD = .25 * max(0, l);
+    alvo.tremor = .22 * q; alvo.raboAmp = .35; alvo.raboVel = 2.2; alvo.raboCurva = -.35 * q; alvo.respira = 1.5; alvo.pisca = false; alvo.vaga = 0;
+  }]};
+for (const n in MANIA) CENA[n] = MANIA[n][1];
+let folga = {lista: [], cada: 40}, proxMania = 1e9, ultima = "", outra = false;       // o que ele pode fazer sozinho e de quanto em quanto tempo
+function marcaMania(de = .7) { proxMania = relogio + folga.cada * (de + acaso() * .6); }
 function entra(nome) {
   cena = CENA[nome] ? nome : "normal"; t0 = relogio; pulos = []; manha = null; gotas = []; proxManha = max(proxManha, t0 + 4); proxPisca = max(proxPisca, t0 + 1.6);
+  if (cena === "normal") proxMania = max(proxMania, relogio + 5);
+  if (cena === "lambe") outra = !outra;
   if (cena === "feliz") pulo(.34, 11);
   if (cena === "festa") for (let k = 0; k < 30; k++) { pulo(k * 5.2 + .16, 52); pulo(k * 5.2 + .72, 34); }
   if (cena === "surpreso") pulo(.02, 74);
@@ -430,7 +540,10 @@ function corpoEm(x, y) {                         // a mesma conta do desenho, pa
 }
 const estado = {tronco: [0, 0, 0, 0], sx: 1, sy: 1};
 function passo(h) {
-  relogio += h; const t = relogio - t0; limpaAlvo(); CENA[cena](t);
+  relogio += h;
+  if (MANIA[cena] && relogio - t0 > MANIA[cena][0]) { entra("normal"); marcaMania(); }
+  if (cena === "normal" && !manha && folga.lista.length && relogio > proxMania) { const l = folga.lista.filter(n => n !== ultima || folga.lista.length < 2); entra(ultima = l[floor(acaso() * l.length)]); }
+  const t = relogio - t0; limpaAlvo(); CENA[cena](t);
   // vida própria: piscar, olhar em volta, mexer as orelhas
   if (alvo.pisca && relogio > proxPisca) { piscaEm = relogio; piscaDupla = acaso() < .22; proxPisca = relogio + 2.2 + acaso() * 3.6; }
   const p = relogio - piscaEm, pisca = p < .5 ? max(sv(0, .075, p) * (1 - sv(.10, .24, p)), piscaDupla ? sv(.27, .33, p) * (1 - sv(.36, .5, p)) : 0) : 0;
@@ -444,12 +557,13 @@ function passo(h) {
   for (const q of pulos) if (!q.feito) { const d = q.t - relogio; if (d < .13 && d > 0 && altura <= 0) agacha = 1; if (d <= 0) { q.feito = true; if (altura <= 1) { vel = sqrt(2 * 4300 * q.alto); altura = .01; M.amassa.v += 1.6; } } }
   if (altura > 0) { vel -= 4300 * h; altura += vel * h; if (altura <= 0) { altura = 0; M.amassa.v -= lim(-vel * .0034, 0, 3.4); M.raboLag.v -= vel * .006; M.orelE.v -= vel * .0034; M.orelD.v -= vel * .0034; pousou = relogio; vel = 0; } }
   if (altura <= 0) vel = 0;
-  alvo.amassa = agacha ? .87 : 1 + lim(vel * .00007, -.02, .07) * (altura > 0 ? 1 : 0);
+  alvo.amassa = alvo.achata * (agacha ? .87 : 1 + lim(vel * .00007, -.02, .07) * (altura > 0 ? 1 : 0));
   if (altura > 4) { alvo.enE *= 1.05; alvo.enD *= 1.05; }
   // orelhas e rabo ficam para trás do movimento
   const arrasta = lim(-nec.vy * .00022, -.22, .22); alvo.orelE += treme(0) - arrasta; alvo.orelD += treme(1) - arrasta; M.raboLag.alvo = lim(nec.vy * .00035 + nec.vx * .0006, -.4, .4);
   for (const n in M) if (n !== "raboLag" && n in alvo) M[n].alvo = alvo[n];
   if (cena === "feliz" || cena === "festa" || cena === "surpreso") M.cy.k = M.inclina.k = 260; else M.cy.k = M.inclina.k = cena === "bravo" ? 210 : 95;
+  const solta = cena === "sacode"; M.guinada.k = solta ? 1500 : 90; M.guinada.c = solta ? 46 : 15; M.giro.k = solta ? 1100 : 85; M.giro.c = solta ? 40 : 13;
   for (const l of ["E", "D"]) { const m = M["an" + l], antes = m.x; if (m.alvo < .05 && antes > .22 && antes + m.v * h <= .22) M.amassa.v -= .32; }
   for (const n in M) M[n].anda(h); for (const l of ["E", "D"]) { const m = M["an" + l]; if (m.x < 0) { m.x = 0; m.v = max(0, m.v); } }
   const B = BOCA[alvo.boca]; bocaM.forEach((m, i) => { m.alvo = B[i]; m.anda(h); });
@@ -462,7 +576,7 @@ function passo(h) {
   estado.fechaE = max(alvo.fechaE, pisca); estado.fechaD = max(alvo.fechaD, pisca); if (alvo.fechaE < 0 && !pisca) estado.fechaE = alvo.fechaE; if (alvo.fechaD < 0 && !pisca) estado.fechaD = alvo.fechaD;
   abre[0] += (1 - estado.fechaE - abre[0]) * min(1, h * (pisca ? 60 : 24)); abre[1] += (1 - estado.fechaD - abre[1]) * min(1, h * (pisca ? 60 : 24));
 }
-let faseVel = 1.6, sobra = 0; const abre = [1, 1];
+let faseVel = 1.6, sobra = 0; const abre = [1, 1], naFrente = [false, false];
 function confere() {                            // um número inválido faria uma parte do gatinho sumir: volta ao repouso
   const bom = Number.isFinite; for (const n in M) if (!bom(M[n].x) || !bom(M[n].v)) { M[n].x = bom(alvo[n]) ? alvo[n] : 0; M[n].v = 0; }
   for (const m of [cabecaX, cabecaY]) if (!bom(m.x) || !bom(m.v)) m.x = m.v = m.alvo = 0; for (const c of ["x", "y", "vx", "vy"]) if (!bom(nec[c])) nec[c] = 0;
@@ -476,13 +590,13 @@ for (const n of ["tronco", "corpo", "rabo", "cabeca", "pernas", "bracos", "palma
 function desenha() {
   const W = tela.width, H = tela.height; gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
   const E = {abreE: abre[0], abreD: abre[1], relogio, tremeluz: M.agua.x, boca: bocaM.map(m => m.x), gotas: gotas.map(g => [(relogio - g.t) / 2.3, g.x, g.y, g.dx]).filter(g => g[0] > 0 && g[0] < 1)};
-  for (const n of ["cima", "baixo", "arco", "bravo", "olharX", "olharY", "pupila", "fenda", "amor", "pede", "agua", "corado", "rugas", "lingua", "presas", "focinho", "chia", "canino"]) E[n] = M[n].x;
+  for (const n of ["cima", "baixo", "arco", "bravo", "olharX", "olharY", "pupila", "fenda", "amor", "pede", "agua", "corado", "rugas", "lingua", "presas", "focinho", "chia", "canino", "vesgo"]) E[n] = M[n].x;
   E.amor = max(0, E.amor); E.pede = lim(E.pede, 0, 1.12); E.lingua = lim(E.lingua, 0, 1.1); desenhaRosto(E);
   // rabo: onda que anda da base para a ponta
   const A = M.raboAmp.x, base = M.raboBase.x + M.raboLag.x * .4, cv = M.raboCurva.x;
   RABO.dobra(s => base * sv(0, .3, s) + cv * s * s + M.raboLag.x * s + A * sin(faseRabo - s * 2.6) * s ** 1.15 + A * .35 * sin(faseRabo * .53 - s * 1.7) * s, () => 1, 0, 0, -.62 * max(0, M.arrepio.x));
   for (const [i, l] of [[0, "E"], [1, "D"]]) { const o = M["om" + l].x, c = M["co" + l].x, p = M["pu" + l].x, e = M["en" + l].x;
-    PATA[i].dobra(s => o * sv(.02, .28, s) + c * sv(.30, .62, s) + p * sv(.66, .84, s), s => mix(1, e, janela(s, .02, .86, .14)) * (1 - .30 * lim(abs(c) / 2.15, 0, 1) * (1 - sv(.30, .5, s))), 0, -45 * lim(abs(c) / 2.15, 0, 1.1), lim(abs(c) * .11, 0, .24)); }
+    PATA[i].dobra(s => o * sv(.02, .28, s) + c * sv(.30, .62, s) + p * sv(.66, .84, s), s => mix(1, e, janela(s, .02, .86, .14)) * (1 - .30 * lim(abs(c) / 2.15, 0, 1) * (1 - sv(.30, .5, s))), 0, -45 * lim(abs(c) / 2.15, 0, 1.1), lim(abs(c) * .11, 0, .24), M["de" + l].x); }
   gl.uniform4fv(U.tronco, estado.tronco); gl.uniform4f(U.tronco2, estado.sx, estado.sy, 0, 0); gl.uniform3f(U.mundo, -altura, 0, 0);
   gl.uniform4f(U.cab, M.guinada.x, M.inclina.x, M.giro.x + tremor * sin(relogio * 97) * .002, M.perto.x);
   gl.uniform4f(U.cab2, cabecaX.x + M.cx.x + tremor * sin(relogio * 109) * .9, cabecaY.x + altura + M.cy.x, max(0, bocaM[6].x) * .20, M.bochecha.x);
@@ -491,32 +605,41 @@ function desenha() {
   const orelhas = (k, sobe, duro) => { gl.uniform4f(U.ore, M.orelE.x * k, M.orelD.x * k, M.dobE.x * k, M.dobD.x * k); gl.uniform4f(U.ore2, duro ? 0 : M.cenho.x, M.almofada.x, sobe, duro); };
   orelhas(topo.cabeca ? 0 : 1, 0, 0);
   pinta(v("costas").tex, GRADE, 0, {cor: v("costas").cor});
-  pinta(T.rabo, RABO, 0); pinta(T.tronco, GRADE, 0); const alta = ["E", "D"].map((l, i) => M["le" + l].x > .012 || M["an" + l].x > .02 ? braco(i) : null); pinta(r.semManga && (alta[0] ? r.semManga[0] : alta[1] && r.semManga[1]) || r.tex, GRADE, 0, {cor: r.cor});
-  for (const i of [0, 1]) if (alta[i]) pinta(r.pata || T.corpo, BRACO[i].cima, 0, {masc: i}); for (const i of [0, 1]) if (!alta[i]) pinta(r.pata || T.corpo, PATA[i], 0, {masc: i});
+  pinta(T.rabo, RABO, 0); pinta(T.tronco, GRADE, 0); const alta = ["E", "D"].map((l, i) => M["le" + l].x > .012 || M["an" + l].x > .02 ? braco(i) : null); const mexe = [0, 1].map(i => alta[i] || abs(M["om" + "ED"[i]].x) + abs(M["co" + "ED"[i]].x) + abs(M["pu" + "ED"[i]].x) > .04);        // a manga da pata que se mexe sai do lugar dela
+  pinta(r.semManga && (mexe[0] && mexe[1] ? r.semManga[2] : mexe[0] ? r.semManga[0] : mexe[1] && r.semManga[1]) || r.tex, GRADE, 0, {cor: r.cor});
+  for (const i of [0, 1]) if (alta[i]) pinta(r.ombro || T.corpo, BRACO[i].cima, 0, {masc: i}); for (const i of [0, 1]) if (!alta[i]) pinta(r.ombro || T.corpo, PATA[i], 0, {masc: i});
   pinta(v("capa").tex, GRADE, 0, {cor: v("costas").cor}); pinta(v("pescoco").tex, GRADE, 0, {cor: v("pescoco").cor});
-  for (const i of [0, 1]) if (alta[i]) {        // a pata erguida fica na frente do corpo e faz sombra nele (só onde há gatinho)
-    const a = alta[i], pele = r.pata || T.corpo, B = BRACO[i], de = k => i ? [0, 0, k] : [0, k, 0], palma = [0, 0, 112 / LW, 116 / LH]; gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, T.bracos);
+  const erguida = i => {                        // a pata erguida fica na frente do corpo e faz sombra nele (só onde há gatinho)
+    const a = alta[i], pele = r.pata || T.corpo, manga = (a.cai ? r.ombro : r.manga) || T.corpo, B = BRACO[i], de = k => i ? [0, 0, k] : [0, k, 0], palma = [0, 0, 112 / LW, 116 / LH], antebraco = k => a.baixo === B.tubo ? [k, i ? 0 : k * a.alto, i ? k * a.alto : 0] : [k, 0, 0]; gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, T.bracos);
     gl.blendFuncSeparate(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
-    for (const [x, y, k] of [[2, 4, .20], [4, 9, .17], [6, 15, .12], [8, 22, .08]]) { gl.uniform3f(U.mundo, y - altura, x, 0); const q = k * a.sombra; if (a.dobra > 0) pinta(pele, B.baixo, 0, {peso: [q * a.dobra, 0, 0]}); if (a.frente > 0) pinta(pele, B.pata, 0, {peso: de(q * a.frente)}); if (a.palma > 0) pinta(T.palma, B.palma, 0, {peso: [q * a.palma, 0, 0], caixa: palma}); }
+    for (const [x, y, k] of [[2, 4, .20], [4, 9, .17], [6, 15, .12], [8, 22, .08]]) { gl.uniform3f(U.mundo, y - altura, x, 0); const q = k * a.sombra; if (a.dobra > 0) pinta(manga, a.baixo, 0, {peso: antebraco(q * a.dobra)}); if (a.frente > 0) pinta(pele, B.pata, 0, {peso: de(q * a.frente)}); if (a.palma > 0) pinta(T.palma, B.palma, 0, {peso: [q * a.palma, 0, 0], caixa: palma}); }
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.uniform3f(U.mundo, -altura, 0, 0);
-    pinta(pele, B.baixo, 0, {peso: [1, 0, 0]}); if (a.frente > 0) pinta(pele, B.pata, 0, {peso: de(a.frente)}); if (a.palma > 0) pinta(T.palma, B.palma, 0, {peso: [a.palma, 0, 0], caixa: palma});
-  }
+    pinta(manga, a.baixo, 0, {peso: antebraco(1)}); if (a.frente > 0) pinta(pele, B.pata, 0, {peso: de(a.frente)}); if (a.palma > 0) pinta(T.palma, B.palma, 0, {peso: [a.palma, 0, 0], caixa: palma});
+  };
+  for (const i of [0, 1]) { if (alvo.frente && alta[i]) naFrente[i] = true; else if (!alta[i] || M["ik" + "ED"[i]].x < .25) naFrente[i] = false; if (alta[i] && !naFrente[i]) erguida(i); }
   if (topo.forro) { orelhas(0, 0, 1); pinta(topo.forro, GRADE, 1); orelhas(0, 0, 0); } pinta(topo.cabeca || T.cabeca, GRADE, 1, {orelhas: true}); pinta(texRosto, GRADE, 1, {caixa: CAIXA});
   pinta(v("rosto").tex, GRADE, 1, {cor: v("rosto").cor}); if (topo.cabeca) orelhas(0, 0, 1); pinta(topo.tex, GRADE, 1, {cor: topo.cor});
   if (topo.orelhas) { orelhas(.45, SOBE, 1); pinta(topo.orelhas, GRADE, 1, {orelhas: true}); }        // passando pelas aberturas do capacete
+  for (const i of [0, 1]) if (alta[i] && naFrente[i]) erguida(i);
+  if (alvo.bicho) {
+    const [x, y] = alvo.bicho, w = 62; desenhaBicho(); molda(BICHO, (a, b) => [x + (a / LW - .5) * 2 * w, y + (b / LH - .5) * 2 * w]);
+    gl.uniform4f(U.tronco, 0, 0, 0, 0); gl.uniform4f(U.tronco2, 1, 1, 0, 0); gl.uniform3f(U.mundo, 0, 0, 0); pinta(texBicho, BICHO, 0); }
 }
 return {
-  cara: entra, get cena() { return cena; }, get altura() { return altura; },
-  veste(itens) { for (const s in roupas) for (const x of [roupas[s].tex, roupas[s].pata, roupas[s].cabeca, roupas[s].orelhas, roupas[s].forro, ...(roupas[s].semManga || [])]) if (x) gl.deleteTexture(x); roupas = {}; for (const s in itens) if (itens[s] && itens[s].img) roupas[s] = {tex: textura(itens[s].img), cor: itens[s].hue ? matiz(itens[s].hue) : null};
+  cara: entra, manias(lista, cada) { folga = {lista: lista.filter(n => MANIA[n]), cada: max(3, cada)}; marcaMania(.4); }, get cena() { return cena; }, get altura() { return altura; },
+  veste(itens) { for (const s in roupas) for (const x of [roupas[s].tex, roupas[s].pata, roupas[s].manga, roupas[s].ombro, roupas[s].cabeca, roupas[s].orelhas, roupas[s].forro, ...(roupas[s].semManga || [])]) if (x) gl.deleteTexture(x); roupas = {}; for (const s in itens) if (itens[s] && itens[s].img) roupas[s] = {tex: textura(itens[s].img), cor: itens[s].hue ? matiz(itens[s].hue) : null};
     if (roupas.cabeca && itens.cabeca.cobre) {  // capacete: a cabeça vai sem as orelhas (e elas voltam por cima, no que tem aberturas)
       const c = document.createElement("canvas"), x = c.getContext("2d"); c.width = LW; c.height = LH; x.beginPath(); for (const [a, b] of CASCO) x.lineTo(a * LW / 100, b * LH / 100); x.clip(); x.drawImage(arte.cabeca, 0, 0, LW, LH); x.globalCompositeOperation = "source-atop";
       for (const [a, b, r] of [[163, 392, 96], [582, 414, 98]]) { const q = x.createRadialGradient(a, b, r * .62, a, b, r); q.addColorStop(0, "#0a0a0c"); q.addColorStop(1, "#0a0a0c00"); x.fillStyle = q; x.fillRect(a - r, b - r, 2 * r, 2 * r); }        // sombra no lugar das orelhas
       const f = document.createElement("canvas"), y = f.getContext("2d"); f.width = LW; f.height = LH; y.fillStyle = "#0a0a0c"; y.beginPath(); y.ellipse(381, 460, 234, 164, 0, 0, 7); y.fill(); roupas.cabeca.forro = textura(f);
       roupas.cabeca.cabeca = textura(c); if (itens.cabeca.orelhas) roupas.cabeca.orelhas = textura(itens.cabeca.orelhas); }
     if (roupas.roupa) { const c = document.createElement("canvas"); c.width = LW; c.height = LH; const x = c.getContext("2d"); x.drawImage(arte.corpo, 0, 0, LW, LH); if (itens.roupa.hue) x.filter = `hue-rotate(${itens.roupa.hue}deg)`; x.drawImage(itens.roupa.img, 0, 0, LW, LH); roupas.roupa.pata = textura(c);
+      const copia = f => { const d = document.createElement("canvas"), y = d.getContext("2d"); d.width = LW; d.height = LH; y.drawImage(c, 0, 0); f(y); return textura(d); };
+      roupas.roupa.manga = copia(y => y.drawImage(c, 0, 822, LW, 14, 0, 786, LW, 37));        // no cotovelo, só o tecido liso: a estampa do peito não sobe junto
+      roupas.roupa.ombro = copia(y => { const q = y.createLinearGradient(0, 816, 0, 836); q.addColorStop(0, "#000"); q.addColorStop(1, "#0000"); y.globalCompositeOperation = "destination-out"; y.fillStyle = q; y.fillRect(0, 0, LW, 836); });
       const x2 = document.createElement("canvas").getContext("2d", {willReadFrequently: true}); x2.canvas.width = LW; x2.canvas.height = LH; x2.drawImage(itens.roupa.img, 0, 0, LW, LH);
-      if (x2.getImageData(327, 912, 1, 1).data[3] > 128) roupas.roupa.semManga = [[240, 369], [369, 500]].map(([a, b]) => { const c = document.createElement("canvas"); c.width = LW; c.height = LH; const x = c.getContext("2d"), q = x.createLinearGradient(0, 838, 0, 862); q.addColorStop(0, "#0000"); q.addColorStop(1, "#000");
-        x.drawImage(itens.roupa.img, 0, 0, LW, LH); x.globalCompositeOperation = "destination-out"; x.fillStyle = q; x.fillRect(a, 838, b - a, 172); return textura(c); }); } },
+      if (x2.getImageData(327, 912, 1, 1).data[3] > 128) roupas.roupa.semManga = [[236, 369], [369, 504], [236, 504]].map(([a, b]) => { const c = document.createElement("canvas"); c.width = LW; c.height = LH; const x = c.getContext("2d"), q = x.createLinearGradient(0, 850, 0, 855), e = x.createLinearGradient(0, 806, 0, 852); q.addColorStop(0, "#0000"); q.addColorStop(1, "#000"); e.addColorStop(0, "#0000"); e.addColorStop(1, "#0007");
+        x.drawImage(itens.roupa.img, 0, 0, LW, LH); x.globalCompositeOperation = "source-atop"; x.fillStyle = e; x.fillRect(a, 806, b - a, 60); x.globalCompositeOperation = "destination-out"; x.fillStyle = q; x.fillRect(a, 838, b - a, 172); return textura(c); }); } },
   avanca(dt) {                                  // dois quadros podem chegar no mesmo instante (ou fora de ordem): sem tempo passado, nada anda
     sobra = min(sobra + (dt > 0 ? dt : 0), .1); if (!(sobra > 1 / 1000)) return;
     const n = Math.ceil(sobra * 240), h = sobra / n; sobra = 0; for (let i = 0; i < n; i++) passo(h); confere();
@@ -582,7 +705,7 @@ function camadasDaFoto(look) {                 // [arquivo, item, vai dentro do 
   return l;
 }
 function gatoVivo(poe, quadro) {               // quadro(altura): a que altura ele está do chão, a cada desenho
-  let tela = null, gato = null, foto = null, medidor = null, quer = false, look = {}, nome = "normal", vez = 0, perdas = 0, nitidez = 1;
+  let tela = null, gato = null, foto = null, medidor = null, quer = false, look = {}, nome = "normal", vez = 0, perdas = 0, nitidez = 1, manias = [[], 40];
   function mede() {
     if (!tela || !tela.clientWidth) return;
     const k = Math.min(2, window.devicePixelRatio || 1), l = Math.min(1400, Math.round(tela.clientWidth * k * nitidez)), a = Math.round(l * 1.4);
@@ -638,7 +761,7 @@ function gatoVivo(poe, quadro) {               // quadro(altura): a que altura e
         if (d > 110) lentos++;
         if (++vistos >= 60) { if (lentos > 45) { if (nitidez < .4) { para("lento"); return; } nitidez *= .6; mede(); } vistos = lentos = 0; }        // pesado: menos pontos
       }
-      if ((nome === "normal" || nome === "dormindo") && agora - pintado < 28) return;       // parado, 30 quadros bastam
+      if ((gato.cena === "normal" || gato.cena === "dormindo") && agora - pintado < 28) return;       // parado, 30 quadros bastam
       pintado = agora;
       gato.avanca(falta);
       falta = 0;
@@ -657,6 +780,7 @@ function gatoVivo(poe, quadro) {               // quadro(altura): a que altura e
       try { gato = Gatinho(minha, arte); } catch (e) { console.warn("Mascote:", e); }
       if (!gato) { para("webgl"); return; }
       gato.cara(nome);
+      gato.manias(...manias);
       arruma();
       gato.desenha();
       guardaFoto();
@@ -668,6 +792,11 @@ function gatoVivo(poe, quadro) {               // quadro(altura): a que altura e
     abre() { if (!quer) { quer = true; comeca(); } },
     fecha() { quer = false; tira(); guardaFoto(); },
     cara(n) { nome = n; if (gato) gato.cara(n); },
+    manias(lista, cada) {                      // o que ele faz sozinho quando está parado, e de quantos em quantos segundos
+      if (JSON.stringify([lista, cada]) === JSON.stringify(manias)) return;
+      manias = [lista, cada];
+      if (gato) gato.manias(lista, cada);
+    },
     veste(l) { const novo = JSON.stringify(l) !== JSON.stringify(look); look = l; if (novo) { if (gato) arruma(); else if (foto) fotografa(); } }
   };
 }

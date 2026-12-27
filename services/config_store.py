@@ -101,6 +101,8 @@ class Config:
     mascot_bubble: bool = True
     mascot_big_gift: int = 100         # moedas para contar como presente grande
     mascot_sleep: int = 5              # minutos sem novidade até dormir; 0 = nunca
+    mascot_habits_off: list = field(default_factory=list)   # manias desligadas (services/mascot.py: HABITS)
+    mascot_habit_every: int = 40       # segundos entre uma mania e outra
     goals_daily: bool = False          # guardar e zerar o placar das metas todo dia
     goals_daily_time: str = "06:00"
     goals_daily_from: str = ""         # não zera por um horário anterior a este momento
@@ -110,7 +112,7 @@ class Config:
     splitter_log: list[int] = field(default_factory=list)
 
 
-RANGES = {"tts_speed": (50, 200), "tts_volume": (0, 100), "tts_max_chars": (20, 500), "tts_fan_level": (1, 50), "mascot_big_gift": (1, 100_000), "mascot_sleep": (0, 120),
+RANGES = {"tts_speed": (50, 200), "tts_volume": (0, 100), "tts_max_chars": (20, 500), "tts_fan_level": (1, 50), "mascot_big_gift": (1, 100_000), "mascot_sleep": (0, 120), "mascot_habit_every": (10, 600),
           "overlay_jar_size": (70, 200), "overlay_jar_min": (1, 50_000), "overlay_jar_hue": (0, 359), "overlay_battle_hold": (0, 120), "overlay_battle_best_of": (0, 7),
           "overlay_neon_count": (1, 20), "overlay_neon_speed": (30, 300), "overlay_neon_back": (0, 100),
           "overlay_port": (80, 65535), "overlay_alert_min": (1, 50000), "overlay_alert_seconds": (2, 20),
@@ -127,6 +129,8 @@ def _valid(default, value, name: str = "") -> bool:
     if isinstance(default, dict):
         return isinstance(value, dict) and all(isinstance(k, str) and isinstance(v, dict) for k, v in value.items())
     if isinstance(default, list):
+        if not name.startswith("splitter_"):
+            return isinstance(value, list) and all(isinstance(v, str) for v in value)
         return (isinstance(value, list) and len(value) in (0, 2)
                 and all(isinstance(v, int) and v >= 0 for v in value))
     return isinstance(value, str)

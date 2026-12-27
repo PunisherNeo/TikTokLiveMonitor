@@ -14,7 +14,7 @@ from services.alert_sounds import KINDS, AlertSounds
 from services.battle_series import BEST_OF
 from services.config_store import Config, ConfigStore
 from services.gift_jar import FULL, notice_color
-from services.mascot import reaction
+from services.mascot import habit, reaction
 from services.neon_page import FONTS as NEON_FONTS
 from services.overlay import (BATTLE_LAYOUTS, GOAL_KINDS, NEON_SHOW, THEMES, OverlayServer, overlay_url, piece_size, valid_color,
                               valid_theme)
@@ -455,6 +455,7 @@ class OverlayPage(QFrame):
         self.jar_notice_show.clicked.connect(self.preview.show_jar_notice)
         self.mascot.changed.connect(self._save)
         self.mascot.test_requested.connect(self.show_reaction)
+        self.mascot.habit_requested.connect(self.show_habit)
         self.set_palette(palette)
         self.show_piece("tudo")
         self.apply_server()
@@ -539,6 +540,12 @@ class OverlayPage(QFrame):
             self.preview.react(data)
             if live and self.server.running:
                 self.server.react(data | {"text": "", "detail": ""})
+
+    def show_habit(self, key: str) -> None:
+        """Uma mania agora, na prévia e na live."""
+        self.preview.react(habit(key))
+        if self.server.running:
+            self.server.react(habit(key))
 
     def _show_size(self) -> None:
         self.size_label.setText(self.size_text())
