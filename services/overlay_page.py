@@ -1,7 +1,7 @@
 """A página que o OBS / TikTok LIVE Studio mostra. Um arquivo só, sem nada baixado de fora
 (menos a imagem do presente e as fotos de perfil, que vêm do TikTok). O fundo é transparente."""
 
-from services import battle_page, jar_page, mascot_page
+from services import battle_page, jar_page, mascot_page, neon_page
 
 PAGE = r"""<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><title>Overlay TikTok LIVE Monitor</title>
@@ -321,6 +321,7 @@ html[data-g=anonovo][data-v=tudo] #alerta { height: 16rem; }
 <div id="mascote" hidden></div>
 <div id="pote" hidden></div>
 <div id="batalha" hidden></div>
+<div id="neon" hidden></div>
 <div id="alerta" hidden></div>
 <script>
 "use strict";
@@ -446,6 +447,7 @@ function estado(s) {
   mascote(s.mascot);
   estadoDoPote(s.jar, s.mascot);
   batalha(s.battle);
+  neon(s.neon);
   document.documentElement.dataset.f = s.fundo || "";
   $("#top").hidden = !tem("top") || !s.top.length;
   const usadas = new Map();
@@ -569,4 +571,4 @@ canal.addEventListener("cai", e => presentesNoPote(JSON.parse(e.data)));
 canal.addEventListener("reacao", e => reagir(JSON.parse(e.data)));
 </script></body></html>
 """
-PAGE = PAGE.replace("/*MASCOTE*/", mascot_page.CSS + jar_page.CSS + battle_page.CSS).replace("//MASCOTE\n", mascot_page.JS + jar_page.JS + battle_page.JS)
+PAGE = PAGE.replace("/*MASCOTE*/", mascot_page.CSS + jar_page.CSS + battle_page.CSS + neon_page.CSS).replace("//MASCOTE\n", mascot_page.JS + jar_page.JS + battle_page.JS + neon_page.JS)

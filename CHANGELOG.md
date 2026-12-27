@@ -1,5 +1,11 @@
 # Novidades
 
+## 1.44.0
+
+- **Novo overlay: Painel Neon.** Um letreiro de neon em que os nomes do **Top gifters** e do **Top curtidas** passam da direita para a esquerda, com a posição e as moedas ou curtidas de cada um. Ele acende quando aparece o primeiro nome da live.
+- **Três links:** os dois juntos (em duas faixas ou revezando numa só), só o Top gifters e só o Top curtidas. Escolha em **Painel** e copie o link embaixo da prévia.
+- Dá para mudar a **fonte** (cinco de letreiro, mais as do seu computador), a **cor** de cada painel e dos nomes, a velocidade, o fundo escuro, a moldura e quantas pessoas aparecem.
+
 ## 1.43.1
 
 - **Mascote: o balão ficou bem mais perto da cabeça.** Sem chapéu, ele aparece logo acima das orelhas. Com chapéu, sobe só o necessário para não cobrir. A pontinha do balão também aponta para a cabeça dele.

@@ -12,10 +12,11 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QColorDialog, QComboBox,
 
 from services.alert_sounds import KINDS, AlertSounds
 from services.battle_series import BEST_OF
-from services.config_store import ConfigStore
+from services.config_store import Config, ConfigStore
 from services.gift_jar import FULL, notice_color
 from services.mascot import reaction
-from services.overlay import (BATTLE_LAYOUTS, GOAL_KINDS, THEMES, OverlayServer, overlay_url, piece_size, valid_color,
+from services.neon_page import FONTS as NEON_FONTS
+from services.overlay import (BATTLE_LAYOUTS, GOAL_KINDS, NEON_SHOW, THEMES, OverlayServer, overlay_url, piece_size, valid_color,
                               valid_theme)
 from ui.mascot_panel import MascotPanel
 from ui.overlay_preview import OverlayPreview
@@ -29,9 +30,12 @@ PIECES = {"tudo": ("Tudo junto", "As peças numa fonte só, do tamanho da tela d
           "meta": ("Barra de meta", "Quanto falta para a meta da live"),
           "batalha": ("Batalha", "A sua foto, a do oponente e os pontos da batalha ao vivo"),
           "mascote": ("Mascote", "O gatinho que reage a presentes, seguidores e batalhas"),
-          "pote": ("Pote", "Cada presente recebido cai num pote de vidro, que vai enchendo")}
-OWN_STYLE = ("batalha", "mascote", "pote")             # não seguem o layout nem entram no "Tudo junto"
+          "pote": ("Pote", "Cada presente recebido cai num pote de vidro, que vai enchendo"),
+          "neon": ("Painel Neon", "Um letreiro de neon com os nomes do Top gifters e do Top curtidas passando")}
+OWN_STYLE = ("batalha", "mascote", "pote", "neon")             # não seguem o layout nem entram no "Tudo junto"
 UPLOAD = "enviar"
+NEON_PANELS = {"neon": "Os dois juntos", "neon-gifters": "Só o Top gifters", "neon-curtidas": "Só o Top curtidas"}   # cada um é um link
+NEON_COLORS = {"gifters": "Top gifters", "likes": "Top curtidas", "names": "Nomes"}      # o que tem cor própria
 BACKGROUNDS = {"live": "Live", "escuro": "Escuro", "claro": "Claro"}
 HELP = ("<b>OBS:</b> Fontes &gt; + &gt; Navegador. Cole o link em URL e use a largura e a altura indicadas.<br><br>"
         "<b>TikTok LIVE Studio:</b> Adicionar fonte &gt; Link. Cole o link e ligue \"Resolução personalizada\" com o "
@@ -52,12 +56,12 @@ def _spin(low: int, high: int, value: int, step: int = 1, suffix: str = "") -> Q
     return box
 
 
-def _font_box(current: str) -> QComboBox:
-    """As duas fontes que vêm com o programa e as instaladas no computador, cada uma escrita nela mesma."""
+def _font_box(current: str, first: dict[str, str] | None = None) -> QComboBox:
+    """As fontes que vêm com o programa e as instaladas no computador, estas escritas nelas mesmas."""
     box = QComboBox()
-    box.addItem("Fredoka (arredondada)", "Fredoka")
-    box.addItem("Grandstander (divertida)", "Grandstander")
-    box.insertSeparator(2)
+    for family, about in {**(first or {}), "Fredoka": "arredondada", "Grandstander": "divertida"}.items():
+        box.addItem(f"{family} ({about})", family)
+    box.insertSeparator(box.count())
     for family in QFontDatabase.families(QFontDatabase.WritingSystem.Latin):
         if not family.startswith("@") and not QFontDatabase.isPrivateFamily(family) and QFontDatabase.isSmoothlyScalable(family):
             box.addItem(family, family)
@@ -241,6 +245,33 @@ class OverlayPage(QFrame):
         self._battle_colors = {"mine": valid_color(c.overlay_battle_mine), "rival": valid_color(c.overlay_battle_rival)}
         self.battle_replay = QPushButton("Ver o fim da batalha")
         self.battle_replay.setToolTip("Mostra o resultado na prévia ao lado")
+        self.neon_panel = QComboBox()
+        for key, name in NEON_PANELS.items():
+            self.neon_panel.addItem(name, key)
+        self.neon_panel.setFixedWidth(205)
+        self.neon_panel.setToolTip("Cada opção tem o seu link. Para usar os dois painéis separados na cena,\n"
+                                   "copie o link de um, depois escolha o outro e copie o link dele.")
+        self.neon_hint = QLabel("Cada opção tem o seu link: escolha aqui e copie embaixo da prévia.")
+        self.neon_hint.setObjectName("statLabel")
+        self.neon_hint.setWordWrap(True)
+        self.neon_show = QComboBox()
+        for key, name in NEON_SHOW.items():
+            self.neon_show.addItem(name, key)
+        self.neon_show.setCurrentIndex(max(0, self.neon_show.findData(c.overlay_neon_show)))
+        self.neon_show.setFixedWidth(205)
+        self.neon_count = _spin(1, 20, c.overlay_neon_count, 1, " pessoa(s)")
+        self.neon_font = _font_box(c.overlay_neon_font, {name: about.lower() for name, (about, *_rest) in NEON_FONTS.items()})
+        self.neon_speed = _spin(30, 300, c.overlay_neon_speed, 10, " %")
+        self.neon_back = _spin(0, 100, c.overlay_neon_back, 10, " %")
+        self.neon_back.setToolTip("O painel escuro atrás dos nomes. Em 0 %, só o neon aparece sobre a live.")
+        self.neon_frame = QCheckBox("Moldura de neon")
+        self.neon_frame.setChecked(c.overlay_neon_frame)
+        self.neon_values = QCheckBox("Mostrar as moedas e as curtidas")
+        self.neon_values.setChecked(c.overlay_neon_values)
+        self._neon_colors = {which: valid_color(getattr(c, f"overlay_neon_{which}")) for which in NEON_COLORS}
+        self.neon_buttons = {which: QPushButton("Escolher cor") for which in NEON_COLORS}
+        self.neon_buttons["names"].setToolTip("No branco, os nomes brilham na cor do painel")
+        self.neon_reset = QPushButton("Voltar às cores originais")
         self.goal_kind = QComboBox()
         for key, label in GOAL_KINDS.items():
             self.goal_kind.addItem(label, key)
@@ -289,6 +320,10 @@ class OverlayPage(QFrame):
             "aviso": self._section("Aviso de pote cheio", (
                 ("Texto", self.jar_notice), ("Fonte", self.jar_notice_font), ("Cor", self.jar_notice_color),
                 ("", self.jar_notice_show))),
+            "neon": self._section("Painel Neon", (
+                ("Painel", self.neon_panel), ("", self.neon_hint), ("Formato", self.neon_show), ("Quantidade", self.neon_count), ("Fonte", self.neon_font),
+                *((name, self.neon_buttons[which]) for which, name in NEON_COLORS.items()), ("", self.neon_reset),
+                ("Velocidade", self.neon_speed), ("Fundo escuro", self.neon_back), ("", self.neon_frame), ("", self.neon_values))),
             "geral": self._section("Conexão", (("Porta", self.port),))}
         self.mascot: MascotPanel = self._sections["mascote"]
         for section in self._sections.values():
@@ -400,6 +435,16 @@ class OverlayPage(QFrame):
         self.battle_mine.clicked.connect(lambda: self._pick_battle_color("mine", "Sua cor na batalha"))
         self.battle_rival.clicked.connect(lambda: self._pick_battle_color("rival", "Cor do oponente"))
         self.battle_replay.clicked.connect(self.preview.end_battle)
+        self.neon_panel.currentIndexChanged.connect(self._panel_changed)
+        for box in (self.neon_show, self.neon_font):
+            box.currentIndexChanged.connect(self._save)
+        for box in (self.neon_count, self.neon_speed, self.neon_back):
+            box.valueChanged.connect(self._save)
+        for check in (self.neon_frame, self.neon_values):
+            check.toggled.connect(self._save)
+        for which, button in self.neon_buttons.items():
+            button.clicked.connect(lambda _=False, w=which: self._pick_neon_color(w))
+        self.neon_reset.clicked.connect(self._reset_neon_colors)
         self.jar_title.textChanged.connect(self._save)
         self.jar_full.currentIndexChanged.connect(self._save)
         self.jar_empty.clicked.connect(self.empty_jar_requested)
@@ -497,7 +542,7 @@ class OverlayPage(QFrame):
 
     def _show_size(self) -> None:
         self.size_label.setText(self.size_text())
-        self.preview.show_view(self.piece, *self.piece_size())
+        self.preview.show_view(self.view(), *self.piece_size())
 
     def _show_help(self) -> None:
         QMessageBox.information(self, "Como usar o overlay", HELP)
@@ -534,14 +579,18 @@ class OverlayPage(QFrame):
     def link(self, view: str, studio: bool = False) -> str:
         return overlay_url(view, self.store.config.overlay_port, studio)
 
+    def view(self) -> str:
+        """O link da peça na tela: o Painel Neon tem um para cada opção."""
+        return self.neon_panel.currentData() if self.piece == "neon" else self.piece
+
     def piece_size(self) -> tuple[int, int]:
-        return piece_size(self.piece, self.store.config)
+        return piece_size(self.view(), self.store.config)
 
     def size_text(self) -> str:
         return "{} × {} px".format(*self.piece_size())
 
     def copy_link(self, studio: bool = False) -> None:
-        QGuiApplication.clipboard().setText(self.link(self.piece, studio))
+        QGuiApplication.clipboard().setText(self.link(self.view(), studio))
         button, text = (self.copy_studio, "LIVE Studio") if studio else (self.copy_obs, "OBS")
         button.setText("Copiado!")
         QTimer.singleShot(1500, button, lambda: button.setText(text))
@@ -576,6 +625,15 @@ class OverlayPage(QFrame):
         c.overlay_battle_wins = self.battle_wins.isChecked()
         c.overlay_battle_best_of = self.battle_best.currentData()
         c.overlay_battle_mine, c.overlay_battle_rival = self._battle_colors["mine"], self._battle_colors["rival"]
+        c.overlay_neon_show = self.neon_show.currentData()
+        c.overlay_neon_count = self.neon_count.value()
+        c.overlay_neon_font = self.neon_font.currentData()
+        c.overlay_neon_speed = self.neon_speed.value()
+        c.overlay_neon_back = self.neon_back.value()
+        c.overlay_neon_frame = self.neon_frame.isChecked()
+        c.overlay_neon_values = self.neon_values.isChecked()
+        for which, color in self._neon_colors.items():
+            setattr(c, f"overlay_neon_{which}", color)
         c.overlay_goal_kind = self.goal_kind.currentData()
         c.overlay_goal_target = self.goal_target.value()
         c.overlay_goal_title = self.goal_title.text().strip()
@@ -646,6 +704,26 @@ class OverlayPage(QFrame):
         for button, side in ((self.battle_mine, "mine"), (self.battle_rival, "rival")):
             button.setIcon(qta.icon("mdi6.circle", color=self._battle_colors[side]))
 
+    def _panel_changed(self, *_args) -> None:
+        self.neon_show.setEnabled(self.neon_panel.currentData() == "neon")       # o formato é só de quando vão juntos
+        self._show_size()
+
+    def _pick_neon_color(self, which: str) -> None:
+        color = QColorDialog.getColor(QColor(self._neon_colors[which]), self, f"Painel Neon: cor de {NEON_COLORS[which]}")
+        if color.isValid():
+            self._neon_colors[which] = color.name()
+            self._neon_icons()
+            self._save()
+
+    def _reset_neon_colors(self) -> None:
+        self._neon_colors = {which: getattr(Config, f"overlay_neon_{which}") for which in NEON_COLORS}
+        self._neon_icons()
+        self._save()
+
+    def _neon_icons(self) -> None:
+        for which, button in self.neon_buttons.items():
+            button.setIcon(qta.icon("mdi6.circle", color=self._neon_colors[which]))
+
     def set_color(self, color: str) -> None:
         self._color = valid_color(color)
         self.color.setIcon(qta.icon("mdi6.circle", color=self._color))
@@ -659,6 +737,8 @@ class OverlayPage(QFrame):
         self.jar_notice_color.setIcon(qta.icon("mdi6.circle", color=self._notice_color))
         self.jar_notice_show.setIcon(qta.icon("mdi6.play", color=palette.accent))
         self._battle_icons()
+        self._neon_icons()
+        self.neon_reset.setIcon(qta.icon("mdi6.restore", color=palette.accent))
         self.battle_replay.setIcon(qta.icon("mdi6.play", color=palette.accent))
         self.replay.setIcon(qta.icon("mdi6.replay", color=palette.accent))
         self.copy_obs.setIcon(qta.icon("mdi6.content-copy", color=palette.accent))

@@ -84,6 +84,16 @@ class Config:
     overlay_battle_hold: int = 10           # segundos na tela depois que a batalha acaba; 0 = até a próxima
     overlay_battle_wins: bool = False       # vitórias de cada lado contra o mesmo oponente
     overlay_battle_best_of: int = 3         # services/battle_series.py: BEST_OF
+    overlay_neon_show: str = "duas"         # services/overlay.py: NEON_SHOW
+    overlay_neon_count: int = 10
+    overlay_neon_font: str = "Tilt Neon"
+    overlay_neon_gifters: str = "#FF3DA5"   # cor de cada painel
+    overlay_neon_likes: str = "#22E0FF"
+    overlay_neon_names: str = "#FFFFFF"     # branco: o nome brilha na cor do painel
+    overlay_neon_speed: int = 100           # %
+    overlay_neon_back: int = 70             # fundo escuro, em %
+    overlay_neon_values: bool = True        # moedas e curtidas ao lado do nome
+    overlay_neon_frame: bool = True         # o tubo em volta
     # Mascote do overlay (services/mascot.py)
     mascot_look: dict = field(default_factory=dict)         # parte do corpo -> {"item", "hue"}
     mascot_looks: dict = field(default_factory=dict)        # visuais salvos pelo usuário: nome -> look
@@ -102,6 +112,7 @@ class Config:
 
 RANGES = {"tts_speed": (50, 200), "tts_volume": (0, 100), "tts_max_chars": (20, 500), "tts_fan_level": (1, 50), "mascot_big_gift": (1, 100_000), "mascot_sleep": (0, 120),
           "overlay_jar_size": (70, 200), "overlay_jar_min": (1, 50_000), "overlay_jar_hue": (0, 359), "overlay_battle_hold": (0, 120), "overlay_battle_best_of": (0, 7),
+          "overlay_neon_count": (1, 20), "overlay_neon_speed": (30, 300), "overlay_neon_back": (0, 100),
           "overlay_port": (80, 65535), "overlay_alert_min": (1, 50000), "overlay_alert_seconds": (2, 20),
           "overlay_top_count": (1, 10), "overlay_likes_count": (1, 10), "overlay_sound_volume": (0, 100), "overlay_goal_target": (1, 100_000_000),
           "resume_minutes": (0, 1440)}

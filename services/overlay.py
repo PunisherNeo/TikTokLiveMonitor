@@ -23,10 +23,11 @@ from services.gift_images import _safe_url
 from services.gift_jar import ART as JAR_ART, jar_state
 from services.likes import GiftBoard, LikeBoard, RankBoard
 from services.mascot import art as mascot_art, mascot_state
+from services.neon_page import FONTS as NEON_FONTS
 from services.overlay_page import PAGE
 from services.paths import resource_path
 
-VIEWS = ("alerta", "top", "curtidas", "meta", "batalha", "mascote", "pote", "tudo")
+VIEWS = ("alerta", "top", "curtidas", "meta", "batalha", "mascote", "pote", "neon", "neon-gifters", "neon-curtidas", "tudo")
 # O TikTok LIVE Studio não aceita "localhost" nem 127.0.0.1 como link: exige um nome com ponto.
 # localtest.me é um domínio público que sempre aponta para o próprio computador (127.0.0.1).
 STUDIO_HOST = "localtest.me"
@@ -43,13 +44,16 @@ THEMES = {"padrao": ("Padrão", DEFAULT_COLOR), "gatinhos": ("Gatinhos neon", "#
           "fofo": ("Gatinho fofo", "#C2553D"), "fofoneon": ("Gatinho fofo neon", "#A23BFF"),
           "clean": ("Clean", "#FF9BDD"), "anonovo": ("Ano Novo", "#FFD35C")}
 CLEAN = ("clean", "anonovo")             # sem painel, direto sobre a live
+# O Painel Neon tem três links: os dois juntos (num destes formatos) e cada lista sozinha.
+NEON_SHOW = {"duas": "Em duas faixas", "reveza": "Revezando numa faixa"}
 BATTLE_LAYOUTS = {"fotos": "Pontos embaixo das fotos", "linha": "Tudo em linha"}
 # As únicas imagens e fontes que o servidor entrega: nome no link -> arquivo.
 ART = {f"{font}.woff2": f"assets/overlay/{font}.woff2" for font in ("fredoka", "grandstander")} | {
     f"{name}.webp": f"assets/overlay/gatinhos/{name}.webp" for name in ("gatinha", "novelo")} | {
     f"{name}.webp": f"assets/overlay/fofo/{name}.webp" for name in (
         "fofo", "fofo-neon", "fofo-olhos", "fofo-papel", "fofo-anonovo")} | mascot_art() | JAR_ART | {
-    "batalha-eu.webp": "assets/overlay/mascote/mini/v2-feliz.webp", "batalha-rival.webp": "assets/overlay/mascote/mini/v2-bravo.webp"}
+    "batalha-eu.webp": "assets/overlay/mascote/mini/v2-feliz.webp", "batalha-rival.webp": "assets/overlay/mascote/mini/v2-bravo.webp"} | {
+    f"{file}.woff2": f"assets/overlay/neon/{file}.woff2" for _name, file, _size, _caps in NEON_FONTS.values()}
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
@@ -73,6 +77,8 @@ def piece_size(piece: str, config) -> tuple[int, int]:
     if piece == "batalha":
         extra = 25 * config.overlay_battle_names + 32 * config.overlay_battle_wins
         return (900, 215) if config.overlay_battle_layout == "linha" else (700, 335 + extra)
+    if piece.startswith("neon"):
+        return 1000, 300 if piece == "neon" and config.overlay_neon_show != "reveza" else 150
     theme = valid_theme(config.overlay_theme)
     cats = theme in ("gatinhos", "fofo", "fofoneon")         # os bichos passam da borda do painel
     if piece in ("top", "curtidas"):
@@ -112,6 +118,18 @@ def battle_state(config, battle: BattleUpdate | None, username: str = "",
             "wins": {"mine": wins[0], "theirs": wins[1], "best": best} if config.overlay_battle_wins else None}
 
 
+def neon_state(config, gifters: RankBoard | None, likes: RankBoard | None) -> dict[str, Any]:
+    """O letreiro com os nomes passando."""
+    width, height = piece_size("neon", config)
+    _label, _file, size, caps = NEON_FONTS.get(config.overlay_neon_font, ("", "", 1, True))
+    return {"show": config.overlay_neon_show if config.overlay_neon_show in NEON_SHOW else "duas", "width": width, "height": height,
+            "font": config.overlay_neon_font, "size": size, "caps": caps, "speed": config.overlay_neon_speed,
+            "back": config.overlay_neon_back, "values": config.overlay_neon_values, "frame": config.overlay_neon_frame,
+            "colors": {"gifters": valid_color(config.overlay_neon_gifters), "likes": valid_color(config.overlay_neon_likes)},
+            "names": valid_color(config.overlay_neon_names),
+            "gifters": _ranked(gifters, config.overlay_neon_count, False), "likes": _ranked(likes, config.overlay_neon_count, False)}
+
+
 def example_battle(mine: int = 1240, theirs: int = 980, ended: bool = False, number: int = 0) -> BattleUpdate:
     """Uma batalha de mentira, entre dois gatinhos."""
     face = lambda user, name, art: Participant(user, name, name.casefold(), None, f"/arte/{art}.webp")
@@ -136,6 +154,7 @@ def build_state(config, stats: SessionStats, gifters: RankBoard, likes: RankBoar
         "likes_photos": config.overlay_likes_photos, "likes_in_all": config.overlay_likes_in_all,
         "likes": _ranked(likes, config.overlay_likes_count, config.overlay_likes_photos),
         "mascot": mascot_state(config), "jar": jar_state(config), "battle": battle_state(config, battle, username, wins),
+        "neon": neon_state(config, gifters, likes),
         "goal": {"title": title, "value": value, "target": step * (laps + 1), "laps": laps},
     }
 
