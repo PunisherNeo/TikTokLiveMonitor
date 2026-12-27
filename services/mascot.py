@@ -157,4 +157,4 @@ def mascot_state(config) -> dict[str, Any]:
     for slot, worn in look.items():
         if "color" in worn:
             worn["base"] = TINTS[slot][worn["item"]]
-    return {"look": look, "sleep": config.mascot_sleep, "habits": habits_on(config), "every": config.mascot_habit_every}
+    return {"look": look, "sleep": config.mascot_sleep, "habits": habits_on(config), "every": config.mascot_habit_minutes * 60}

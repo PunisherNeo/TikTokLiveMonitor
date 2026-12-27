@@ -1,5 +1,10 @@
 # Novidades
 
+## 1.45.1
+
+- **Mascote: o tempo das manias agora é em minutos,** de 1 minuto a 2 horas. Vem em 2 minutos de fábrica. Quem já tinha mudado o tempo em segundos fica com o valor em minutos, arredondado para cima.
+- **Som novo na biblioteca:** heart_me, em Interações > **Da biblioteca** > Padrão.
+
 ## 1.45.0
 
 - **Mascote: nove manias para quando ele está parado.** Amassar pãozinho, lamber a patinha, esfregar a cabeça na tela, espreguiçar e bocejar, caçar um vaga-lume, vigiar o próprio rabo, piscada lenta, pescar de sono e sacudir a cabeça. Ele faz sozinho, e o gatinho do pote também.

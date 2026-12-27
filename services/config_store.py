@@ -102,7 +102,7 @@ class Config:
     mascot_big_gift: int = 100         # moedas para contar como presente grande
     mascot_sleep: int = 5              # minutos sem novidade até dormir; 0 = nunca
     mascot_habits_off: list = field(default_factory=list)   # manias desligadas (services/mascot.py: HABITS)
-    mascot_habit_every: int = 40       # segundos entre uma mania e outra
+    mascot_habit_minutes: int = 2      # minutos entre uma mania e outra
     goals_daily: bool = False          # guardar e zerar o placar das metas todo dia
     goals_daily_time: str = "06:00"
     goals_daily_from: str = ""         # não zera por um horário anterior a este momento
@@ -112,7 +112,7 @@ class Config:
     splitter_log: list[int] = field(default_factory=list)
 
 
-RANGES = {"tts_speed": (50, 200), "tts_volume": (0, 100), "tts_max_chars": (20, 500), "tts_fan_level": (1, 50), "mascot_big_gift": (1, 100_000), "mascot_sleep": (0, 120), "mascot_habit_every": (10, 600),
+RANGES = {"tts_speed": (50, 200), "tts_volume": (0, 100), "tts_max_chars": (20, 500), "tts_fan_level": (1, 50), "mascot_big_gift": (1, 100_000), "mascot_sleep": (0, 120), "mascot_habit_minutes": (1, 120),
           "overlay_jar_size": (70, 200), "overlay_jar_min": (1, 50_000), "overlay_jar_hue": (0, 359), "overlay_battle_hold": (0, 120), "overlay_battle_best_of": (0, 7),
           "overlay_neon_count": (1, 20), "overlay_neon_speed": (30, 300), "overlay_neon_back": (0, 100),
           "overlay_port": (80, 65535), "overlay_alert_min": (1, 50000), "overlay_alert_seconds": (2, 20),
@@ -164,6 +164,9 @@ class ConfigStore:
         for item in fields(Config):
             if item.name in raw and item.name not in ALWAYS_ON and _valid(getattr(config, item.name), raw[item.name], item.name):
                 setattr(config, item.name, raw[item.name])
+        seconds = raw.get("mascot_habit_every")                        # na 1.45.0 o tempo das manias era em segundos (40 de fábrica)
+        if "mascot_habit_minutes" not in raw and type(seconds) is int and 10 <= seconds <= 600 and seconds != 40:
+            config.mascot_habit_minutes = -(-seconds // 60)
         if config.theme not in ("dark", "light"):
             config.theme = "dark"
         return config

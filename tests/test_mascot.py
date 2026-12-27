@@ -88,7 +88,7 @@ def test_only_one_mascot(window, wait, monkeypatch):  # noqa: F811
     path.write_text(json.dumps({"mascot_version": "v1", "mascot_look": look, "mascot_sleep": 9}), encoding="utf-8")
     old = ConfigStore(path)
     assert not hasattr(old.config, "mascot_version") and old.config.mascot_look == look and old.config.mascot_sleep == 9
-    assert mascot.mascot_state(old.config) == {"look": look, "sleep": 9, "habits": list(mascot.HABITS), "every": 40}
+    assert mascot.mascot_state(old.config) == {"look": look, "sleep": 9, "habits": list(mascot.HABITS), "every": 120}
     old.save()
     assert "mascot_version" not in json.loads(path.read_text(encoding="utf-8"))
     assert not [name for name in mascot.art() if name.startswith("m-cara-")] and "poeVersao" not in PAGE
@@ -197,6 +197,16 @@ def test_habits_match_the_engine():
     assert mascot.habits_on(config) == list(mascot.HABITS)
 
 
+@pytest.mark.parametrize("saved, minutes", [
+    ({}, 2), ({"mascot_habit_every": 40}, 2), ({"mascot_habit_every": 30}, 1), ({"mascot_habit_every": 61}, 2),
+    ({"mascot_habit_every": 600}, 10), ({"mascot_habit_every": "x"}, 2), ({"mascot_habit_every": 600, "mascot_habit_minutes": 45}, 45)])
+def test_habit_time_moved_to_minutes(tmp_path, saved, minutes):
+    """Quem ajustou o tempo em segundos na 1.45.0 fica com o minuto mais próximo, para cima."""
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps(saved), encoding="utf-8")
+    assert ConfigStore(path).config.mascot_habit_minutes == minutes
+
+
 def test_habits_panel(window, wait):  # noqa: F811
     window.open_overlay_page()
     page = window.overlay_page
@@ -204,13 +214,13 @@ def test_habits_panel(window, wait):  # noqa: F811
     page.piece_buttons["mascote"].click()
     preview = Listener(page.preview.server.port)
     assert wait(lambda: preview.last("estado") is not None)
-    assert all(check.isChecked() for check in panel.habit_checks.values()) and panel.every.value() == 40
+    assert all(check.isChecked() for check in panel.habit_checks.values()) and panel.every.value() == 2
     panel.habit_checks["vagalume"].setChecked(False)
-    panel.every.setValue(90)
-    assert wait(lambda: preview.last("estado")["mascot"]["every"] == 90)
+    panel.every.setValue(15)
+    assert wait(lambda: preview.last("estado")["mascot"]["every"] == 15 * 60)
     assert "vagalume" not in preview.last("estado")["mascot"]["habits"] and "pao" in preview.last("estado")["mascot"]["habits"]
     saved = ConfigStore(window.store.path).config
-    assert (saved.mascot_habits_off, saved.mascot_habit_every) == (["vagalume"], 90)
+    assert (saved.mascot_habits_off, saved.mascot_habit_minutes) == (["vagalume"], 15)
     panel.habit_buttons["pao"].click()                                  # overlay desligado: só na prévia
     assert wait(lambda: (preview.last("reacao") or {}).get("face") == "pao") and not page.server.running
     page.enabled.setChecked(True)

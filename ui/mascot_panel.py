@@ -188,11 +188,10 @@ class MascotPanel(QWidget):
             self.habit_checks[habit], self.habit_buttons[habit] = check, play
         layout.addLayout(habits)
         self.every = _Spin()
-        self.every.setRange(10, 600)
-        self.every.setSingleStep(5)
-        self.every.setSuffix(" s")
-        self.every.setValue(store.config.mascot_habit_every)
-        self.every.setToolTip("Tempo médio entre uma mania e outra, quando não tem nenhuma reação acontecendo")
+        self.every.setRange(1, 120)
+        self.every.setSuffix(" min")
+        self.every.setValue(store.config.mascot_habit_minutes)
+        self.every.setToolTip("Tempo médio entre uma mania e outra. Se for maior que o tempo de dormir, numa live parada ele cochila antes")
         self.every.setButtonSymbols(QSpinBox.NoButtons)
         self.every.setFixedWidth(120)
         self.every.setAccessibleName("Fazer uma mania a cada")
@@ -355,7 +354,7 @@ class MascotPanel(QWidget):
         config.mascot_big_gift, config.mascot_sleep = self.big.value(), self.sleep.value()
         config.mascot_bubble = self.bubble.isChecked()
         config.mascot_habits_off = [habit for habit, check in self.habit_checks.items() if not check.isChecked()]
-        config.mascot_habit_every = self.every.value()
+        config.mascot_habit_minutes = self.every.value()
         self.changed.emit()
 
     def set_palette(self, palette: Palette) -> None:
