@@ -1,5 +1,10 @@
 # Novidades
 
+## 1.46.1
+
+- **O programa não abre mais duplicado.** Se ele já estiver aberto, clicar de novo no ícone só traz a janela para a frente, mesmo que ela esteja minimizada. Vale também para vários cliques seguidos enquanto ele ainda está abrindo.
+- Se o programa aberto tiver travado e não responder em 15 segundos, aparece uma pergunta com a opção **Abrir mesmo assim**.
+
 ## 1.46.0
 
 - **Mascote: mania nova, Curtir a live no celular.** Cai um celular do lado dele, ele se assusta, espia e começa a tocar na tela com a patinha, soltando vários coraçõezinhos. Depois empurra o celular para fora e volta ao normal. Na telinha aparece ele mesmo, com o chapéu e os óculos que estiver usando.
