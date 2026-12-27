@@ -1,5 +1,10 @@
 # Novidades
 
+## 1.46.0
+
+- **Mascote: mania nova, Curtir a live no celular.** Cai um celular do lado dele, ele se assusta, espia e começa a tocar na tela com a patinha, soltando vários coraçõezinhos. Depois empurra o celular para fora e volta ao normal. Na telinha aparece ele mesmo, com o chapéu e os óculos que estiver usando.
+- Ela já vem ligada. Em Overlay > Mascote > **Manias, quando está parado** dá para desligar ou tocar no botão para mostrar na hora. Se chegar um presente ou seguidor no meio, o celular some e ele reage na hora.
+
 ## 1.45.1
 
 - **Mascote: o tempo das manias agora é em minutos,** de 1 minuto a 2 horas. Vem em 2 minutos de fábrica. Quem já tinha mudado o tempo em segundos fica com o valor em minutos, arredondado para cima.

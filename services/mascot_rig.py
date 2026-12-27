@@ -162,20 +162,20 @@ const BRACO = OSSO.map(o => ({cima: malha(6, 8, (u, v) => [o.E[0] + mix(-62, 62,
 function molda(m, f) { const n = m.rest.length, p = m.pos || (m.pos = new Float32Array(n)); for (let k = 0; k < n; k += 2) { const q = f(m.rest[k], m.rest[k + 1]); p[k] = q[0]; p[k + 1] = q[1]; } gl.bindBuffer(gl.ARRAY_BUFFER, m.p); gl.bufferSubData(gl.ARRAY_BUFFER, 0, p); }
 function alcanca(l, o, E, W) {                 // leva o punho até (tx, ty); o cotovelo fica embaixo, junto do peito
   const k = lim(M["ik" + l].x, 0, 1); if (k < .002) return 0;
-  const X = M["tx" + l].x, Y = M["ty" + l].x, sobe = lim((o.E[1] - Y) / 280, 0, 1);
+  const X = M["tx" + l].x, Y = M["ty" + l].x + alvo.bate, sobe = lim((o.E[1] - Y) / 280, 0, 1);
   E[0] = mix(E[0], o.E[0] + o.s * 15 + lim((X - o.E[0]) * .10, -14, 14), k); E[1] = mix(E[1], o.E[1] - 4 - 12 * sobe, k); W[0] = mix(W[0], X, sv(.30, 1, k)); W[1] = mix(W[1], Y, k); return k;
 }
 // o antebraço erguido é uma curva só, do cotovelo ao punho: ele estica como desenho animado, sem quebrar, e só o meio da manga estica (o punho da roupa fica do tamanho dele)
 function curvaBraco(o, E, W, k, z) {
   const n = 24, dx = W[0] - E[0], dy = W[1] - E[1], d = hypot(dx, dy), b = 30 * lim(d / 200, 0, 1), C = [E[0] + dx * .42 + o.s * b, E[1] + dy * .46], P = [], A = [0];
   for (let i = 0; i <= n; i++) { const t = i / n, a = (1 - t) ** 2, c = 2 * t * (1 - t), e = t * t; P.push([a * E[0] + c * C[0] + e * W[0], a * E[1] + c * C[1] + e * W[1]]); if (i) A.push(A[i - 1] + hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); }
-  const L = max(1, A[n]), CAPA = 40, longe = sv(35, 95, d), v = mix(lim(dy / 24, -1, 1), dy < 0 ? -1 : 1, longe), linha = {};
+  const L = max(1, A[n]), CAPA = 40, longe = sv(35, 95, d), v = alvo.deita ? 1 : mix(lim(dy / 24, -1, 1), dy < 0 ? -1 : 1, longe), curto = alvo.deita ? 9 : 0, linha = {};
   return (x, y) => {
     let f = linha[y];
     if (!f) {
-      const q = (y - o.E[1]) / 84, desce = 50 * sv(70, 170, L), fim = L + 28 * longe, meio = max(-CAPA * .4, L - 44 - desce), punho = max(meio, L - 16 - desce), s = y <= 822 ? -CAPA : y < 888 ? mix(-CAPA, meio, (y - 822) / 66) : y < 916 ? mix(meio, punho, (y - 888) / 28) : mix(punho, fim, (y - 916) / 34), g = lim(s, 0, L); let i = 1; while (i < n && A[i] < g) i++;
+      const q = (y - o.E[1]) / 84, desce = 50 * sv(70, 170, L), fim = L + (28 - curto) * longe, meio = max(-CAPA * .4, L - 44 - desce), punho = max(meio, L - 16 - desce), s = y <= 822 ? -CAPA : y < 888 ? mix(-CAPA, meio, (y - 822) / 66) : y < 916 ? mix(meio, punho, (y - 888) / 28) : mix(punho, fim, (y - 916) / 34), g = lim(s, 0, L); let i = 1; while (i < n && A[i] < g) i++;
       const h = (g - A[i - 1]) / max(1e-6, A[i] - A[i - 1]), t = mix((i - 1) / n, i / n, h); let tx = 2 * (1 - t) * (C[0] - E[0]) + 2 * t * (W[0] - C[0]), ty = 2 * (1 - t) * (C[1] - E[1]) + 2 * t * (W[1] - C[1]); const m = hypot(tx, ty) || 1; tx = mix(0, tx / m, longe); ty = mix(v, ty / m, longe);
-      const larg = mix(.90, .94, lim(s / L, 0, 1)) * mix(1, z, lim(s / L, 0, 1)) * sqrt(max(0, 1 - (s < 0 ? s / CAPA : max(0, s - L) / 30) ** 2)), nx = mix(1, v * ty, longe), ny = -v * tx;
+      const larg = mix(.90, .94, lim(s / L, 0, 1)) * mix(1, z, lim(s / L, 0, 1)) * sqrt(max(0, 1 - (s < 0 ? s / CAPA : max(0, s - L + curto) / 30) ** 2)), nx = mix(1, v * ty, longe), ny = -v * tx;
       f = linha[y] = [mix(P[i - 1][0], P[i][0], h) + tx * (s - g), mix(P[i - 1][1], P[i][1], h) + ty * (s - g), nx * larg, ny * larg, mix(o.E[0], o.W[0], q)];
     }
     const u = x - f[4]; return [f[0] + f[2] * u, f[1] + f[3] * u];
@@ -190,10 +190,10 @@ function braco(i) {                            // devolve quanto aparece da pata
   const reto = (x, y) => { const r = y - o.E[1], q = r / 84, u = (x - mix(o.E[0], o.W[0], q)) * mix(pz(zE), pz(zW) * mix(1, .88, min(1, L)), lim(q, 0, 1)); return [E[0] + (q < 0 ? mix(dx * q * lim(dy / 60, -1, 1) * lim(dy / 60, -1, 1), dx * q, solto) : dx * q) + cos(f) * u, E[1] + (q < 0 ? r * kc : dy * q) - sin(f) * lim(dy / 25, -1, 1) * u]; };
   if (ponta > 0) { const c = curvaBraco(o, E, W, ponta, pz(zW) * .92), m = sv(0, .35, ponta); molda(B.tubo, (x, y) => { const a = reto(x, y), b = c(x, y); return [mix(a[0], b[0], m), mix(a[1], b[1], m)]; }); } else molda(B.baixo, reto);
   const rot = s * lam * up * 1.05 + s * M["gp" + l].x, cr = cos(rot), sr = sin(rot), ox = (o.P[0] - o.W[0]) * solto, oy = 26 * cos(a3) + (o.P[1] - o.W[1]) * sin(a3), p = pz(zW + 24 * sin(a3) - 24 * solto * (1 - L)), C = [W[0] + ox * cr - oy * sr, W[1] + ox * sr + oy * cr];
-  const hy = a3 < PI / 2 ? mix(1.24, 1, sin(a3)) : 1 - .12 * sv(PI / 2, PI, a3), junta = mix((1 - sv(1.62, 2.1, a3)) * (1 - .85 * sv(.55, 1.15, a2)), .85, ponta * sv(45, 110, hypot(dx, dy))), P1 = mix(1, p, min(1, L * 1.5));
+  const hy = a3 < PI / 2 ? mix(1.24, 1, sin(a3)) : 1 - .12 * sv(PI / 2, PI, a3), junta = mix((1 - sv(1.62, 2.1, a3)) * (1 - .85 * sv(.55, 1.15, a2)), alvo.deita ? .12 : .85, ponta * sv(45, 110, hypot(dx, dy))), P1 = mix(1, p, min(1, L * 1.5));
   const dedos = 1 + .13 * M["de" + l].x; molda(B.pata, (x, y) => { const X = (x - o.P[0]) * P1 * mix(1, dedos, sv(925, 965, y)), Y = ((y < 937 ? 937 + (y - 937) * junta : y) - o.P[1]) * P1 * hy; return [C[0] + X * cr - Y * sr, C[1] + X * sr + Y * cr]; });
   const h = mix(.52, 1, sv(1.75, 2.85, a3)) * .93 * p, w = .95 * p; molda(B.palma, (x, y) => { const X = (x - 56) * w * -s, Y = (y - 58) * h; return [C[0] + X * cr - Y * sr, C[1] + X * sr + Y * cr]; });
-  return {frente: 1 - sv(2.08, 2.28, a3), palma: sv(1.86, 2.08, a3), sombra: sv(.08, .7, L), dobra: sv(1.1, 1.8, a2), baixo: ponta > 0 ? B.tubo : B.baixo, cai: dy > 0, alto: sv(20, 70, -dy)};
+  return {frente: 1 - sv(2.08, 2.28, a3), palma: sv(1.86, 2.08, a3), sombra: sv(.08, .7, L), dobra: sv(1.1, 1.8, a2), baixo: ponta > 0 ? B.tubo : B.baixo, cai: dy > 0 || alvo.deita, alto: alvo.deita ? sv(40, 100, hypot(dx, dy)) : sv(20, 70, -dy)};
 }
 
 // ---------------------------------------------------------------- rosto
@@ -338,6 +338,57 @@ function desenhaBicho() {                       // vaga-lume: asas que batem e a
   g4.beginPath(); g4.ellipse(64, 57, 5, 7, 0, 0, 2 * PI); g4.fillStyle = "#3a2c1a"; g4.fill(); g4.beginPath(); g4.ellipse(64, 69, 6, 8.5, 0, 0, 2 * PI); c = g4.createLinearGradient(0, 60, 0, 78); c.addColorStop(0, "#c79a2a"); c.addColorStop(.5, "#fff6b8"); c.addColorStop(1, "#fffbe0"); g4.fillStyle = c; g4.fill();
   texBicho = textura(lampada, texBicho, false);
 }
+// celular: um objeto em 3D (cai girando, quica e fica deitado no chão) com a live dele na tela, e os corações que saem a cada toque
+const FONE = malha(5, 10, (u, v) => [u * LW, v * LH]), FL = 162, FA = 318, FE = 16, telaFone = document.createElement("canvas"); telaFone.width = 256; telaFone.height = 512; const g5 = telaFone.getContext("2d"); let texFone = null, fixo = null, itensFone = {}, foneT = -1, foneA = 0;
+const FIM_TOQUE = 9.0, TAPA = 10.34, TOQUES = [3.05, 3.8]; for (let q = 4.25; q < FIM_TOQUE; q += .27) TOQUES.push(q);
+const bate = t => { let m = 0; for (const q of TOQUES) { const d = t - q; if (d > -.13 && d < .16) m = max(m, d < 0 ? sv(-.13, -.01, d) : 1 - sv(.03, .16, d)); } return m; };        // 1 = patinha encostada na tela
+const sorte = k => { const s = sin(k * 127.1 + 11.7) * 43758.5453; return s - floor(s); };
+function cantos(x, a, b, l, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + l, b, a + l, b + h, r); x.arcTo(a + l, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + l, b, r); x.closePath(); }
+function coracao(x, cx, cy, r) { x.beginPath(); x.moveTo(cx, cy + r * .92); x.bezierCurveTo(cx - r * 1.55, cy - r * .10, cx - r * .85, cy - r * 1.18, cx, cy - r * .42); x.bezierCurveTo(cx + r * .85, cy - r * 1.18, cx + r * 1.55, cy - r * .10, cx, cy + r * .92); x.closePath(); }
+function pecasDoFone() {
+  const faz = (l, a, f) => { const c = document.createElement("canvas"); c.width = l; c.height = a; f(c.getContext("2d")); return textura(c); };
+  const lado = faz(256, 512, x => { cantos(x, 3, 3, 250, 506, 40); x.fillStyle = "#8d88a8"; x.fill(); }), costas = faz(256, 512, x => { cantos(x, 3, 3, 250, 506, 40); const c = x.createLinearGradient(0, 0, 256, 512); c.addColorStop(0, "#d9c8ff"); c.addColorStop(1, "#a48be0"); x.fillStyle = c; x.fill(); cantos(x, 24, 26, 92, 108, 26); x.fillStyle = "#8f76cf"; x.fill(); for (const [a, b] of [[52, 56], [88, 80], [52, 104]]) { x.beginPath(); x.arc(a, b, 15, 0, 2 * PI); x.fillStyle = "#1a1626"; x.fill(); x.beginPath(); x.arc(a - 4, b - 4, 4, 0, 2 * PI); x.fillStyle = "#8fa4ff"; x.fill(); } });
+  const sombra = faz(64, 64, x => { const c = x.createRadialGradient(32, 32, 2, 32, 32, 31); c.addColorStop(0, "#000000b0"); c.addColorStop(.55, "#00000060"); c.addColorStop(1, "#00000000"); x.fillStyle = c; x.fillRect(0, 0, 64, 64); }), branca = faz(1, 1, x => { x.fillStyle = "#fff"; x.fillRect(0, 0, 1, 1); });
+  const amores = [["#ff7aa8", "#ff2d6f"], ["#ff8d8d", "#f0304a"], ["#ffb3e0", "#ff5fb4"]].map(([a, b]) => faz(96, 96, x => { coracao(x, 48, 50, 36); const c = x.createLinearGradient(0, 14, 0, 84); c.addColorStop(0, a); c.addColorStop(1, b); x.lineJoin = "round"; x.lineWidth = 7; x.strokeStyle = "#fff"; x.stroke(); x.fillStyle = c; x.fill(); x.beginPath(); x.ellipse(33, 36, 8, 5, -.7, 0, 2 * PI); x.fillStyle = "#ffffffb0"; x.fill(); }));
+  fixo = {lado, costas, sombra, branca, amores};
+}
+function desenhaTelaFone(t) {                  // a tela mostra a live dele: ele mesmo, uns comentários e o botão de curtir, que pula a cada toque
+  const x = g5, m = bate(t); x.clearRect(0, 0, 256, 512); cantos(x, 3, 3, 250, 506, 40); x.fillStyle = "#ece8f8"; x.fill(); cantos(x, 12, 12, 232, 488, 32); x.fillStyle = "#14101f"; x.fill(); x.save(); cantos(x, 17, 17, 222, 478, 28); x.clip();
+  let c = x.createLinearGradient(0, 0, 0, 512); c.addColorStop(0, "#ff9dc4"); c.addColorStop(.55, "#b98cff"); c.addColorStop(1, "#5b4bd0"); x.fillStyle = c; x.fillRect(0, 0, 256, 512);
+  const k = .40, px = 128 - 367 * k, py = 268 - 480 * k; x.beginPath(); x.ellipse(128, 430, 74, 110, 0, 0, 2 * PI); x.fillStyle = "#1d1c20"; x.fill(); const poe = i => i && x.drawImage(i, px, py, LW * k, LH * k);
+  poe(arte.cabeca); x.drawImage(rosto, px + CAIXA[0] * LW * k, py + CAIXA[1] * LH * k, CAIXA[2] * LW * k, CAIXA[3] * LH * k); for (const s of ["rosto", "cabeca"]) if (itensFone[s]) poe(itensFone[s].img);
+  cantos(x, 30, 34, 104, 30, 15); x.fillStyle = "#0006"; x.fill(); x.beginPath(); x.arc(46, 49, 11, 0, 2 * PI); x.fillStyle = "#ffd35c"; x.fill(); cantos(x, 64, 45, 56, 8, 4); x.fillStyle = "#fff"; x.fill(); cantos(x, 178, 36, 46, 24, 12); x.fillStyle = "#ff2d55"; x.fill(); cantos(x, 189, 45, 24, 6, 3); x.fillStyle = "#fff"; x.fill();
+  for (const [b, l] of [[392, 116], [420, 84], [448, 130]]) { cantos(x, 30, b, l, 19, 9); x.fillStyle = "#0005"; x.fill(); cantos(x, 40, b + 7, l - 22, 5, 2.5); x.fillStyle = "#fffc"; x.fill(); }
+  coracao(x, 204, 446, 20 + 9 * m); x.fillStyle = "#ff2d6f"; x.fill(); x.lineWidth = 4; x.strokeStyle = "#fff"; x.stroke();
+  for (const q of TOQUES) { const d = (t - q) / .42; if (d > 0 && d < 1) { x.beginPath(); x.arc(128, 300, 30 + 110 * d, 0, 2 * PI); x.lineWidth = 12 * (1 - d); x.strokeStyle = `rgba(255,255,255,${.75 * (1 - d)})`; x.stroke(); } }
+  c = x.createLinearGradient(0, 60, 256, 330); c.addColorStop(.30, "#fff0"); c.addColorStop(.42, "#ffffff2e"); c.addColorStop(.52, "#ffffff2e"); c.addColorStop(.62, "#fff0"); x.fillStyle = c; x.fillRect(0, 0, 256, 512); x.restore(); texFone = textura(telaFone, texFone);
+}
+function poseFone(t) {                         // onde o celular está: x, y, altura do chão, inclinação, giro na mesa e giro no ar
+  const X = 126, Y = 926, D = 1.12, P = {x: X, y: Y, alto: 0, tomba: D, roda: .17, vira: 0};
+  if (t < .95) { const u = max(0, t - .38) / .57, r = 1 - u; P.alto = 1240 * (1 - u * u); P.x = X + 46 * r; P.tomba = D - 1.9 * r; P.vira = -2 * PI * r; P.roda = .17 + .9 * r; }
+  else if (t < 1.29) { const u = (t - .95) / .34, k = 4 * u * (1 - u); P.alto = 74 * k; P.tomba = D - .42 * sin(PI * u); P.vira = .30 * sin(PI * u); P.roda = .17 + .10 * k; }
+  else if (t < 1.50) { const u = (t - 1.29) / .21, k = 4 * u * (1 - u); P.alto = 18 * k; P.tomba = D + .12 * sin(PI * u); P.vira = -.12 * sin(PI * u); }
+  else if (t < TAPA) { const d = t - 1.5, m = bate(t); P.tomba = D + .06 * exp(-9 * d) * sin(d * 42) - .035 * m; P.y = Y + 3.5 * m; P.vira = .02 * m; }
+  else { const d = t - TAPA, u = max(0, d - .26); P.x = X - (d < .26 ? 58 * (d / .26) ** 2 : 58 + 446 * u + 180 * u * u); P.roda = .17 - .34 * sv(0, .3, d) - .9 * u; }        // empurrado de lado, sai deslizando pelo chão
+  return P;
+}
+function desenhaFone(t, a) {
+  if (!fixo) pecasDoFone(); const P = poseFone(t); if (P.x < -200 || t < .38) return; desenhaTelaFone(t); a *= sv(-190, 30, P.y - P.alto) * sv(-190, 10, P.x);        // entra e sai sumindo: a borda do desenho pode cair no meio da cena
+  gl.uniform4f(U.tronco, 0, 0, 0, 0); gl.uniform4f(U.tronco2, 1, 1, 0, 0); gl.uniform3f(U.mundo, 0, 0, 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, fixo.branca);
+  const longe = 1 / (1 + max(0, P.alto) / 260), sl = 104 * mix(1.2, 1, longe), sa = 58 * mix(1.2, 1, longe); molda(BICHO, (x, y) => [P.x + (x / LW - .5) * 2 * sl, P.y + 30 + (y / LH - .5) * 2 * sa]); pinta(fixo.sombra, BICHO, 0, {peso: [.8 * a * longe * longe, 0, 0]});
+  const ct = cos(P.tomba), st = sin(P.tomba), cr = cos(P.roda), sr = sin(P.roda), cv = cos(P.vira), sv2 = sin(P.vira), y0 = P.y - P.alto, frente = ct * cv > 0 ? 1 : -1;
+  const folha = (tex, w) => { molda(FONE, (x, y) => { const u = (x / LW - .5) * FL, v = (y / LH - .5) * FA, a1 = u * cr - v * sr, b = u * sr + v * cr, X = a1 * cv + w * sv2, z = -a1 * sv2 + w * cv, Y = b * ct - z * st, Z = b * st + z * ct, f = 1 / (1 - Z / 1150); return [P.x + X * f, y0 + Y * f]; }); pinta(tex, FONE, 0, {peso: [a, 0, 0]}); };
+  for (let k = 0; k < 6; k++) folha(fixo.lado, frente * FE * (k / 6 - .5)); folha(frente > 0 ? texFone : fixo.costas, frente * FE * .5);
+  gl.uniform4fv(U.tronco, estado.tronco); gl.uniform4f(U.tronco2, estado.sx, estado.sy, 0, 0); gl.uniform3f(U.mundo, -altura, 0, 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, T.pernas);
+}
+function desenhaCoracoes(t, a) {               // cada toque solta um coraçãozinho (às vezes dois), que sobe balançando e some
+  gl.uniform4f(U.tronco, 0, 0, 0, 0); gl.uniform4f(U.tronco2, 1, 1, 0, 0); gl.uniform3f(U.mundo, 0, 0, 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, fixo.branca);
+  TOQUES.forEach((q, i) => { for (let j = 0; j < (i % 3 === 2 ? 2 : 1); j++) {
+    const n = i * 2 + j, vida = 1.7 + .6 * sorte(n), d = (t - q - j * .09) / vida; if (d <= 0 || d >= 1) continue;
+    const r = (19 + 9 * sorte(n + 50)) * (d < .09 ? mix(.2, 1.25, d / .09) : mix(1.25, 1, sv(.09, .2, d))) * (1 - .25 * sv(.7, 1, d)), x = 124 + (sorte(n + 9) - .5) * 104 + 20 * sin(d * 7 + n * 2.1) * sv(0, .3, d), y = 896 - (430 + 170 * sorte(n + 30)) * (1 - (1 - d) ** 1.5), g = .28 * sin(d * 6 + n), c = cos(g), s = sin(g);
+    molda(BICHO, (u, v) => { const X = (u / LW - .5) * 2.6 * r, Y = (v / LH - .5) * 2.6 * r; return [x + X * c - Y * s, y + X * s + Y * c]; }); pinta(fixo.amores[n % 3], BICHO, 0, {peso: [a * (1 - sv(.62, 1, d)), 0, 0]});
+  } });
+}
 function desenhaRosto(E) {
   g2.setTransform(1, 0, 0, 1, 0, 0); g2.clearRect(0, 0, RW, RH); g2.translate(-RX, -RY); g2.lineJoin = g2.lineCap = "round";
   if (E.corado > .02) for (const [x, y] of [[92, 338], [390, 352]]) { const q = g2.createRadialGradient(x, y, 2, x, y, 34); q.addColorStop(0, "#ff6f92"); q.addColorStop(1, "#ff6f9200"); g2.globalAlpha = .34 * E.corado; g2.fillStyle = q; g2.save(); g2.translate(0, y * .4); g2.scale(1, .6); g2.fillRect(x - 40, y - 60, 80, 120); g2.restore(); g2.globalAlpha = 1; }
@@ -371,7 +422,7 @@ let proxPisca = 1.4, piscaEm = -9, piscaDupla = false, proxOlhar = .8, mira = [0
 const nec = {x: 0, y: 0, vx: 0, vy: 0};
 const alvo = {};                                // o que a atuação pede neste instante
 function limpaAlvo() { Object.assign(alvo, {guinada: 0, inclina: 0, giro: 0, cx: 0, cy: 0, perto: 1, lado: 0, torce: 0, arrepio: 0, fundo: 0, orelE: 0, orelD: 0, dobE: 0, dobD: 0, amassa: 1, olharX: 0, olharY: 0, pupila: 1, fenda: 1, cima: 0, baixo: 0, arco: 0, bravo: 0,
-  amor: 0, pede: 0, agua: 0, corado: 0, rugas: 0, lingua: 0, presas: .8, focinho: 0, bochecha: 0, cenho: 0, almofada: 0, chia: 0, canino: 0, raboBase: 0, raboCurva: 0, raboAmp: .22, leE: 0, anE: 0, piE: 0, giE: 0, gpE: 0, leD: 0, anD: 0, piD: 0, giD: 0, gpD: 0, omE: 0, coE: 0, puE: 0, enE: 1, omD: 0, coD: 0, puD: 0, enD: 1, ikE: 0, txE: 322, tyE: 700, deE: 0, ikD: 0, txD: 410, tyD: 700, deD: 0, vesgo: 0, achata: 1, frente: false, bicho: null,
+  amor: 0, pede: 0, agua: 0, corado: 0, rugas: 0, lingua: 0, presas: .8, focinho: 0, bochecha: 0, cenho: 0, almofada: 0, chia: 0, canino: 0, raboBase: 0, raboCurva: 0, raboAmp: .22, leE: 0, anE: 0, piE: 0, giE: 0, gpE: 0, leD: 0, anD: 0, piD: 0, giD: 0, gpD: 0, omE: 0, coE: 0, puE: 0, enE: 1, omD: 0, coD: 0, puD: 0, enD: 1, ikE: 0, txE: 322, tyE: 700, deE: 0, ikD: 0, txD: 410, tyD: 700, deD: 0, vesgo: 0, achata: 1, frente: false, deita: false, bate: 0, bicho: null,
   boca: "neutra", fechaE: 0, fechaD: 0, raboVel: 1.6, respira: 1, ritmo: 1.75, pisca: true, vaga: 1, tremor: 0}); }
 const pulo = (quando, alto) => pulos.push({t: t0 + quando, alto, feito: false});
 function massagem(t, vel, quanto, de = 0) {      // amassar pãozinho: as patas da frente alternam
@@ -502,6 +553,16 @@ const MANIA = {
     alvo.guinada = .40 * sin(w) * e; alvo.giro = .13 * sin(w - .5) * e; alvo.lado = 5 * sin(w - .9) * e; alvo.orelE = .30 * sin(w - 1.5) * e + .08 * e; alvo.orelD = -.30 * sin(w - 1.5) * e + .08 * e; alvo.fechaE = alvo.fechaD = sv(.12, .32, t) * (1 - sv(1.5, 1.75, t)); alvo.cima = .1;
     alvo.cy = 8 * e; alvo.inclina = .08 * e; alvo.arrepio = .45 * e; alvo.boca = l > .1 ? "contente" : "neutra"; alvo.lingua = l; alvo.pisca = t > 1.8; alvo.vaga = 0; alvo.raboAmp = .3; alvo.raboVel = 3;
   }],
+  celular: [12.6, t => {                        // cai um celular do lado; ele leva um susto, espia, descobre o botão de curtir, enche a live de corações e empurra o celular para fora
+    const susto = janela(t, .95, 1.75, .07), curioso = janela(t, 1.55, 3.0, .35), olha = sv(1.35, 1.8, t) * (1 - sv(9.15, 9.45, t)), q = sv(2.35, 2.9, t) * (1 - sv(10.95, 11.5, t)), feliz = janela(t, 3.95, 9.25, .3), m = bate(t), v = janela(t, 3.18, 3.7, .12), camera = janela(t, 6.2, 7.15, .2) + janela(t, 9.2, 10.0, .22), arma = janela(t, 9.9, TAPA, .2), tapa = sv(TAPA - .08, TAPA + .20, t) * (1 - sv(10.85, 11.2, t)), segue = janela(t, TAPA + .05, 11.25, .25), fim = sv(11.2, 11.5, t), o = olha * (1 - camera) * (1 - v);
+    alvo.deita = true; alvo.bate = 25 * m; if (t > 2.3 && t < 11.8) leva("E", q, mix(mix(156, 226, arma), 168, tapa), mix(mix(866, 858, arma), 872, tapa), mix(mix(.12, -.10, arma), .32, tapa), .18);
+    alvo.guinada = -.34 * o - .10 * v - .34 * segue - .16 * arma; alvo.inclina = .24 * o - .10 * susto - .16 * v + .02 * m * olha; alvo.giro = -.075 * o + .13 * curioso * sin((t - 1.55) * 4.3) + .02 * camera - .05 * segue; alvo.olharX = -.95 * o - .6 * v - .95 * segue - .8 * arma; alvo.olharY = .85 * o - .75 * v + .25 * segue + .5 * arma;
+    alvo.cx = -12 * o; alvo.cy = -8 * susto + 12 * o + 3 * m; alvo.lado += 15 * susto - 14 * olha * (1 - susto) - 5 * tapa; alvo.torce += .012 * olha; alvo.perto = 1 + .015 * camera;
+    alvo.pupila = 1 - .35 * janela(t, .95, 1.25, .05) + .24 * curioso + .20 * feliz * (1 - camera); const lerdo = janela(t, 9.35, 11.45, .25); alvo.fechaE = alvo.fechaD = -.24 * susto - .10 * curioso - .12 * v + .52 * lerdo + .30 * janela(t, 6.3, 7.1, .2); alvo.cima = .10 * lerdo; alvo.arco = .25 * feliz * (1 - lerdo);
+    alvo.orelE = -.20 * susto - .10 * curioso + .05 * feliz * m - .05 * segue; alvo.orelD = -.20 * susto - .06 * curioso + .05 * feliz * m; alvo.arrepio = .7 * susto; alvo.boca = t > .95 && t < 1.5 ? "susto" : v > .3 ? "miau" : camera > .4 ? "sorrisinho" : lerdo > .3 ? "contente" : feliz > .4 ? "contente" : fim > .5 ? "contente" : curioso > .4 ? "bico" : "neutra"; alvo.presas = .1; alvo.corado = .5 * feliz; alvo.bochecha = 2 * feliz * m;
+    alvo.raboAmp = .20 + .22 * feliz + .10 * lerdo; alvo.raboVel = 1.6 + 5 * feliz; alvo.raboBase = -.25 * susto; alvo.respira = susto > .4 ? .3 : 1.1; alvo.pisca = t > 11.4 || (t > 1.8 && t < 2.6); alvo.vaga = t < .5 || t > 11.9 ? 1 : 0;
+    if (t > 11.5) alvo.fechaE = alvo.fechaD = .8 * janela(t, 11.55, 12.25, .25);
+  }],
   beijinho: [6.4, t => {                        // piscada lenta: é assim que gato diz que gosta de alguém
     const q = sv(0, .7, t) * (1 - sv(5.6, 6.3, t)), f = .55 * sv(.8, 1.4, t) + .45 * sv(1.4, 2.0, t) - .45 * sv(2.5, 3.0, t) - .30 * sv(2.9, 3.6, t) + .75 * sv(3.7, 4.2, t) - sv(4.6, 5.5, t);
     alvo.fechaE = alvo.fechaD = max(0, f); alvo.giro = .09 * q; alvo.inclina = -.04 * q + .05 * f; alvo.cy = 3 * f * q; alvo.boca = "contente"; alvo.bochecha = 3 * q; alvo.corado = .45 * q; alvo.pupila = 1 + .14 * q; alvo.orelE = .05 * f; alvo.orelD = .05 * f; alvo.tremor = .16 * q; alvo.raboAmp = .3; alvo.raboVel = 1.6; alvo.raboCurva = -.3 * q; alvo.pisca = false; alvo.vaga = 0; alvo.respira = 1.3;
@@ -532,6 +593,7 @@ function entra(nome) {
   if (cena === "feliz") pulo(.34, 11);
   if (cena === "festa") for (let k = 0; k < 30; k++) { pulo(k * 5.2 + .16, 52); pulo(k * 5.2 + .72, 34); }
   if (cena === "surpreso") pulo(.02, 74);
+  if (cena === "celular") pulo(.97, 34);
   if (cena === "triste") for (let k = 0; k < 40; k++) gotas.push({t: relogio + 1.9 + k * 6.4, x: 116, y: 316, dx: -8}, {t: relogio + 4.4 + k * 6.4, x: 362, y: 328, dx: 9});
 }
 function corpoEm(x, y) {                         // a mesma conta do desenho, para saber onde está o pescoço
@@ -544,6 +606,7 @@ function passo(h) {
   if (MANIA[cena] && relogio - t0 > MANIA[cena][0]) { entra("normal"); marcaMania(); }
   if (cena === "normal" && !manha && folga.lista.length && relogio > proxMania) { const l = folga.lista.filter(n => n !== ultima || folga.lista.length < 2); entra(ultima = l[floor(acaso() * l.length)]); }
   const t = relogio - t0; limpaAlvo(); CENA[cena](t);
+  if (cena === "celular") { foneT = t; foneA = 1; } else if (foneA > 0) { foneT += h; foneA = max(0, foneA - h * 5); }        // se um presente chegar no meio, o celular some depressa
   // vida própria: piscar, olhar em volta, mexer as orelhas
   if (alvo.pisca && relogio > proxPisca) { piscaEm = relogio; piscaDupla = acaso() < .22; proxPisca = relogio + 2.2 + acaso() * 3.6; }
   const p = relogio - piscaEm, pisca = p < .5 ? max(sv(0, .075, p) * (1 - sv(.10, .24, p)), piscaDupla ? sv(.27, .33, p) * (1 - sv(.36, .5, p)) : 0) : 0;
@@ -563,7 +626,7 @@ function passo(h) {
   const arrasta = lim(-nec.vy * .00022, -.22, .22); alvo.orelE += treme(0) - arrasta; alvo.orelD += treme(1) - arrasta; M.raboLag.alvo = lim(nec.vy * .00035 + nec.vx * .0006, -.4, .4);
   for (const n in M) if (n !== "raboLag" && n in alvo) M[n].alvo = alvo[n];
   if (cena === "feliz" || cena === "festa" || cena === "surpreso") M.cy.k = M.inclina.k = 260; else M.cy.k = M.inclina.k = cena === "bravo" ? 210 : 95;
-  const solta = cena === "sacode"; M.guinada.k = solta ? 1500 : 90; M.guinada.c = solta ? 46 : 15; M.giro.k = solta ? 1100 : 85; M.giro.c = solta ? 40 : 13;
+  const solta = cena === "sacode"; M.guinada.k = solta ? 1500 : 90; M.guinada.c = solta ? 46 : 15; M.giro.k = solta ? 1100 : 85; M.giro.c = solta ? 40 : 13; const tapao = cena === "celular" && t > TAPA - .16 && t < TAPA + .5; M.txE.k = M.tyE.k = tapao ? 420 : 120; M.txE.c = M.tyE.c = tapao ? 38 : 20;
   for (const l of ["E", "D"]) { const m = M["an" + l], antes = m.x; if (m.alvo < .05 && antes > .22 && antes + m.v * h <= .22) M.amassa.v -= .32; }
   for (const n in M) M[n].anda(h); for (const l of ["E", "D"]) { const m = M["an" + l]; if (m.x < 0) { m.x = 0; m.v = max(0, m.v); } }
   const B = BOCA[alvo.boca]; bocaM.forEach((m, i) => { m.alvo = B[i]; m.anda(h); });
@@ -616,18 +679,20 @@ function desenha() {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.uniform3f(U.mundo, -altura, 0, 0);
     pinta(manga, a.baixo, 0, {peso: antebraco(1)}); if (a.frente > 0) pinta(pele, B.pata, 0, {peso: de(a.frente)}); if (a.palma > 0) pinta(T.palma, B.palma, 0, {peso: [a.palma, 0, 0], caixa: palma});
   };
+  const noAr = foneT < 1.5; if (foneA > 0 && !noAr) desenhaFone(foneT, foneA);
   for (const i of [0, 1]) { if (alvo.frente && alta[i]) naFrente[i] = true; else if (!alta[i] || M["ik" + "ED"[i]].x < .25) naFrente[i] = false; if (alta[i] && !naFrente[i]) erguida(i); }
   if (topo.forro) { orelhas(0, 0, 1); pinta(topo.forro, GRADE, 1); orelhas(0, 0, 0); } pinta(topo.cabeca || T.cabeca, GRADE, 1, {orelhas: true}); pinta(texRosto, GRADE, 1, {caixa: CAIXA});
   pinta(v("rosto").tex, GRADE, 1, {cor: v("rosto").cor}); if (topo.cabeca) orelhas(0, 0, 1); pinta(topo.tex, GRADE, 1, {cor: topo.cor});
   if (topo.orelhas) { orelhas(.45, SOBE, 1); pinta(topo.orelhas, GRADE, 1, {orelhas: true}); }        // passando pelas aberturas do capacete
   for (const i of [0, 1]) if (alta[i] && naFrente[i]) erguida(i);
+  if (foneA > 0) { if (noAr) desenhaFone(foneT, foneA); if (fixo) desenhaCoracoes(foneT, foneA); }
   if (alvo.bicho) {
     const [x, y] = alvo.bicho, w = 62; desenhaBicho(); molda(BICHO, (a, b) => [x + (a / LW - .5) * 2 * w, y + (b / LH - .5) * 2 * w]);
     gl.uniform4f(U.tronco, 0, 0, 0, 0); gl.uniform4f(U.tronco2, 1, 1, 0, 0); gl.uniform3f(U.mundo, 0, 0, 0); pinta(texBicho, BICHO, 0); }
 }
 return {
   cara: entra, manias(lista, cada) { folga = {lista: lista.filter(n => MANIA[n]), cada: max(3, cada)}; marcaMania(.4); }, get cena() { return cena; }, get altura() { return altura; },
-  veste(itens) { for (const s in roupas) for (const x of [roupas[s].tex, roupas[s].pata, roupas[s].manga, roupas[s].ombro, roupas[s].cabeca, roupas[s].orelhas, roupas[s].forro, ...(roupas[s].semManga || [])]) if (x) gl.deleteTexture(x); roupas = {}; for (const s in itens) if (itens[s] && itens[s].img) roupas[s] = {tex: textura(itens[s].img), cor: itens[s].hue ? matiz(itens[s].hue) : null};
+  veste(itens) { itensFone = itens; for (const s in roupas) for (const x of [roupas[s].tex, roupas[s].pata, roupas[s].manga, roupas[s].ombro, roupas[s].cabeca, roupas[s].orelhas, roupas[s].forro, ...(roupas[s].semManga || [])]) if (x) gl.deleteTexture(x); roupas = {}; for (const s in itens) if (itens[s] && itens[s].img) roupas[s] = {tex: textura(itens[s].img), cor: itens[s].hue ? matiz(itens[s].hue) : null};
     if (roupas.cabeca && itens.cabeca.cobre) {  // capacete: a cabeça vai sem as orelhas (e elas voltam por cima, no que tem aberturas)
       const c = document.createElement("canvas"), x = c.getContext("2d"); c.width = LW; c.height = LH; x.beginPath(); for (const [a, b] of CASCO) x.lineTo(a * LW / 100, b * LH / 100); x.clip(); x.drawImage(arte.cabeca, 0, 0, LW, LH); x.globalCompositeOperation = "source-atop";
       for (const [a, b, r] of [[163, 392, 96], [582, 414, 98]]) { const q = x.createRadialGradient(a, b, r * .62, a, b, r); q.addColorStop(0, "#0a0a0c"); q.addColorStop(1, "#0a0a0c00"); x.fillStyle = q; x.fillRect(a - r, b - r, 2 * r, 2 * r); }        // sombra no lugar das orelhas

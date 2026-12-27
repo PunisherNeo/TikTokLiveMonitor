@@ -38,7 +38,7 @@ FACES = {"normal": "Normal", "feliz": "Feliz", "festa": "Comemorando", "apaixona
          "piscadinha": "Piscadinha", "pedinte": "Pedinte", "surpreso": "Surpreso", "triste": "Triste", "bravo": "Bravo",
          "dormindo": "Dormindo"}
 # O que ele faz sozinho quando está parado -> (nome na tela, duração em segundos, a mesma de MANIA em services/mascot_rig.py)
-HABITS = {"pao": ("Amassar pãozinho", 9.6), "lambe": ("Lamber a patinha", 11.4), "esfrega": ("Esfregar a cabeça", 7.4),
+HABITS = {"celular": ("Curtir a live no celular", 12.6), "pao": ("Amassar pãozinho", 9.6), "lambe": ("Lamber a patinha", 11.4), "esfrega": ("Esfregar a cabeça", 7.4),
           "espreguica": ("Espreguiçar e bocejar", 6.6), "vagalume": ("Caçar um vaga-lume", 11.6),
           "rabo": ("Vigiar o próprio rabo", 7.2), "beijinho": ("Piscada lenta", 6.4), "pesca": ("Pescar de sono", 9.4),
           "sacode": ("Sacudir a cabeça", 3.0)}
