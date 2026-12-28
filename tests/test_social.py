@@ -135,8 +135,9 @@ def test_activity_follow_share_join(window, server, wait, monkeypatch):
     window.activity_button.click()
     page = window.activity_page
     assert window.pages.currentWidget() is page and window.activity_button.property("current")
-    assert (page.follows.value.text(), page.shares.value.text(), page.joins.value.text(),
-            page.viewers.value.text()) == ("1", "1", "2", "25")
+    assert (page.follows.value.text(), page.shares.value.text(), page.joins.value.text()) == ("1", "1", "2")
+    top = window.stat_viewers                                           # os espectadores ficam no topo, em todas as telas
+    assert top.value.text() == "25" and "37" in top.toolTip() and top.isVisibleTo(window)
     assert "Pico de 37" in page.summary.text()
     kinds = [line.kind for line in lines(page.view) if line.kind]
     assert kinds == ["follow", "share", "join", "join"]
@@ -153,6 +154,17 @@ def test_activity_follow_share_join(window, server, wait, monkeypatch):
     assert wait(lambda: stats.follows == 2)
     window.refresh()
     assert "Eva" not in window.chat_panel.view.toPlainText()
+
+    server.send(fake.viewers(0))                                        # ninguém assistindo
+    assert wait(lambda: stats.viewers == 0)
+    server.send(fake.viewers(9))
+    assert wait(lambda: stats.viewers == 9)
+    window.refresh()
+    assert top.value.text() == "9" and stats.peak_viewers == 37
+    window.config.show_summary = False
+    disconnect(window, wait)                                            # sem conexão não há "agora"; o resto continua
+    window.refresh()
+    assert top.value.text() == "0" and page.joins.value.text() == "2" and "37" in top.toolTip()
 
     window.rankings_button.click()                                      # quem seguiu aparece como "Sim"
     window.comments.add_count("ana", "Ana", 1, window.comments.since)

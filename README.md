@@ -85,7 +85,7 @@ Veja o **Log do Sistema** na parte de baixo da janela. A entrada na live passa p
 
 ## Atualizações
 
-O programa procura versões novas em github.com/PunisherNeo/TikTokLiveMonitor ao abrir e a cada 3 horas. Quando encontra, mostra uma faixa no topo com **Novidades** e **Atualizar agora**: ele baixa o `.exe`, confere o SHA-256, troca o arquivo e reabre. Histórico e configurações não são tocados. Para procurar na hora: Configurações > Verificar atualizações agora.
+O programa procura versões novas em github.com/PunisherNeo/TikTokLiveMonitor ao abrir e a cada 3 horas. Quando encontra, mostra uma faixa no topo com **Novidades** e **Atualizar agora**: ele baixa o `.exe`, confere o SHA-256, troca o arquivo e reabre. Se houver uma live conectada, ele volta sozinho para ela e continua de onde parou. Histórico e configurações não são tocados. Para procurar na hora: Configurações > Verificar atualizações agora.
 
 ### Publicar uma versão nova
 
@@ -146,7 +146,7 @@ Junto de cada comentário e presente, o TikTok informa se a pessoa segue o dono 
 
 ## Atividade e resumo da live
 
-A aba **Atividade** (ícone de pessoas) mostra novos seguidores, compartilhamentos, entradas e quantos espectadores estão assistindo agora. Em lives cheias o TikTok não avisa todas as entradas. Ao desconectar, abre o **Resumo da live**, com os números da sessão e o top 3 de cada ranking. Ele pode ser copiado como texto ou salvo como imagem.
+A aba **Atividade** (ícone de pessoas) mostra novos seguidores, compartilhamentos e entradas. Quantas pessoas estão assistindo aparece no topo de todas as telas, em **Espectadores agora**. Em lives cheias o TikTok não avisa todas as entradas. Ao desconectar, abre o **Resumo da live**, com os números da sessão e o top 3 de cada ranking. Ele pode ser copiado como texto ou salvo como imagem.
 
 Na aba de sons, **Repetir pela quantidade** faz o som tocar uma vez para cada unidade do presente (5 rosas = 5 vezes, até 30 por envio). Desligado, toca uma vez por envio.
 

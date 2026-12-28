@@ -76,7 +76,7 @@ def test_gift_tooltip_and_counters(window, app):
     window.monitor._handle_gift(GiftReceived(datetime.now(), "s", "l", "Ana", "ana", 5655, "Rose", 1500, 1))
     window.refresh()
     assert window.stat_diamonds.value.text() == "1.500"
-    assert window.stat_events.value.text() == "1" and window.stat_units.value.text() == "1.500"
+    assert str(window.monitor.stats.gift_events) == "1" and window.stat_units.value.text() == "1.500"
     assert "(@ana): enviou Rose × 1.500 — 1.500 moedas" in window.gift_panel.view.toPlainText()
     assert "5655" in window.gift_panel.view._shown[0].tooltip
 

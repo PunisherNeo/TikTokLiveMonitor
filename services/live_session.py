@@ -85,6 +85,38 @@ def restore_board(board: RankBoard, people: list[dict[str, Any]] | None) -> None
                         str(p["avatar"]) if p.get("avatar") else None) for p in people or [])
 
 
+NOTE_MINUTES = 30                    # depois disso, a live de antes da atualização provavelmente já acabou
+
+
+@dataclass
+class UpdateNote:
+    """Recado que o programa deixa ao se atualizar no meio de uma live, para a versão nova voltar para ela."""
+    username: str
+    at: datetime
+    resume: bool                     # já estava conectado: continua com os números de antes
+    recording: dict[str, bool] = field(default_factory=dict)
+
+    def leave(self, path: Path) -> None:
+        try:
+            path.write_text(json.dumps({**asdict(self), "at": self.at.isoformat()}, ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            logger.warning("Não deu para guardar a live a retomar depois da atualização", exc_info=True)
+
+    @classmethod
+    def take(cls, path: Path, now: datetime) -> "UpdateNote | None":
+        """Lê e apaga: o recado vale uma vez só. None = não há, ou é velho demais."""
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            path.unlink()
+            note = cls(str(raw["username"]), datetime.fromisoformat(raw["at"]), bool(raw["resume"]), dict(raw["recording"]))
+            return note if abs(now - note.at) <= timedelta(minutes=NOTE_MINUTES) else None
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError, KeyError, TypeError):
+            logger.warning("Recado da atualização ilegível", exc_info=True)
+            return None
+
+
 class LiveFile:
     def __init__(self, path: Path):
         self.path = path
@@ -100,6 +132,13 @@ class LiveFile:
             except (OSError, ValueError, KeyError, TypeError, AttributeError):
                 logger.warning("Não deu para ler %s", path.name, exc_info=True)
         return None
+
+    def forget(self) -> None:
+        for path in (self.path, self.path.with_suffix(".bak")):
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                logger.warning("Não deu para apagar %s", path.name, exc_info=True)
 
     def save(self, live: SavedLive, wait: bool = False) -> None:
         """Grava em segundo plano; se o disco ainda está ocupado com a anterior, deixa para a próxima."""

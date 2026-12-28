@@ -1,5 +1,12 @@
 # Novidades
 
+## 1.47.0
+
+- **Atualizar no meio da live não interrompe mais o monitoramento.** Se houver uma live conectada quando você clicar em **Atualizar agora**, o programa baixa a versão nova, reabre, conecta sozinho na mesma live e continua com os números, os rankings e o pote de antes, sem perguntar nada. No fim, sai um resumo só. Vale a partir da próxima atualização, porque quem fecha o programa é a versão antiga.
+- **Espectadores agora fica no topo de todas as telas,** no lugar de Eventos de presentes. Passe o mouse para ver o maior número da sessão. Ele saiu da aba Atividade, que ficou com seguidores, compartilhamentos e entradas.
+- O cartão **Presentes recebidos** ficou com o ícone da caixa com laço.
+- Quando não tem ninguém assistindo, ou quando você desconecta, o número volta a zero.
+
 ## 1.46.1
 
 - **O programa não abre mais duplicado.** Se ele já estiver aberto, clicar de novo no ícone só traz a janela para a frente, mesmo que ela esteja minimizada. Vale também para vários cliques seguidos enquanto ele ainda está abrindo.

@@ -136,6 +136,9 @@ def test_main_opens_once_and_hands_over_after_an_update(app, tmp_path, monkeypat
         def __init__(self, *_):
             super().__init__()
             steps.append("janela")
+
+        def continue_after_update(self):
+            pass
     monkeypatch.setenv("TTLM_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("PYINSTALLER_RESET_ENVIRONMENT", "0")
     monkeypatch.setattr(sys, "excepthook", sys.excepthook)

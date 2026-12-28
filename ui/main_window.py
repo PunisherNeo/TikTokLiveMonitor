@@ -25,7 +25,8 @@ from services.interactions import FOLLOW_ID, SHARE_ID, STICKER_ID, InteractionSt
 from services.library_sync import LibrarySyncWorker
 from services.event_processor import LimitedMemory
 from services.likes import CommentBoard, FanBook, FollowBook, GiftBoard, LikeBoard
-from services.live_session import SAVE_EVERY, LiveFile, SavedLive, dump_board, restore_board
+from services.live_session import (NOTE_MINUTES, SAVE_EVERY, LiveFile, SavedLive, UpdateNote, dump_board,
+                                   restore_board)
 from services.summary import (LiveSummary, build_summary, duration_text, load_summaries, plural, replace_summary,
                               save_summary)
 from services.sound_player import SoundPlayer
@@ -194,6 +195,7 @@ class MainWindow(QMainWindow):
         self._earlier_results: list[str | None] = []      # batalhas de antes da interrupção
         self.live_file = LiveFile(store.path.parent / "sessao.json")
         self._saved_live = self.live_file.load()
+        self.update_note = store.path.parent / "voltar_para_a_live.json"      # só existe durante uma atualização
         self._resuming: SavedLive | None = None
         self._resumed = False
         self._live_timer = QTimer(self, interval=SAVE_EVERY * 1000)
@@ -237,6 +239,7 @@ class MainWindow(QMainWindow):
         self._battle_off_timer = QTimer(self, singleShot=True)
         self._battle_off_timer.timeout.connect(self._hide_battle)
         self._sound_problems: set[str] = set()
+        self._closing = False
         self.restart_path: str | None = None      # main.py abre esta versão nova ao fechar
         self._release = None
         self._update_worker = None
@@ -522,17 +525,16 @@ class MainWindow(QMainWindow):
                                       "Diamantes informados pelos eventos do TikTok nesta sessão.\n"
                                       "Não é receita líquida nem valor sacado. Presentes sem preço\n"
                                       "conhecido não entram na soma.", self._p)
-        self.stat_events = StatCard("mdi6.gift-outline", "Eventos de presentes",
-                                    "Quantas vezes alguém enviou presentes.\n"
-                                    "Uma sequência inteira conta como um evento.", self._p)
-        self.stat_units = StatCard("mdi6.package-variant-closed", "Presentes recebidos",
+        self.stat_viewers = StatCard("mdi6.eye-outline", "Espectadores agora",
+                                     "Quantas pessoas estão assistindo, segundo o TikTok.", self._p)
+        self.stat_units = StatCard("mdi6.gift-outline", "Presentes recebidos",
                                    "Total de unidades de presentes, somando as quantidades.", self._p)
         self.stat_messages = StatCard("mdi6.message-text-outline", "Mensagens no chat",
                                       "Mensagens recebidas nesta sessão.", self._p)
         self.stat_likes = StatCard("mdi6.heart-outline", "Curtidas na live",
                                    "Total de curtidas da live, como o TikTok informa.\n"
                                    "Inclui curtidas de antes de você conectar.", self._p)
-        self.stat_cards = (self.stat_diamonds, self.stat_events, self.stat_units, self.stat_messages,
+        self.stat_cards = (self.stat_diamonds, self.stat_viewers, self.stat_units, self.stat_messages,
                            self.stat_likes)
         row = QHBoxLayout()
         row.setSpacing(12)
@@ -673,11 +675,34 @@ class MainWindow(QMainWindow):
             choice = RecordChoice.from_dict(resume.recording) if resume else self._record_choice(username)
             if choice is None:
                 return                                   # cancelou na pergunta
-            self._resuming = resume
-            self._recording = choice
-            self.monitor.set_saving(choice.chat, choice.gifts, choice.battles, choice.activity)
-            # Adversário: chat e presentes dele só são gravados junto com as batalhas.
-            self.rival.set_saving(choice.battles and choice.chat, choice.battles and choice.gifts, False)
+            self._prepare(resume, choice)
+        self._start_monitor(username)
+
+    def _prepare(self, resume: SavedLive | None, choice: RecordChoice) -> None:
+        self._resuming = resume
+        self._recording = choice
+        self.monitor.set_saving(choice.chat, choice.gifts, choice.battles, choice.activity)
+        # Adversário: chat e presentes dele só são gravados junto com as batalhas.
+        self.rival.set_saving(choice.battles and choice.chat, choice.battles and choice.gifts, False)
+
+    def continue_after_update(self) -> None:
+        """O programa se atualizou no meio de uma live: volta para ela, com os números de antes, sem perguntar."""
+        now = datetime.now().astimezone()
+        note = UpdateNote.take(self.update_note, now)
+        if note is None or self.monitor.active:
+            return
+        saved = self._saved_live if note.resume else None
+        if saved is not None and not saved.can_resume(note.username, NOTE_MINUTES, now):
+            saved = None
+        self.monitor.log.emit("info", f"Programa atualizado para a versão {VERSION}. Voltando para a live de "
+                                      f"@{note.username}…")
+        self.user_input.setText(note.username)
+        self._prepare(saved, RecordChoice.from_dict(note.recording))
+        self._start_monitor(note.username)
+        if not self._records_something():         # só foi para o disco para atravessar a atualização
+            self.live_file.forget()
+
+    def _start_monitor(self, username: str) -> None:
         if self.monitor.start(self.user_input.text(), resume=self._resuming if username else None):
             self.user_input.setText(self.monitor.username)
             self.config.last_live_username = self.monitor.username
@@ -718,7 +743,9 @@ class MainWindow(QMainWindow):
 
     def _keep_live(self, finished: bool = False) -> None:
         """Guarda a live como está agora, para poder continuá-la se o computador desligar."""
-        if self._session_start is None or not self._was_connected or not self._records_something():
+        if self._session_start is None or not self._was_connected:
+            return
+        if not self._records_something() and self.restart_path is None:
             return
         end = self._session_end or datetime.now().astimezone()
         self._saved_live = SavedLive(
@@ -1092,10 +1119,11 @@ class MainWindow(QMainWindow):
 
     def _show_state(self, state: str, username: str, room_id: str) -> None:
         self._countdown_timer.stop()
+        self._stats_dirty = True                             # os espectadores de agora dependem da conexão
         previous = self._state[0]
         if state == CONNECTED:
             self._was_connected = True
-        elif state == DISCONNECTED and previous != DISCONNECTED and self._was_connected:
+        elif state == DISCONNECTED and previous != DISCONNECTED and self._was_connected and not self._closing:
             self._session_end = datetime.now().astimezone()
             QTimer.singleShot(0, self._live_finished)
         color, text, button, style, icon = {
@@ -1105,6 +1133,7 @@ class MainWindow(QMainWindow):
             DISCONNECTED: (self._p.error, "Desconectado", "Conectar", "primary", "mdi6.power"),
         }[state]
         self._state = (state, username, room_id)
+        self.update_banner.change_offer(self._update_detail())
         self.status_dot.set_color(color)
         self.status_text.setText(text)
         if state == CONNECTED:
@@ -1158,7 +1187,10 @@ class MainWindow(QMainWindow):
             self._stats_dirty = False
             stats = self.monitor.stats
             self.stat_diamonds.value.setText(format_int(stats.diamonds))
-            self.stat_events.value.setText(format_int(stats.gift_events))
+            live = self._state[0] != DISCONNECTED         # "agora" não vale depois que a live acaba
+            self.stat_viewers.value.setText(format_int(stats.viewers if live else 0))
+            self.stat_viewers.setToolTip("Quantas pessoas estão assistindo, segundo o TikTok.\n"
+                                         f"Maior número nesta sessão: {format_int(stats.peak_viewers)}.")
             self.stat_units.value.setText(format_int(stats.gift_units))
             self.stat_messages.value.setText(format_int(stats.messages))
             self.stat_likes.value.setText(format_int(stats.likes))
@@ -1669,10 +1701,16 @@ class MainWindow(QMainWindow):
         if not self._manual_check and release.version == self.config.skipped_update:
             return
         self._release = release
-        source = current_executable() is None
-        self.update_banner.offer(release.version, "Abra a página da versão para baixar." if source else
-                                 "O programa baixa, troca o arquivo e reabre sozinho.")
+        self.update_banner.offer(release.version, self._update_detail())
         self.monitor.log.emit("info", f"Versão {release.version.lstrip('vV')} disponível (você usa a {VERSION}).")
+
+    def _update_detail(self) -> str:
+        if current_executable() is None:
+            return "Abra a página da versão para baixar."
+        if self.monitor.active:
+            return ("O programa baixa, reabre e volta sozinho para a live, com os números de antes. "
+                    "Os overlays somem por alguns segundos.")
+        return "O programa baixa, troca o arquivo e reabre sozinho."
 
     def _update_check_failed(self, message: str) -> None:
         if self._manual_check:
@@ -1698,15 +1736,6 @@ class MainWindow(QMainWindow):
         if executable is None:            # rodando pelo código-fonte: só abre a página
             QDesktopServices.openUrl(QUrl(release.page_url))
             return
-        if self.monitor.active or self.rival.active:
-            box = QMessageBox(QMessageBox.Question, "Atualizar agora",
-                              "O programa vai fechar e reabrir na versão nova, e a live será desconectada.\n"
-                              "O que já foi gravado fica salvo. Continuar?", parent=self)
-            confirm = box.addButton("Atualizar", QMessageBox.AcceptRole)
-            box.addButton("Cancelar", QMessageBox.RejectRole)
-            box.exec()
-            if box.clickedButton() is not confirm:
-                return
         worker = DownloadWorker(release, executable, self)
         worker.progress.connect(self.update_banner.downloading)
         worker.failed.connect(self._update_failed)
@@ -1723,6 +1752,9 @@ class MainWindow(QMainWindow):
     def _restart_into(self, path: str) -> None:
         self.restart_path = path
         self.monitor.log.emit("success", "Versão nova instalada. Reabrindo…")
+        if self.monitor.active and self.monitor.state != STOPPING:
+            UpdateNote(self.monitor.username, datetime.now().astimezone(), self._was_connected or self._resumed,
+                       asdict(self._recording)).leave(self.update_note)
         self.close()
 
     def _info(self, title: str, text: str) -> None:
@@ -1919,6 +1951,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:
         end_process_after(CLOSE_LIMIT)
+        self._closing = True                       # daqui em diante, quem guarda a live é este método
         self.config.window_maximized = self.isMaximized()
         self._remember_layout()
         self._save_timer.stop()

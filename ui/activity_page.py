@@ -55,12 +55,9 @@ class ActivityPage(QFrame):
         self.joins = StatCard("mdi6.login-variant", "Entradas",
                               "Avisos de entrada na live desde que você conectou.\n"
                               "Em lives cheias o TikTok não avisa todas as entradas.", palette)
-        self.viewers = StatCard("mdi6.eye-outline", "Espectadores agora",
-                                "Quantas pessoas estão assistindo, segundo o TikTok (atualiza a cada poucos segundos).",
-                                palette)
         cards = QHBoxLayout()
         cards.setSpacing(12)
-        for card in (self.follows, self.shares, self.joins, self.viewers):
+        for card in (self.follows, self.shares, self.joins):
             cards.addWidget(card, 1)
 
         hint = QLabel("Mostrar:")
@@ -109,9 +106,6 @@ class ActivityPage(QFrame):
         self.follows.value.setText(format_int(stats.follows))
         self.shares.value.setText(format_int(stats.shares))
         self.joins.value.setText(format_int(stats.joins))
-        self.viewers.value.setText(format_int(stats.viewers))
-        self.viewers.setToolTip("Quantas pessoas estão assistindo, segundo o TikTok.\n"
-                                f"Maior número nesta sessão: {format_int(stats.peak_viewers)}.")
         self.summary.setText(f"Pico de {format_int(stats.peak_viewers)} espectadores" if stats.peak_viewers else "")
 
     def new_session(self, username: str, when, resumed: bool = False) -> None:
@@ -128,7 +122,7 @@ class ActivityPage(QFrame):
         self._p = palette
         self.back.setIcon(qta.icon("mdi6.arrow-left", color=palette.accent))
         self.history.setIcon(qta.icon("mdi6.history", color=palette.accent))
-        for card in (self.follows, self.shares, self.joins, self.viewers):
+        for card in (self.follows, self.shares, self.joins):
             card.set_palette(palette)
         for kind, _label, icon in KINDS:
             # Ligado: ícone azul; desligado: cinza

@@ -246,3 +246,85 @@ def test_recover_and_merge_from_the_list(open_window, monkeypatch):
     assert [(p.username, p.amount) for p in whole.top_gifts] == [("dani", 12), ("ana", 10), ("bia", 9)]
     assert whole.wins == 1 and whole.most_sent == ("Rosa", 39)
     dialog.close()
+
+
+# ---- atualizar no meio de uma live
+@pytest.fixture
+def no_questions(monkeypatch):
+    from ui import main_window
+
+    def fail(*_args, **_kwargs):
+        raise AssertionError("perguntou alguma coisa")
+    monkeypatch.setattr(main_window.MainWindow, "_ask_resume", fail)
+    monkeypatch.setattr(main_window, "RecordDialog", fail)
+
+
+@pytest.mark.parametrize("recording", [True, False])
+def test_update_in_the_middle_of_a_live(open_window, server, wait, monkeypatch, recording):
+    first = open_window()
+    first.config.save_history = recording
+    first_half(first, server, wait)
+    started, note, session = first._session_start, first.update_note, first.live_file.path
+    first._restart_into("nova.exe")                       # baixou e instalou: fecha sozinho
+    assert not first.isVisible() and note.exists() and first.restart_path == "nova.exe"
+
+    again = open_window()
+    again.config.ask_history, again.config.resume_minutes = True, 0       # nem as perguntas nem o "Nunca" atrapalham
+    from ui import main_window
+    monkeypatch.setattr(main_window.MainWindow, "_ask_resume", lambda *_: pytest.fail("perguntou"))
+    monkeypatch.setattr(main_window, "RecordDialog", lambda *_: pytest.fail("perguntou"))
+    again.continue_after_update()
+    assert not note.exists() and again.user_input.text() == "live_exemplo"
+    assert wait(lambda: again.monitor.state == "connected")
+    stats = again.monitor.stats
+    assert (stats.diamonds, stats.messages, stats.likes, stats.follows) == (300, 2, 500, 1)
+    assert again._session_start == started and again._recording.chat is recording
+    server.send(fake.comment("bia", "Bia", "oi", msg_id=555), fake.comment("bia", "Bia", "voltou!"),
+                fake.gift("bia", "Bia", gift_type=2, price=50, name="Rose"))
+    assert wait(lambda: stats.messages == 3 and stats.diamonds == 350)     # a repetida não conta de novo
+    assert [(p.username, p.likes) for p in again.gifters.ranking()] == [("ana", 300), ("bia", 50)]
+    assert session.exists() is recording                                   # "não gravar" continua valendo
+    disconnect(again, wait)
+    summaries = load_summaries(again.history_root)
+    assert [s.stats.diamonds for s in summaries] == ([350] if recording else [])       # um resumo só
+    assert session.exists() is recording
+
+
+def test_update_only_returns_to_a_live_that_was_on(open_window, server, wait, no_questions):
+    first = open_window()
+    connect(first, wait)
+    disconnect(first, wait)
+    first._restart_into("nova.exe")                       # já tinha desconectado: a versão nova só abre
+    assert not first.update_note.exists()
+    again = open_window()
+    again.continue_after_update()
+    assert not again.monitor.active
+
+    from services.live_session import UpdateNote
+    now = datetime.now().astimezone()
+    for moment, text in ((now - timedelta(hours=2), None), (now, "{estragado")):       # velho demais, ou ilegível
+        UpdateNote("live_exemplo", moment, True, {}).leave(again.update_note)
+        if text:
+            again.update_note.write_text(text, encoding="utf-8")
+        again.continue_after_update()
+        assert not again.monitor.active
+    again.update_note.unlink(missing_ok=True)
+    UpdateNote("live_exemplo", now, True, {"chat": True}).leave(again.update_note)     # sem os números guardados
+    again._saved_live = None
+    again.continue_after_update()
+    assert wait(lambda: again.monitor.state == "connected") and not again._resumed
+
+
+def test_banner_explains_the_return(open_window, server, wait, monkeypatch):
+    from ui import main_window
+    monkeypatch.setattr(main_window, "current_executable", lambda: "TikTokLiveMonitor.exe")
+    window = open_window()
+    window.update_banner.offer("v99.0.0", window._update_detail())
+    assert "volta sozinho" not in window.update_banner.detail.text()
+    connect(window, wait)
+    assert "volta sozinho para a live" in window.update_banner.detail.text()
+    disconnect(window, wait)
+    assert "volta sozinho" not in window.update_banner.detail.text()
+    window.update_banner.downloading(40)
+    connect(window, wait)
+    assert window.update_banner.detail.text() == "Baixando… 40%"

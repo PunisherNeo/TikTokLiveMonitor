@@ -96,6 +96,7 @@ def main() -> int:
             instance.answer()
     bell.rang.connect(already_open)
     instance.listen(bell.rang.emit)
+    QTimer.singleShot(0, window.continue_after_update)      # atualizou no meio de uma live: volta para ela
     QTimer.singleShot(300, lambda: threading.Thread(target=_preload, daemon=True).start())
     code = app.exec()
     instance.release()                          # antes de abrir a versão nova, senão ela acharia que já há uma aberta

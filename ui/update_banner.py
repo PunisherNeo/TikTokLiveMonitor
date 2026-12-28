@@ -52,10 +52,12 @@ class UpdateBanner(QFrame):
         self.update_button.clicked.connect(self.update_requested)
         self.site.clicked.connect(self.site_requested)
         self.later.clicked.connect(self.dismissed)
+        self._offering = False
         self.set_palette(palette)
         self.hide()
 
     def offer(self, version: str, detail: str) -> None:
+        self._offering = True
         self.text.setText(f"Versão {version.lstrip('vV')} disponível")
         self.detail.setText(detail)
         self.bar.hide()
@@ -63,7 +65,13 @@ class UpdateBanner(QFrame):
             button.setEnabled(True)
         self.show()
 
+    def change_offer(self, detail: str) -> None:
+        """Conectou ou desconectou com a faixa aberta: muda a explicação, se ela ainda está oferecendo a versão."""
+        if self._offering:
+            self.detail.setText(detail)
+
     def downloading(self, percent: int) -> None:
+        self._offering = False
         self.detail.setText(f"Baixando… {percent}%" if percent else "Baixando…")
         self.bar.setValue(percent)
         self.bar.show()

@@ -204,9 +204,7 @@ class EventProcessor:
     def handle_viewers(self, event: Any) -> None:
         if self._on_viewers is None:
             return
-        count = _positive(getattr(event, "total", 0)) or _positive(getattr(event, "total_user", 0))
-        if count:
-            self._on_viewers(count)
+        self._on_viewers(_positive(getattr(event, "total", 0)) or 0)       # total_user é outra conta: todos que já passaram
 
     # ---------------------------------------------------------------- chat
     def handle_comment(self, event: Any) -> None:
