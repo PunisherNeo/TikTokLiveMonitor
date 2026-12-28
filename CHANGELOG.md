@@ -1,5 +1,10 @@
 # Novidades
 
+## 1.49.0
+
+- **Mascote: roupa de pirata.** Três peças novas: **Chapéu de pirata**, **Tapa-olho** e **Casaco de pirata**. Dá para usar todas juntas ou misturar com as outras.
+- O visual pronto **Pirata** veste as três de uma vez. Cada peça também tem **Escolher cor**.
+
 ## 1.48.0
 
 - **Overlay: opção para esconder os gatinhos dos estilos.** Em Overlay > Layout, desligue **Mostrar os gatinhos** se o mascote já está na cena. Vale para os alertas, o Top presenteadores, o Top curtidas e a barra de meta, nos estilos Gatinhos neon, Gatinho fofo, Gatinho fofo neon, Clean e Ano Novo.

@@ -139,4 +139,49 @@ def flores():
         for j in range(5): a=a0+j*2*math.pi/5; e=t.elipse(x+math.cos(a)*k*.56,y+math.sin(a)*k*.56,k*.52,k*.42,a); d,_,_=volume(e,k*.38); t.over(C('#000000'),np.clip(cv2.dilate(e,np.ones((3,3)))-e,0,1)*.25); t.over(tecido(c,d*.85+.12,.45),e); t.escurece(np.exp(-(np.hypot(t.X-x,t.Y-y)/(k*.42))**2)*e*.35)
         m=t.elipse(x,y,k*.30,k*.30); d,_,_=volume(m,k*.3); t.over(rampa(d,C('#8a4c06'),C('#f5b52e'),C('#fff0a8')) if c!='#ffd45c' else tecido('#b0602a',d),m)
     return t
-CHAPEUS=dict(festa=festa,natal=natal,coroa=coroa,bone=bone,bruxa=bruxa,cartola=cartola,fones=fones,laco=laco,flores=flores)
+def caveira(t,cx,cy,k,g=0):                                          # caveirinha com orelhas de gato, sobre dois ossos cruzados
+    r=rot(cx,cy,g); q=lambda P:r([(x*k,y*k) for x,y in P]); OS=lambda l: rampa(l,C('#8f8470'),C('#efe6d2'),C('#fffdf5')); osso=t.zero()
+    for s in(-1,1):
+        osso=np.maximum(osso,t.traco(q([(-34*s,-1),(34*s,29)]),8.5*k,(.01,.01)))
+        for u in(-1,1):
+            x,y=34*s*u,14+15*u
+            for dx,dy in((3*s*u,-5.5),(-.5*s*u,6)): osso=np.maximum(osso,t.elipse(*q([(x+dx,y+dy)])[0],6.2*k,6.2*k))
+    cr=np.maximum(t.elipse(*q([(0,-7)])[0],25*k,21.5*k,math.radians(g)),t.forma(q([(-14,4),(14,4),(12.5,19),(6,21.5),(0,22),(-6,21.5),(-12.5,19)])))
+    for s in(-1,1): cr=np.maximum(cr,t.forma(q([(s*24,-11),(s*24.5,-36),(s*4,-25)]),False))
+    cr=ss(.3,.7,cv2.GaussianBlur(cr,(0,0),1.1*S))
+    for m,R in((osso,4*k),(cr,13*k)): t.sombra(m,1,3,2.2,.6); d,_,_=volume(m,R); t.over(OS(d*.80+.16+t.ruido(3,8)*.012),m)
+    esc=t.zero()
+    for s in(-1,1): esc=np.maximum(esc,t.elipse(*q([(s*10,-5)])[0],7.4*k,8.2*k,s*.12))
+    esc=np.maximum(esc,t.forma(q([(-3,5.5),(3,5.5),(0,9.5)]),False))
+    for x in(-6,0,6): esc=np.maximum(esc,t.traco(q([(x,14.5),(x,21)]),1.7*k,(.1,.1)))
+    t.over(C('#1c1418'),esc*cr)
+def pluma(t,p,larg,cor,seed=6,n=520):                                 # pluma: barbas que saem de uma haste curva
+    q=np.random.default_rng(seed); c=curva(p,False,40); d=np.gradient(c,axis=0); d/=np.maximum(np.linalg.norm(d,axis=1,keepdims=True),1e-6); F=[]
+    for i in range(n):
+        u=q.uniform(.04,1)**.9; j=min(len(c)-1,int(u*(len(c)-1))); lado=q.choice([-1,1]); a=math.atan2(d[j][1],d[j][0])+lado*q.uniform(.55,.95)*(1-.45*u); L=larg*(.35+.95*math.sin(math.pi*min(1,.16+u*.80))**.8)*q.uniform(.75,1.1)
+        F.append((q.uniform(),fio(c[j][0],c[j][1],a,L,q.uniform(4,7),-lado*q.uniform(.5,1.0)),.42-.22*(math.sin(a)*.8+math.cos(a)*.4)+q.normal(0,.09)))
+    tudo=t.zero()
+    for _,f,_l in F: m=np.zeros((t.h,t.w),np.uint8); cv2.fillPoly(m,[t.pts(f)],255,cv2.LINE_AA,4); tudo=np.maximum(tudo,m.astype(np.float32)/255)
+    t.sombra(tudo,2,5,4,.35)
+    for _,f,l in sorted(F,key=lambda z:z[0]):
+        P=t.pts(f); x0,y0=np.maximum(P.min(0)//16-3,0); x1,y1=P.max(0)//16+4
+        if x1<=x0 or y1<=y0: continue
+        m=np.zeros((y1-y0,x1-x0),np.uint8); cv2.fillPoly(m,[P-np.array([x0,y0])*16],255,cv2.LINE_AA,4); z=t.o[y0:y1,x0:x1]; m=m[:z.shape[0],:z.shape[1]].astype(np.float32)[...,None]/255
+        z[...,:3]=cor(np.array([[np.clip(l,.08,.95)]],np.float32))[0,0]*m+z[...,:3]*(1-m); z[...,3:]=m+z[...,3:]*(1-m)
+    h=t.traco(p,3.4,(.02,.5)); t.over(cor(np.full_like(t.X,.93)),h*.9)
+COURO=('#0b0812','#2d2442','#7a6ba6')                                 # roxo quase preto: aparece no pelo e, ao trocar a cor, não arrasta a caveira nem o dourado
+def pirata(cor=COURO):
+    t=nova(); r=rot(259,124,4); L=lambda l: rampa(l,*map(C,cor)); espelha=lambda P: [(-x,y) for x,y in P[::-1]]
+    cima=[(-172,-34),(-146,-46),(-112,-58),(-78,-80),(-42,-108),(0,-120)]; baixo=[(150,-2),(112,16),(58,28),(0,32),(-58,28),(-112,16),(-150,-2)]; topo=cima+espelha(cima)[1:]
+    atras=t.forma(r([(x*.90,y-15) for x,y in topo]+[(120,-20),(0,0),(-120,-20)])); pluma(t,r([(66,-70),(104,-128),(156,-158),(206,-146),(226,-112)]),36,lambda l: rampa(l,C('#6d0c1c'),C('#d8263e'),C('#ff8b8b')))
+    pinta(t,atras,lambda l:L(l*.62),20,.9,.02,5); t.over(ouro(np.full_like(t.X,.30)),t.traco(r([(x*.90,y-15) for x,y in topo]),6,(.03,.03)))
+    aba=t.forma(r(topo+baixo)); sombra_na_testa(t,aba,.6); t.escurece(cv2.GaussianBlur(np.roll(aba,-5*S,0),(0,0),4*S)*atras*(1-aba)*.55); d,sp=pinta(t,aba,L,34,.97,.026,3)
+    a=math.radians(4); u=((t.X-259)*math.cos(a)+(t.Y-124)*math.sin(a)); v=-(t.X-259)*math.sin(a)+(t.Y-124)*math.cos(a)
+    bojo=np.exp(-(u/92)**2)*ss(-122,-40,v); t.over(L(np.full_like(t.X,.86)),aba*bojo*.30); t.escurece(aba*(.40*ss(80,168,np.abs(u))+.28*ss(6,34,v)))      # a copa empurra o meio da aba para a frente
+    for s in(-1,1):
+        for P,w,f in(([(s*96,8),(s*112,-22),(s*104,-54)],10,.42),([(s*132,2),(s*142,-20),(s*140,-42)],8,.36),([(s*60,20),(s*72,-8),(s*68,-40)],9,.22)):
+            q=r(P); t.escurece(cv2.GaussianBlur(t.traco(q,w),(0,0),3*S)*aba*f); t.over(L(np.full_like(t.X,.95)),cv2.GaussianBlur(t.traco(np.asarray(q)+[-7,-3],w*.7),(0,0),2.6*S)*aba*f*.8)
+    galao=t.traco(r(topo),11,(.02,.02)); t.sombra(galao*aba,0,3,2.5,.5); d,sp,_=volume(galao,5.5); c=np.arctan2(v+300,u)*120; t.over(np.clip(ouro(d*.92+.04+.07*np.cos(c*2*math.pi/7.5))+(sp**30)[...,None]*.35,0,1),galao)
+    f=t.traco(r([(-140,-9),(-106,7),(-56,19),(0,23),(56,19),(106,7),(140,-9)]),5,(.04,.04))*aba; d,_,_=volume(f,2.5); t.over(ouro(d*.9+.02),f)
+    caveira(t,*r([(0,-46)])[0],1.16,4); pelo_na_borda(t,r([(-112,17),(-56,29),(0,33),(56,29),(112,17)]),(1,6),(2,8),150); return t
+CHAPEUS=dict(festa=festa,natal=natal,coroa=coroa,bone=bone,bruxa=bruxa,cartola=cartola,fones=fones,laco=laco,flores=flores,pirata=pirata)

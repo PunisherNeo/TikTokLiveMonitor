@@ -14,24 +14,24 @@ SLOTS: dict[str, tuple[str, dict[str, str]]] = {
     "cabeca": ("Cabeça", {"festa": "Chapéu de festa", "natal": "Gorro de Natal", "coroa": "Coroa", "bone": "Boné",
                           "bruxa": "Chapéu de bruxa", "cartola": "Cartola", "fones": "Fones", "laco": "Laço",
                           "flores": "Coroa de flores", "capacete": "Capacete tático",
-                          "capacete-orelhas": "Capacete com orelhas"}),
+                          "capacete-orelhas": "Capacete com orelhas", "pirata": "Chapéu de pirata"}),
     "rosto": ("Rosto", {"escuros": "Óculos escuros", "redondos": "Óculos redondos", "coracoes": "Óculos de coração",
-                        "estrelas": "Óculos de estrela", "balaclava": "Balaclava"}),
+                        "estrelas": "Óculos de estrela", "balaclava": "Balaclava", "tapaolho": "Tapa-olho"}),
     "pescoco": ("Pescoço", {"borboleta": "Gravata-borboleta", "guizo": "Coleira com guizo", "cachecol": "Cachecol",
                             "bandana": "Bandana", "medalha": "Medalha"}),
     "roupa": ("Roupa", {"moletom": "Moletom", "sueter": "Suéter de corações", "camisa": "Camisa 10",
-                        "smoking": "Smoking"}),
+                        "smoking": "Smoking", "pirata": "Casaco de pirata"}),
     "costas": ("Costas", {"capa": "Capa de herói", "asas": "Asas de anjo"}),
 }
 # Cor principal de cada item no desenho: é ela que vira a cor escolhida. "" = de várias cores, tinge tudo.
 TINTS = {
     "cabeca": {"festa": "#455bad", "natal": "#d03641", "coroa": "#d6a94f", "bone": "#e25063", "bruxa": "#865fc6",
                "cartola": "#b24471", "fones": "#eb82b4", "laco": "#e074a3", "flores": "",
-               "capacete": "#404044", "capacete-orelhas": "#404044"},
+               "capacete": "#404044", "capacete-orelhas": "#404044", "pirata": "#6a5894"},
     "rosto": {"escuros": "#e7c064", "redondos": "#e9c061", "coracoes": "#f276aa", "estrelas": "#f5d56f",
-              "balaclava": "#242429"},
+              "balaclava": "#242429", "tapaolho": "#5d4b7d"},
     "pescoco": {"borboleta": "#b7812d", "guizo": "#bf5353", "cachecol": "#bd3e50", "bandana": "#3576c3", "medalha": "#3a6dda"},
-    "roupa": {"moletom": "#c497e8", "sueter": "#d53d50", "camisa": "#f4d82d", "smoking": "#51649a"},
+    "roupa": {"moletom": "#c497e8", "sueter": "#d53d50", "camisa": "#f4d82d", "smoking": "#51649a", "pirata": "#ad2850"},
     "costas": {"capa": "#df323f", "asas": "#dddee8"},
 }
 FACES = {"normal": "Normal", "feliz": "Feliz", "festa": "Comemorando", "apaixonado": "Apaixonado",
@@ -71,6 +71,7 @@ READY = {"Natural": {},
          "Craque": _look(cabeca="bone", pescoco="medalha", roupa="camisa"),
          "Bruxinho": _look(cabeca="bruxa", rosto="redondos", pescoco="cachecol"),
          "Anjinho": _look(cabeca="flores", costas="asas"),
+         "Pirata": _look(cabeca="pirata", rosto="tapaolho", roupa="pirata"),
          "Pop star": _look(cabeca="laco", rosto="estrelas", pescoco="bandana")}
 
 

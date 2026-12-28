@@ -67,7 +67,17 @@ def balaclava():
         k=t.traco(M(p),9,(.12,.12)); d,_,_=volume(k,4.5); t.over(LA(d*.8+.04),k)
     borda=np.clip(corpo-cv2.erode(corpo,np.ones((3,3)),iterations=int(5*S/1.5)),0,1); t.escurece(cv2.GaussianBlur(borda,(0,0),2*S)*.25)
     return t
-ROSTO=dict(escuros=escuros,redondos=redondos,coracoes=coracoes,estrelas=estrelas,balaclava=balaclava)
+def tapaolho():                                                      # no olho que não pisca na "Piscadinha": coberto o outro, a piscada sumiria
+    t=Tela(-40,60,520,430); cab=t.amostra(CABECA)[...,3]; LA=lambda l: rampa(l,*map(C,COURO),C('#cdbfee'))
+    cx,cy=150,281; B=[(-74,-34),(-44,-58),(2,-66),(50,-54),(76,-24),(72,20),(44,56),(4,72),(-36,60),(-68,24)]; m=t.forma([(cx+x,cy+y) for x,y in B])
+    for p in([(cx-66,cy-30),(56,262),(18,284),(-10,306)],[(cx+58,cy-46),(258,192),(322,138),(384,84)]):                     # tira
+        f=t.traco(p,12,(.01,.01))*cab; t.sombra(f,1,5,4,.6); d,sp,_=volume(f,5.5); t.over(np.clip(LA(d*.88+.06)+(sp**26)[...,None]*.14,0,1),f)
+    t.sombra(m,2,8,6,.7); d,sp,_=volume(m,40,.3); l=d*.80+.05+t.ruido(1.2,3)*.022+t.ruido(9,7)*.03; t.over(np.clip(LA(l)+(sp**22)[...,None]*.16,0,1),m)
+    borda=np.clip(m-cv2.erode(m,cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(2*int(7*S)+1,)*2)),0,1); d,sp,_=volume(borda,3.6); t.over(LA(d*.9+.10),borda)
+    c=curva([(cx+x*.83,cy+3+y*.83) for x,y in((x,y-3) for x,y in B)],True,16); seg=np.concatenate([[0],np.cumsum(np.linalg.norm(np.diff(c,axis=0),axis=1))])
+    for s0 in np.arange(0,seg[-1]-6,13): t.over(C('#f2dfb8'),t.traco([(np.interp(s0+z,seg,c[:,0]),np.interp(s0+z,seg,c[:,1])) for z in(0,3.5,7)],2.6,(.05,.05),False)*.92)
+    caveira(t,cx+1,cy+3,.74,2); return t
+ROSTO=dict(escuros=escuros,redondos=redondos,coracoes=coracoes,estrelas=estrelas,balaclava=balaclava,tapaolho=tapaolho)
 # ------------------------------------------------------------------ pescoço (fica embaixo do queixo: a cabeça vem por cima)
 def peito(): return Tela(60,395,420,660)
 def queixo_sombra(t,m,op=.55): q=ss(34,-4,t.Y-(425-((t.X-238)/150)**2*17)); t.escurece(q*m*op)
@@ -178,7 +188,31 @@ def smoking():
         q=lambda P:[(238+sg*(x-238),y) for x,y in P]; m=t.forma(q([(142,408),(118,432),(124,470),(150,482),(140,502),(190,556),(236,600),(204,524),(172,450),(156,410)]),True,10); t.sombra(m,0,4,4,.45); d,sp,_=volume(m,14); t.over(np.clip(CE(d*.95+.02)+(sp**14)[...,None]*.16,0,1),m); t.escurece(cv2.GaussianBlur(t.traco(q([(150,482),(172,478)]),3),(0,0),.8*S)*m*.6)
     t.escurece(cv2.GaussianBlur(t.traco([(238,592),(239,606),(240,620)],5),(0,0),1.5*S)*.5); 
     l=t.forma([(304,508),(318,498),(334,500),(330,520),(312,524)]); d,_,_=volume(l,6); t.over(tecido('#e0304e',d,.4),l); queixo_sombra(t,t.o[...,3],.55); return t
-ROUPA=dict(moletom=moletom,sueter=sueter,camisa=camisa,smoking=smoking)
+def pirata():                                                        # casaco de capitão aberto sobre a camisa listrada
+    t=corpo_t(); X,Y=t.X,t.Y; R=lambda l,X=0,Y=0: rampa(l,C('#2c0514'),C('#a81c40'),C('#f0688a')); BR=lambda l: tecido('#fff6e6',l,.45); ES=lambda P:[(476-x,y) for x,y in P]
+    tudo=veste(t,R,fim=658)
+    for pe in([(142,634),(190,644),(238,635),(238,660),(190,670),(145,661)],[(242,635),(286,643),(334,631),(332,658),(286,669),(242,660)]):       # punhos virados, com renda embaixo
+        q=np.asarray(pe,float); x0,x1=q[:,0].min(),q[:,0].max()
+        for i,x in enumerate(np.linspace(x0+7,x1-7,8)): b=t.elipse(x,668+5*math.sin((x-x0)/(x1-x0)*math.pi),8,9); t.sombra(b,0,2,2,.35); d,_,_=volume(b,7); t.over(BR(d*.9+.08),b)
+        m=t.forma(pe); t.sombra(m,0,4,3,.4); d,_,_=volume(m,12); t.over(R(d*.92+.08),m)
+        for a,b,c_,dy in((0,1,2,3.5),(5,4,3,-3.5)): g=t.traco([q[a]+[0,dy],q[b]+[0,dy],q[c_]+[0,dy]],5,(.02,.02)); d,sp,_=volume(g,2.5); t.over(ouro(d*.95+.04),g)
+    cam=t.forma([(170,404),(172,452),(180,505),(185,556),(238,562),(291,556),(296,505),(304,452),(306,404),(238,412)]); d,_,_=volume(cam,54,.3)
+    l=d*.72+.20-cv2.GaussianBlur(t.traco([(238,440),(234,500),(238,560)],9),(0,0),4*S)*.12+t.ruido(1.3,4)*.014; f=ss(-.10,.10,np.sin((Y-6*((X-238)/60)**2-420)*2*math.pi/27)); t.over(mix(BR(l),tecido('#22335f',l,.35),f),cam)
+    dec=t.forma([(196,404),(214,440),(238,462),(262,440),(280,404),(238,410)]); t.over(np.zeros(3,np.float32),dec*0)
+    for lado in(0,1):                                                 # lapelas com galão dourado
+        q=(lambda P:P) if lado==0 else ES
+        lp=t.forma(q([(128,404),(108,434),(116,470),(134,492),(168,530),(190,566),(196,540),(186,490),(178,446),(176,404)])); t.sombra(lp,0,4,5,.55); d,sp,_=volume(lp,17,.24,.8); t.over(np.clip(R(d*.92+.07+t.ruido(1.3,6)*.014)+(sp**20)[...,None]*.10,0,1),lp)
+        g=t.traco(q([(177,408),(180,448),(188,492),(197,540),(193,566)]),6.5,(.02,.02)); g2=t.traco(q([(112,432),(119,468),(137,490),(170,528),(191,563)]),5,(.02,.02))
+        for k,w in((g,3.2),(g2,2.5)): t.sombra(k,0,2,2,.4); d,sp,_=volume(k,w); t.over(np.clip(ouro(d*.94+.03)+(sp**30)[...,None]*.3,0,1),k)
+        for x,y in((146,452),(156,484),(172,514)): x,y=q([(x,y)])[0]; b=t.elipse(x,y,7.6,7.6); t.sombra(b,0,3,2.2,.5); d,sp,_=volume(b,7); t.over(np.clip(ouro(d+.04)+(sp**40)[...,None]*.5,0,1),b); t.over(C('#7a4a0c'),np.clip(t.elipse(x,y,4.8,4.8)-t.elipse(x,y,3.6,3.6),0,1)*.6)
+    ci=[(108,536),(140,548),(190,556),(238,558),(286,556),(336,547),(374,533)]; c=t.traco(ci,27,(.01,.01))*tudo; t.sombra(c,0,5,4,.55); d,sp,_=volume(c,12); CO=lambda l: rampa(l,C('#15100c'),C('#463a2c'),C('#a28f70')); t.over(np.clip(CO(d*.9+.06+t.ruido(1.2,9)*.03)+(sp**26)[...,None]*.12,0,1),c)
+    for dy in(-8.6,8.6):
+        P=curva(np.asarray(ci,float)+[0,dy],False,14); s=np.concatenate([[0],np.cumsum(np.linalg.norm(np.diff(P,axis=0),axis=1))])
+        for z in np.arange(4,s[-1]-6,9): t.over(C('#e8c892'),t.traco([(np.interp(z+k,s,P[:,0]),np.interp(z+k,s,P[:,1])) for k in(0,2.5,5)],1.5,(.05,.05),False)*c*.75)
+    bx,by=238,557; fo=ss(.35,.65,cv2.GaussianBlur(t.forma([(bx-27,by-23),(bx+27,by-23),(bx+27,by+23),(bx-27,by+23)],False),(0,0),2.4*S)); de=ss(.35,.65,cv2.GaussianBlur(t.forma([(bx-16,by-12.5),(bx+16,by-12.5),(bx+16,by+12.5),(bx-16,by+12.5)],False),(0,0),1.4*S)); a=np.clip(fo-de,0,1)
+    t.sombra(fo,0,4,3.5,.55); t.over(CO(np.full_like(X,.30)),de); d,sp,_=volume(a,5.4); t.over(np.clip(ouro(d*.95+.05)+(sp**34)[...,None]*.5,0,1),a); pn=t.traco([(bx-15,by),(bx+20,by)],5.5,(.02,.2)); t.sombra(pn,0,2,1.6,.5); d,_,_=volume(pn,2.6); t.over(ouro(d+.05),pn)
+    queixo_sombra(t,t.o[...,3],.55); return t
+ROUPA=dict(moletom=moletom,sueter=sueter,camisa=camisa,smoking=smoking,pirata=pirata)
 # ------------------------------------------------------------------ costas (atrás do corpo)
 def capa():
     t=Tela(-120,380,620,765); m=t.forma([(110,410),(74,470),(38,560),(2,660),(-34,742),(30,752),(80,738),(130,750),(238,744),(330,752),(392,738),(440,752),(500,742),(548,748),(500,650),(452,560),(410,470),(368,410),(238,400)]); d,_,_=volume(m,60,.25); l=d*.75+.12

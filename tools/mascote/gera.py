@@ -22,7 +22,7 @@ salva("costas-capa-frente", roupas.capa_frente().final())
 for nome, desenho in capacete.desenha().items():
     salva(nome, desenho, 95)
 
-ESCUROS = ("cabeca-capacete", "cabeca-capacete-orelhas", "rosto-balaclava")      # no botão, ganham luz e contorno claro
+ESCUROS = ("cabeca-capacete", "cabeca-capacete-orelhas", "rosto-balaclava", "rosto-tapaolho")      # no botão, ganham luz e contorno claro
 (SAIDA / "mini").mkdir(exist_ok=True)
 for arquivo in sorted(SAIDA.glob("*-*.webp")):                    # miniaturas dos botões
     if arquivo.stem in ("parado-corpo", "parado-cabeca", "costas-capa-frente", "capacete-so-orelhas"):
