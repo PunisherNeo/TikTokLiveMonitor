@@ -310,6 +310,16 @@ html[data-g=anonovo][data-v=tudo] #meta { inset: 1rem 1rem auto; height: 10rem; 
 html[data-g=anonovo][data-v=tudo] #top { top: 11rem; }
 html[data-g=anonovo][data-v=tudo] #curtidas { top: 11rem; }
 html[data-g=anonovo][data-v=tudo] #alerta { height: 16rem; }
+
+/* ------- "Mostrar os gatinhos" desligado: o painel fica no mesmo lugar da cena, e o texto ocupa o espaço que era deles */
+html[data-gatos=nao] :is(#top, #curtidas, #meta, .aviso) :is(.bicho, .gato, .espia) { display: none !important; }
+html[data-gatos=nao]:is([data-t=gatinhos], [data-t=fofo]) .aviso { margin-left: 0; margin-right: 0; padding-left: 1.8rem; }
+html[data-gatos=nao][data-t=fofo] .aviso::before, html[data-gatos=nao][data-t=fofo] .aviso::after { display: none; }
+html[data-gatos=nao]:is([data-t=gatinhos], [data-t=fofo]) #meta .caixa { padding-left: 1.6rem; }
+html[data-gatos=nao][data-g=anonovo] #meta .caixa { padding-left: .5rem; }
+html[data-gatos=nao][data-g=anonovo] .aviso { padding-left: 1rem; justify-content: center; }
+html[data-gatos=nao][data-t=clean][data-v=tudo] :is(#top, #curtidas) .caixa { padding-top: 0; }
+html[data-gatos=nao][data-g=anonovo][data-v=tudo] :is(#top, #curtidas) .caixa { padding-top: 5rem; }
 /*MASCOTE*/</style></head><body>
 <div id="meta" hidden><div class="caixa"><div class="bicho gata enfeite t-gatinhos"></div>
 <div class="gato enfeite t-fofo"><img data-arte="fofo"><img class="olhos" data-arte="fofo-olhos"></div><div class="linha"><span class="nome"></span><span class="valor"></span></div>
@@ -427,6 +437,7 @@ function estado(s) {
   raiz.style.setProperty("--miolo", mistura(s.color, 255, .72));
   raiz.style.setProperty("--sombra", mistura(s.color, 0, .45));
   raiz.style.setProperty("--altura", (vista === "curtidas" ? s.likes_height : s.top_height) || 14);
+  raiz.dataset.gatos = s.cats === false ? "nao" : "";
   if (layout !== s.theme) {
     layout = s.theme;
     raiz.dataset.t = tema = {fofoneon: "gatinhos", anonovo: "clean"}[layout] || layout;      // mesmo painel, outro gatinho
@@ -451,7 +462,7 @@ function estado(s) {
   document.documentElement.dataset.f = s.fundo || "";
   $("#top").hidden = !tem("top") || !s.top.length;
   const usadas = new Map();
-  ranking("#top", s.top_title, "gato", s.top, s.photos, usadas);
+  ranking("#top", s.top_title, s.cats === false ? "estrela" : "gato", s.top, s.photos, usadas);
   $("#curtidas").hidden = !(vista === "curtidas" || (vista === "tudo" && s.likes_in_all)) || !s.likes.length;
   ranking("#curtidas", s.likes_title, "coracao", s.likes, s.likes_photos, usadas);
   fotos = usadas;

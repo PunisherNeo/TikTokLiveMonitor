@@ -1,5 +1,10 @@
 # Novidades
 
+## 1.48.0
+
+- **Overlay: opção para esconder os gatinhos dos estilos.** Em Overlay > Layout, desligue **Mostrar os gatinhos** se o mascote já está na cena. Vale para os alertas, o Top presenteadores, o Top curtidas e a barra de meta, nos estilos Gatinhos neon, Gatinho fofo, Gatinho fofo neon, Clean e Ano Novo.
+- O painel continua no mesmo lugar e com o mesmo tamanho: não precisa mexer nas fontes do OBS ou do LIVE Studio.
+
 ## 1.47.0
 
 - **Atualizar no meio da live não interrompe mais o monitoramento.** Se houver uma live conectada quando você clicar em **Atualizar agora**, o programa baixa a versão nova, reabre, conecta sozinho na mesma live e continua com os números, os rankings e o pote de antes, sem perguntar nada. No fim, sai um resumo só. Vale a partir da próxima atualização, porque quem fecha o programa é a versão antiga.

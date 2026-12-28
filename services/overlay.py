@@ -146,6 +146,7 @@ def build_state(config, stats: SessionStats, gifters: RankBoard, likes: RankBoar
     title = config.overlay_goal_title.strip() or "Meta de " + GOAL_KINDS.get(config.overlay_goal_kind, "Moedas").lower()
     return {
         "theme": valid_theme(config.overlay_theme), "top_height": piece_size("top", config)[1] / 20,
+        "cats": config.overlay_cats,
         "color": valid_color(config.overlay_color), "seconds": config.overlay_alert_seconds,
         "top_title": "Top gifters" if valid_theme(config.overlay_theme) in CLEAN else "Top presenteadores",
         "photos": config.overlay_top_photos,

@@ -289,6 +289,10 @@ class OverlayPage(QFrame):
         self.theme.setCurrentIndex(self.theme.findData(valid_theme(c.overlay_theme)))
         self.theme.setFixedWidth(180)
         self.color = QPushButton("Escolher cor")
+        self.cats = QCheckBox("Mostrar os gatinhos")
+        self.cats.setToolTip("Desligue se o mascote já está na cena. Vale para os alertas, os tops e a barra de meta.\n"
+                             "O painel continua no mesmo lugar. O gatinho do pote tem a opção dele.")
+        self.cats.setChecked(c.overlay_cats)
         self.port = _spin(80, 65535, c.overlay_port)
         self.port.setGroupSeparatorShown(False)
         self.port.setToolTip("Só mude se a porta estiver em uso, ou para 80 se o LIVE Studio recusar o link.\n"
@@ -298,7 +302,7 @@ class OverlayPage(QFrame):
         options.setContentsMargins(0, 0, 10, 0)
         options.setSpacing(12)
         self._sections = {
-            "layout": self._section("Layout", (("Estilo", self.theme), ("Cor de destaque", self.color))),
+            "layout": self._section("Layout", (("Estilo", self.theme), ("Cor de destaque", self.color), ("", self.cats))),
             "alerta": self._section("Alerta", (("Presentes a partir de", self.min_coins),
                                                ("Tempo na tela", self.seconds), ("", self.follow), ("", self.share))),
             "som": self._section("Som dos alertas", sound_rows),
@@ -415,7 +419,7 @@ class OverlayPage(QFrame):
         for box in (self.min_coins, self.seconds, self.top_count, self.likes_count, self.goal_target):
             box.valueChanged.connect(self._save)
         for check in (self.follow, self.share, self.top_photos, self.likes_photos, self.likes_in_all, self.goal_repeat,
-                      self.jar_total, self.jar_cat):
+                      self.jar_total, self.jar_cat, self.cats):
             check.toggled.connect(self._save)
         self.goal_kind.currentIndexChanged.connect(self._save)
         self.theme.currentIndexChanged.connect(self._theme_changed)
@@ -647,6 +651,7 @@ class OverlayPage(QFrame):
         c.overlay_goal_repeat = self.goal_repeat.isChecked()
         c.overlay_color = self._color
         c.overlay_theme = self.theme.currentData()
+        c.overlay_cats = self.cats.isChecked()
         c.overlay_sound = self.sound.isChecked()
         c.overlay_sound_volume = self.sound_volume.value()
         self.store.save()
@@ -670,6 +675,7 @@ class OverlayPage(QFrame):
             self.set_color(THEMES[new][1])
 
     def _hint_title(self) -> None:
+        self.cats.setVisible(self.theme.currentData() != "padrao")          # o Padrão não tem gatinho
         self.goal_title.setPlaceholderText("Meta de " + self.goal_kind.currentText().lower())
 
     def _pick_color(self) -> None:

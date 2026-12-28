@@ -19,7 +19,7 @@ from services.goals import GoalBoard
 from services.likes import GiftBoard
 from services.mascot_rig import ENGINE
 from services.monitor import Monitor
-from services.overlay import OverlayServer, build_state, gift_alert, overlay_url
+from services.overlay import OverlayServer, build_state, gift_alert, overlay_url, piece_size
 from services.overlay_page import PAGE
 from services.secret_store import SecretStore
 
@@ -438,3 +438,23 @@ def test_top_likes(window, server, wait):
     assert listener.last("estado")["top"] == [] and not listener.last("estado")["likes_in_all"]
     page.likes_in_all.setChecked(True)
     assert wait(lambda: listener.last("estado")["likes_in_all"])
+
+
+def test_hide_the_cats(window, wait):
+    """O mascote já está na cena: os outros gatinhos saem, e o painel não muda de tamanho."""
+    window.open_overlay_page()
+    page = window.overlay_page
+    preview = Listener(page.preview.server.port)
+    assert wait(lambda: preview.last("estado") is not None) and preview.last("estado")["cats"] is True
+    page.theme.setCurrentIndex(page.theme.findData("padrao"))
+    assert page.cats.isHidden()                             # este estilo não tem gatinho
+    page.theme.setCurrentIndex(page.theme.findData("gatinhos"))
+    assert not page.cats.isHidden() and page.cats.isChecked()
+    sizes = [piece_size(piece, window.config) for piece in ("alerta", "top", "curtidas", "meta", "tudo")]
+    page.cats.setChecked(False)
+    assert wait(lambda: preview.last("estado")["cats"] is False)
+    assert [piece_size(piece, window.config) for piece in ("alerta", "top", "curtidas", "meta", "tudo")] == sizes
+    assert ConfigStore(window.store.path).config.overlay_cats is False
+    assert window.config.overlay_jar_cat                    # o do pote é outra opção
+    page.theme.setCurrentIndex(page.theme.findData("anonovo"))
+    assert window.config.overlay_cats is False              # vale para todos os estilos
