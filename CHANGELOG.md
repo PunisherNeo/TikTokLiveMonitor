@@ -1,5 +1,11 @@
 # Novidades
 
+## 1.50.2
+
+- **Dobro e triplo na batalha: a meta agora diz o que conta,** moedas ou pessoas mandando presente. Exemplo: "Meta: 2 pessoas em 60 s".
+- O booster do 3º lugar aparecia como se fosse o triplo da batalha. Agora o chat diz quem usou, quanto vale e por quanto tempo, sem interromper a contagem da missão.
+- O arquivo **bonus_batalha.txt** ocupa bem menos espaço e anota os pontos dos primeiros presentes da batalha, para descobrir o bônus de primeiro presente.
+
 ## 1.50.1
 
 - **Dobro e triplo na batalha: contagem corrigida quando os dois lados cumprem a missão.** Nesse caso o TikTok adianta o bônus, e o lado que cumpriu primeiro continuava esperando o horário antigo. Agora os dois lados começam a contar juntos.

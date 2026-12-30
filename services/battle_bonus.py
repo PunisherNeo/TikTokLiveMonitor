@@ -24,13 +24,15 @@ from services.app_log import logger
 
 START, PROGRESS, SETTLE, OVER = range(4)          # BattleTaskMessageType da TikTokLive
 RESULTS = {0: "won", 1: "lost", 2: "both"}        # BattleTaskSettleResult
-CARDS = {10: 2, 11: 3}                            # BattleCardMsgType: USE_TOP_2_CARD e USE_TOP_3_CARD
+UNITS = {1: ("pessoa", "pessoas"), 2: ("moeda", "moedas")}      # a meta conta quem mandou presente ou quantas moedas
+CARDS = {10: 2, 11: 3}    # USE_TOP_2_CARD e USE_TOP_3_CARD: o booster do 2º e do 3º lugar (o número é o lugar, não os pontos)
+BOOSTS = {3: 2}           # quanto cada booster multiplica: visto numa batalha de verdade, só o do 3º lugar
 NAMES = {2: "dobro (2x)", 3: "triplo (3x)"}
 RESULT_WAIT = 10          # segundos esperando o resultado da missão antes de desistir
 GET_READY = 6             # segundos entre o fim da missão e o bônus, quando o aviso não diz
 SAME_TIME = 2             # diferença de horário que não conta como mudança
 UNKNOWN_LENGTH = 60       # sem o TikTok dizer a duração, o bônus sai da tela depois disto
-RAW_LIMIT = 3_000_000     # tamanho máximo do arquivo com o que chegou
+RAW_LIMIT = 8_000_000     # tamanho máximo do arquivo com o que chegou
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +46,9 @@ class BonusUpdate:
     reward_at: float | None = None
     reward_for: int = 0
     progress: int = 0
+    unit: int = 0                      # 1 = pessoas, 2 = moedas
+    who: str = ""                      # quem usou a carta
+    place: int = 0                     # booster do 2º ou do 3º lugar
 
 
 def read_task(event: Any, now: float, lag: float = 0.0) -> BonusUpdate | None:
@@ -67,7 +72,8 @@ def read_task(event: Any, now: float, lag: float = 0.0) -> BonusUpdate | None:
         return BonusUpdate(
             "start", battle_id, _multiple(config, reward), moment(mission, "target_start"),
             _number(getattr(mission, "duration", 0)), _number(getattr(mission, "progress_target", 0)),
-            moment(reward, "reward_start"), _number(getattr(reward, "duration", 0)))
+            moment(reward, "reward_start"), _number(getattr(reward, "duration", 0)),
+            unit=_number(getattr(mission, "target_type", 0)))
     if kind == PROGRESS:
         update = getattr(event, "task_update", None)
         return BonusUpdate("progress", battle_id, progress=_number(getattr(update, "progress", 0))) if update else None
@@ -81,14 +87,16 @@ def read_task(event: Any, now: float, lag: float = 0.0) -> BonusUpdate | None:
 
 
 def read_card(event: Any, now: float) -> tuple[BonusUpdate, int] | None:
-    """Carta que dobra ou triplica os pontos, e o ID de quem ela ajuda (0: não veio)."""
-    multiple = CARDS.get(_number(getattr(event, "msg_type", 0)))
-    card = getattr(event, f"use_top{multiple}_card", None) if multiple else None
+    """Booster do 2º ou do 3º lugar, e o ID de quem ele ajuda (0: não veio)."""
+    place = CARDS.get(_number(getattr(event, "msg_type", 0)), 0)
+    card = getattr(event, f"use_top{place}_card", None) if place else None
     if card is None:
         return None
     info = getattr(getattr(card, "card_info", None), "common", None)
-    update = BonusUpdate("card", str(_number(getattr(event, "battle_id", 0)) or ""), multiple, reward_at=now,
-                         reward_for=_number(getattr(info, "effect_last_duration", 0)))
+    user = getattr(getattr(info, "send_user", None), "user", None)
+    update = BonusUpdate("card", str(_number(getattr(event, "battle_id", 0)) or ""), BOOSTS.get(place, 0), reward_at=now,
+                         reward_for=_number(getattr(info, "effect_last_duration", 0)), place=place,
+                         who=str(getattr(user, "nick_name", "") or getattr(user, "display_id", "")))
     return update, _number(getattr(info, "to_anchor_id", 0)) or _number(getattr(card, "anchor_id", 0))
 
 
@@ -130,7 +138,7 @@ class BonusClock:
 
     def reset(self) -> None:
         self.stage = ""                # "waiting", "mission", "result", "ready", "reward" ou "" (nada)
-        self.multiple = self.goal = self.progress = self.mission_for = self.reward_for = 0
+        self.multiple = self.goal = self.progress = self.mission_for = self.reward_for = self.unit = 0
         self.mission_at: float | None = None
         self._told: tuple = ()
         self.reward_at: float | None = None
@@ -140,15 +148,20 @@ class BonusClock:
     def name(self) -> str:
         return NAMES.get(self.multiple) or (f"bônus de {self.multiple}x" if self.multiple > 1 else "bônus")
 
+    @property
+    def _target(self) -> str:
+        """A meta com a unidade: "10 moedas", "2 pessoas" ou só o número, se o TikTok mandar outro tipo."""
+        one, many = UNITS.get(self.unit, ("", ""))
+        return f"{_thousands(self.goal)} {one if self.goal == 1 else many}".strip()
+
     # -------------------------------------------------- o que o TikTok avisou
     def feed(self, update: BonusUpdate, now: float) -> list[tuple[str, str]]:
         if update.kind == "start":
             return self._start(update, now)
-        if update.kind == "card":
-            self.reset()
-            self.multiple, self.reward_at, self.reward_for = update.multiple, now, update.reward_for
-            self.stage = "ready"
-            return self.tick(now)
+        if update.kind == "card":                          # só avisa: não mexe na missão que estiver correndo
+            return [(f"{update.who or 'Alguém'} usou o booster do {update.place}º lugar"
+                     + (f": {update.multiple}x" if update.multiple else "")
+                     + (f" por {update.reward_for} s." if update.reward_for else "."), "text")]
         if update.kind == "progress":
             if self.stage in ("waiting", "mission", "result"):
                 self.progress = update.progress
@@ -175,14 +188,14 @@ class BonusClock:
             return []                                      # o mesmo aviso de novo
         self.reset()
         self.stage = "waiting"
-        self.multiple, self.goal = update.multiple, update.goal
+        self.multiple, self.goal, self.unit = update.multiple, update.goal, update.unit
         self.mission_at = update.mission_at if update.mission_at is not None else now
         self.mission_for, self.reward_at, self.reward_for = update.mission_for, update.reward_at, update.reward_for
         self._planned, self._told = update.reward_at, (update.mission_at, update.reward_at)
         lines = []
         if self.mission_at > now:
             lines.append((f"Vem aí um {self.name}: a missão começa em {_seconds(self.mission_at - now)}."
-                          + (f" Meta: {_thousands(self.goal)}" if self.goal else "")
+                          + (f" Meta: {self._target}" if self.goal else "")
                           + (f" em {self.mission_for} s." if self.goal and self.mission_for else "." if self.goal else ""),
                           "warning"))
         return lines + self.tick(now)
@@ -226,7 +239,7 @@ class BonusClock:
             left = self.mission_at + self.mission_for - now
             if left > 0 or not self.mission_for:
                 lines.append((f"Missão do {self.name} valendo"
-                              + (f": {_seconds(left)} para chegar em {_thousands(self.goal)}." if self.goal and self.mission_for
+                              + (f": {_seconds(left)} para chegar em {self._target}." if self.goal and self.mission_for
                                  else f" por {_seconds(left)}." if self.mission_for else "."), "warning"))
         if self.stage == "mission" and now >= self.mission_at + (self.mission_for or UNKNOWN_LENGTH):
             self.stage = "result"
@@ -249,7 +262,7 @@ class BonusClock:
         if self.stage == "waiting":
             return f"Vem aí um {self.name}: a missão começa em", _clock(self.mission_at - now), "warn"
         if self.stage == "mission":
-            done = (f" · {_thousands(self.progress)} de {_thousands(self.goal)}" if self.goal
+            done = (f" · {_thousands(self.progress)} de {self._target}" if self.goal
                     else f" · {_thousands(self.progress)}" if self.progress else "")
             return f"Missão do {self.name}{done}", (_clock(self.mission_at + self.mission_for - now)
                                                     if self.mission_for else ""), "warn"
@@ -280,9 +293,11 @@ def _thousands(value: int) -> str:
 class RawKeeper:
     """Guarda como vieram as mensagens da batalha, para descobrir avisos que ainda não sabemos ler (ex.: o bônus de primeiro
     presente). Ficam poucas de cada tipo; conversa, presentes, curtidas e entradas não são guardadas."""
-    PRIVATE = ("Chat", "Gift", "Like", "Member", "Social", "RoomUserSeq", "Barrage", "Privilege", "Question", "Caption")
-    BATTLE = ("LinkMic", "Linkmic", "Match", "Battle", "Bonus", "Boost")
-    MANY, FEW, BIG = 14, 3, 40_000               # quantas de cada tipo (da batalha e do resto) e o tamanho máximo
+    PRIVATE = {f"Webcast{name}Message" for name in ("Chat", "EmoteChat", "ScreenChat", "Gift", "Like", "Member", "Social",
+                                                    "RoomUserSeq", "QuestionNew", "Caption", "SubNotify")}
+    BATTLE = ("LinkMic", "Linkmic", "LinkLayer", "Match", "Battle", "Bonus", "Boost")
+    MANY, FEW, BIG = 14, 3, 60_000               # quantas de cada tipo (da batalha e do resto) e o tamanho máximo
+    SCORES = "WebcastLinkMicArmies"              # o placar chega toda hora e é grande: poucas bastam
 
     def __init__(self):
         self.start()
@@ -292,10 +307,10 @@ class RawKeeper:
 
     def keep(self, method: str, payload: bytes) -> dict | None:
         battle = any(word in method for word in self.BATTLE)
-        if not battle and any(word in method for word in self.PRIVATE) or len(payload) > self.BIG:
+        if method in self.PRIVATE or len(payload) > self.BIG:
             return None
         self._kept[method] += 1
-        if self._kept[method] > (self.MANY if battle else self.FEW):
+        if self._kept[method] > (self.MANY if battle and method != self.SCORES else self.FEW):
             return None
         return {"tipo": method, "base64": base64.b64encode(payload).decode("ascii")}
 

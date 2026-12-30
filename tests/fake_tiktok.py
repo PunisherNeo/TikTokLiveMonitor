@@ -124,7 +124,7 @@ def armies(mine, theirs, battle_id=900):
                                          "armies": {"11": {"hostscore": str(mine)}, "22": {"hostscore": str(theirs)}}})
 
 
-def bonus_start(multiple=2, goal=100, mission_in=20, mission=30, reward_in=56, reward=30, battle_id=900, msg_id=None):
+def bonus_start(multiple=2, goal=100, mission_in=20, mission=30, reward_in=56, reward=30, battle_id=900, msg_id=None, unit=2):
     """Aviso da missão que libera o dobro/triplo, com os campos de uma batalha de verdade (os tempos são em segundos)."""
     now = time.time()
     says = lambda key, field, value: {"promptKey": key, "elems": [{"promptField": field, "value": str(value)}]}  # noqa: E731
@@ -136,7 +136,7 @@ def bonus_start(multiple=2, goal=100, mission_in=20, mission=30, reward_in=56, r
                               {"duration": "7", "prompt": says("pm_mt_live_match_instructions_1", "multi", multiple)},
                               {"duration": "5", "prompt": says("pm_mt_live_match_instructions_2", "multi", goal)}],
             "targetConfig": {"targetStartTime": "250", "duration": str(mission), "progressTarget": str(goal), "promptType": 1,
-                             "targetStartTimestamp": str(round(now + mission_in)), "targetType": 2},
+                             "targetStartTimestamp": str(round(now + mission_in)), "targetType": unit},
             "rewardConfig": {"rewardStartTime": "214", "duration": str(reward), "rewardMultiple": multiple,
                              "rewardStartTimestamp": str(round(now + reward_in))}}}})
 
@@ -159,10 +159,11 @@ def bonus_over(battle_id=900):
 
 
 def card(kind, to=11, seconds=30, battle_id=900):
-    """kind: 2 = luva, 10 = carta de 2x, 11 = carta de 3x."""
+    """kind: 2 = luva, 10 = booster do 2º lugar, 11 = booster do 3º lugar."""
     data = {"common": common("WebcastLinkMicBattleItemCard"), "battleId": str(battle_id), "msgType": kind}
     if kind in (10, 11):
-        data[f"useTop{kind - 8}Card"] = {"cardInfo": {"common": {"effectLastDuration": str(seconds), "toAnchorId": str(to)}},
+        data[f"useTop{kind - 8}Card"] = {"cardInfo": {"common": {"effectLastDuration": str(seconds), "toAnchorId": str(to),
+                                                                       "sendUser": {"user": {"nickName": "Paulo"}}}},
                                          "anchorId": str(to)}
     return LinkMicBattleItemCardEvent.from_dict(data)
 

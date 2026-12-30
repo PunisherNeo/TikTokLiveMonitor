@@ -28,6 +28,7 @@ BADGE_SUBSCRIBER = (4, 7)     # SUBSCRIBER, NEW_SUBSCRIBER
 BADGE_FANS = 10
 FAN_INACTIVE = 2
 
+FIRST_GIFTS = 6          # presentes do começo da batalha anotados com os pontos (bônus de primeiro presente)
 STREAK_TIMEOUT = 60.0    # segundos sem atualização até dar a sequência por encerrada
 
 
@@ -100,6 +101,7 @@ class EventProcessor:
         self._lag: float | None = None            # relógio daqui menos o do TikTok, em segundos
         self._methods: Counter[str] = Counter()   # tipos de aviso que chegaram durante a batalha
         self._raw = RawKeeper()
+        self._first_gifts = 0                     # quantos presentes do começo da batalha já foram anotados
         self._before: deque[tuple[str, bytes]] = deque(maxlen=10)     # os últimos avisos de batalha antes de ela começar
 
     # ------------------------------------------------------------- batalhas
@@ -131,6 +133,7 @@ class EventProcessor:
             current = BattleUpdate("start", battle_id, opponents, None, None, self._now(), me)
             self._battle = current
             self._raw.start()
+            self._first_gifts = 0
             for method, payload in self._before:
                 self._keep_raw(method, payload)
             self._before.clear()
@@ -156,6 +159,7 @@ class EventProcessor:
         armies = getattr(event, "armies", None) or {}
         if battle is None or battle_id != battle.battle_id or not armies:
             return
+        self._note_first_gifts(event, armies)
         mine, theirs = self._split_scores({key: getattr(value, "hostscore", 0) for key, value in armies.items()},
                                           battle)
         if mine is None or (mine, theirs) == (battle.my_score, battle.opponent_score):
@@ -211,7 +215,7 @@ class EventProcessor:
             self._on_bonus(update)
 
     def handle_card(self, event: Any) -> None:
-        """Cartas da batalha (luva, névoa, tempo extra, 2x, 3x): todas são anotadas; as de 2x e 3x viram bônus."""
+        """Cartas da batalha (luva, névoa, tempo extra, boosters): todas são anotadas; os boosters aparecem no chat."""
         if self._is_duplicate("card", _event_id(event)):
             return
         self._learn_clock(event)
@@ -222,6 +226,18 @@ class EventProcessor:
         update, helped = found
         if not helped or not self._my_ids or helped in self._my_ids:       # a do adversário aparece no painel dele
             self._on_bonus(update)
+
+    def _note_first_gifts(self, event: Any, armies: dict) -> None:
+        """Os primeiros presentes da batalha e o placar depois deles, sem dizer quem mandou: mostra se valeram mais pontos."""
+        gift_id = _positive(getattr(event, "gift_id", 0))
+        if gift_id is None or self._first_gifts >= FIRST_GIFTS:
+            return
+        self._first_gifts += 1
+        self._on_bonus_raw("primeiros presentes", {
+            "presente": gift_id, "moedas": _positive(getattr(event, "total_diamond_count", 0)),
+            "quantidade": _positive(getattr(event, "gift_count", 0)), "segundos": round(
+                (self._now() - self._battle.started_at).total_seconds()) if self._battle and self._battle.started_at else None,
+            "placar": {str(key): int(getattr(value, "hostscore", 0) or 0) for key, value in armies.items()}})
 
     def _note_multiplier(self, event: Any) -> None:
         """Presente que valeu mais pontos na batalha: anota só o multiplicador, sem dizer quem mandou."""

@@ -36,7 +36,7 @@ def test_reads_a_real_message():
         "rewardConfig": {"rewardStartTime": "214", "duration": "30", "rewardMultiple": 2,
                          "rewardStartTimestamp": "1710241809"}}}})
     update = read_task(LinkmicBattleTaskEvent().parse(bytes(event)), 1710241753.0)
-    assert update == BonusUpdate("start", "7345432206564821761", 2, 1710241773.0, 30, 100, 1710241809.0, 30)
+    assert update == BonusUpdate("start", "7345432206564821761", 2, 1710241773.0, 30, 100, 1710241809.0, 30, unit=2)
     assert read_task(event, 0.0, lag=100.0).reward_at == 1710241909.0          # relógio daqui 100 s adiantado
     # Sem os horários exatos, vale a posição no relógio da batalha (segundos que faltam).
     event.start.config.target_config.target_start_timestamp = event.start.config.reward_config.reward_start_timestamp = 0
@@ -75,6 +75,10 @@ def test_not_released_and_missing_answers():
     clock.feed(start(multiple=0), 121.0)
     assert lines(clock.feed(BonusUpdate("both", "9"), 156.5)) == ["Missão cumprida pelos dois lados!", "BÔNUS VALENDO por 30 s!"]
     assert lines(clock.feed(BonusUpdate("over", "9"), 160.0)) == ["O bônus acabou."]
+    for unit, goal, says in ((2, 10, "10 moedas"), (1, 2, "2 pessoas"), (1, 1, "1 pessoa"), (9, 5, "5")):     # o tipo da meta
+        clock.reset()
+        assert f"Meta: {says} em 30 s." in lines(clock.feed(start(unit=unit, goal=goal), 100.0))[0]
+    clock.reset()
     # Sobras de antes de uma reconexão não viram bônus.
     assert clock.feed(start(), 500.0) == [] and clock.feed(BonusUpdate("won", "9"), 500.0) == []
     assert clock.feed(BonusUpdate("won", "9", reward_at=156.0), 500.0) == [] and clock.state(500.0) is None
@@ -139,7 +143,12 @@ def test_processor_corrects_clock_and_keeps_what_arrived():
     p.handle_card(fake.card(10, to=22))                                          # carta para o adversário
     assert len(bonus) == 1
     p.handle_card(fake.card(11, to=11, seconds=25))
-    assert (bonus[1].kind, bonus[1].multiple, bonus[1].reward_for) == ("card", 3, 25)
+    assert (bonus[1].kind, bonus[1].place, bonus[1].multiple, bonus[1].reward_for) == ("card", 3, 2, 25)
+    # O booster do 3º lugar vale 2x para quem está nele: não é o triplo da missão, nem interrompe a missão.
+    clock = BonusClock()
+    clock.feed(start(), 100.0)
+    assert lines(clock.feed(bonus[1], 101.0)) == ["Paulo usou o booster do 3º lugar: 2x por 25 s."] and clock.stage == "waiting"
+    assert lines(clock.feed(BonusUpdate("card", place=2, reward_for=30), 101.0)) == ["Alguém usou o booster do 2º lugar por 30 s."]
     p.handle_battle(fake.battle(5, scores=(1, 2)))
     assert [kind for kind, _ in raw] == ["missão", "carta", "carta", "carta", "avisos recebidos na batalha"]
     assert raw[0][1]["start"]["config"]["rewardConfig"]["duration"] == "30" and raw[-1][1] == {"WebcastLinkMicArmies": 1}
@@ -158,7 +167,7 @@ def test_bonus_in_the_battle_screen(window, server, wait):
     assert wait(lambda: "Vem aí um dobro (2x)" in text(window.chat_panel.view) and window.my_bonus.isVisible())
     assert wait(lambda: "Missão do dobro (2x) valendo" in text(window.chat_panel.view))
     server.send(fake.bonus_progress(180), room=fake.ROOM)
-    assert wait(lambda: "180 de 500" in window.my_bonus.text.text())
+    assert wait(lambda: "180 de 500 moedas" in window.my_bonus.text.text())
     server.send(fake.bonus_result(0, reward_in=1), room=fake.ROOM)
     server.send(fake.bonus_start(2, mission_in=-5, mission=4, reward_in=30), fake.bonus_result(1), room=fake.ROOM2)
     assert wait(lambda: "DOBRO (2x) VALENDO por 3 s!" in text(window.chat_panel.view))
@@ -168,8 +177,9 @@ def test_bonus_in_the_battle_screen(window, server, wait):
     assert not window.my_bonus.isVisible() and not window._bonus_timer.isActive()
 
     server.send(fake.comment("ana", "Ana", "segredo"), fake.like("ana", "Ana", 3), fake.gift("ana", "Ana"))
-    server.send(fake.card(11, seconds=30))                                       # e a batalha acaba no meio do bônus
-    assert wait(lambda: "TRIPLO (3x) VALENDO" in text(window.chat_panel.view) and window.my_bonus.isVisible())
+    server.send(fake.card(11, seconds=30), fake.bonus_start(3, mission_in=-1, mission=20, reward_in=25))
+    assert wait(lambda: "Paulo usou o booster do 3º lugar: 2x por 30 s." in text(window.chat_panel.view))
+    assert wait(lambda: "Missão do triplo (3x)" in text(window.chat_panel.view) and window.my_bonus.isVisible())
     server.send(fake.battle(5, scores=(300, 200)))
     assert wait(lambda: not window.my_bonus.isVisible())
     note = next(window.history_root.glob("*/bonus_batalha.txt")).read_text("utf-8")
@@ -178,7 +188,7 @@ def test_bonus_in_the_battle_screen(window, server, wait):
     first = LinkMicBattleEvent().parse(base64.b64decode(raw[0]["base64"]))        # até o aviso que começou a batalha
     assert first.battle_id == 900 and "segredo" not in note
     assert "@live_exemplo missão:" in note and "@outra_live missão:" in note and "@live_exemplo carta:" in note
-    assert '"WebcastLinkmicBattleTaskMessage": 3' in note.splitlines()[-1]
+    assert '"WebcastLinkmicBattleTaskMessage": 4' in note.splitlines()[-1]
 
 
 def test_keeps_few_raw_messages():
@@ -192,14 +202,21 @@ def test_keeps_few_raw_messages():
         p.saw("WebcastLinkMicArmies", b"placar")
         p.saw("WebcastNovidadeMessage", b"?")
         p.saw("WebcastChatMessage", b"conversa")
-        p.saw("WebcastMatchEnormeMessage", b"x" * 50_000)
+        p.saw("WebcastMatchEnormeMessage", b"x" * 70_000)
     kinds = [data["tipo"] for _, data in raw]
     assert kinds[0] == "WebcastLinkMicMethod" and base64.b64decode(raw[0][1]["base64"]) == b"antes"
-    assert kinds.count("WebcastLinkMicArmies") == 14 and kinds.count("WebcastNovidadeMessage") == 3 and len(kinds) == 18
+    assert kinds.count("WebcastLinkMicArmies") == 3 and kinds.count("WebcastNovidadeMessage") == 3 and len(kinds) == 7
     event = fake.gift("ana", "Ana")
     event.match_info = MatchInfo(multiplier_value=3, multiplier_type=MatchInfoMultiplierType.TOP_3)
     p.handle_gift(event)
     assert raw[-1] == ("presente com multiplicador", {"presente": 5655, "tipo": 3, "valor": 3, "critico": None})
+    # Os primeiros presentes vão com os pontos: 5 moedas que somaram 10 mostram o bônus de primeiro presente.
+    for score in range(10, 100, 10):
+        event = fake.armies(0, score)
+        event.gift_id, event.total_diamond_count = 5487, 5
+        p.handle_armies(event)
+    first = [data for kind, data in raw if kind == "primeiros presentes"]
+    assert len(first) == 6 and (first[0]["presente"], first[0]["moedas"], first[0]["placar"]) == (5487, 5, {"11": 0, "22": 10})
 
 
 def test_strange_message_does_not_break(window, server, wait):
