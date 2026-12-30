@@ -8,7 +8,7 @@ from TikTokLiveProto.v3.webcast.model.data import MatchInfoMultiplierType
 from TikTokLiveProto.v3.webcast.model.gift.model import MatchInfo
 
 import fake_tiktok as fake
-from services.battle_bonus import BonusClock, BonusUpdate, read_task
+from services.battle_bonus import BonusClock, BonusUpdate, read_task, times_worth
 from services.event_processor import EventProcessor
 from test_battle_goals import text, window  # noqa: F401  (a janela pronta do modo batalha)
 
@@ -126,6 +126,82 @@ def test_other_live_tells_that_both_finished(window, server, wait):
     assert wait(lambda: all("TRIPLO (3x) VALENDO" in text(p.view) for p in (window.chat_panel, window.rival_chat)))
     assert window.my_bonus.clock.text() == window.rival_bonus.clock.text() or abs(
         window._bonuses[0][0].reward_at - window._bonuses[1][0].reward_at) < 2
+
+
+def test_first_gift_countdown():
+    """O bônus de primeiro presente vale de 20 a 50 segundos do começo, 2x ou 3x para os dois lados."""
+    assert [times_worth(*pair) for pair in ((90, 30), (18, 9), (3, 1), (9, 9), (33, 10), (96, 30), (5, 1), (16, 9), (7, 2), (0, 5),
+                                            (5, 0))] == [3, 2, 3, 1, 3, 3, 0, 0, 0, 0, 0]
+    clock = BonusClock()
+    begin = BonusUpdate("battle", "9", reward_at=100.0)
+    assert clock.feed(begin, 101.0) == [] and clock.state(101.0) == ("Bônus de primeiro presente em", "0:19", "warn")
+    assert lines(clock.tick(120.0)) == ["Bônus de primeiro presente valendo por 30 s: dobro ou triplo!"]
+    assert clock.state(127.0) == ("PRIMEIRO PRESENTE VALE DOBRO OU TRIPLO", "0:23", "ok")
+    rate = BonusUpdate("rate", "9", 3)                                            # o adversário mandou primeiro: agora se sabe
+    assert lines(clock.feed(rate, 130.0)) == ["O outro lado já mandou: o primeiro presente está valendo triplo (3x). Faltam 20 s."]
+    assert clock.feed(rate, 131.0) == [] and clock.state(131.0)[0] == "PRIMEIRO PRESENTE VALE TRIPLO (3x)"
+    assert lines(clock.feed(BonusUpdate("first", "9", 3, coins=30, points=90), 136.0)) == [
+        "Primeiro presente valeu triplo (3x): 30 moedas viraram 90 pontos."]
+    assert clock.state(136.0) is None and clock.feed(BonusUpdate("first", "9", 3, coins=30, points=90), 136.5) == []
+    # Ninguém mandou: acaba aos 50 s. Quem conecta depois disso não vê nada.
+    clock.feed(begin, 121.0)
+    assert lines(clock.tick(150.0)) == ["O bônus de primeiro presente acabou."] and clock.state(150.0) is None
+    assert clock.feed(begin, 151.0) == [] and clock.stage == ""
+    assert lines(clock.feed(begin, 125.0)) == ["Bônus de primeiro presente valendo por 25 s: dobro ou triplo!"]
+    assert clock.feed(BonusUpdate("lost", "9"), 126.0) == []                      # resultado perdido de outra missão
+    assert lines(clock.feed(BonusUpdate("first", "9", 2, coins=1, points=2), 127.0)) == [
+        "Primeiro presente valeu dobro (2x): 1 moeda virou 2 pontos."]
+    # Antes da hora e valendo o normal, a contagem segue; dentro da hora e sem dar para calcular, só avisa que foi.
+    clock.feed(begin, 105.0)
+    assert clock.feed(BonusUpdate("first", "9", 1, coins=5, points=5), 106.0) == [] and clock.stage == "before"
+    clock.tick(121.0)
+    assert lines(clock.feed(BonusUpdate("first", "9", 0, coins=1, points=7), 125.0)) == ["O primeiro presente já foi mandado."]
+    # A missão começa normalmente depois.
+    assert "Vem aí" in lines(clock.feed(start(mission_at=190.0, reward_at=226.0), 160.0))[0]
+
+
+def test_processor_finds_first_gifts():
+    bonus = []
+    price = {5879: 30}
+    p = EventProcessor("s", "live_exemplo", lambda m: None, lambda g: None, on_bonus=bonus.append,
+                       gift_coins=lambda gift_id: price.get(gift_id, 0))
+    p.handle_battle(fake.battle(4, began=2))
+    assert bonus[0].kind == "battle" and abs(bonus[0].reward_at - datetime.now().timestamp() + 2) < 1
+    for event in (fake.armies(0, 0), fake.armies(3, 0), fake.armies(93, 0, gift_id=5879),       # para mim: vale o preço da lista
+                  fake.armies(93, 6), fake.armies(93, 306, gift_id=5660, coins=100),              # para o outro: as moedas vêm
+                  fake.armies(123, 306, gift_id=5879)):                                          # o segundo não conta
+        p.handle_armies(event)
+    assert [(u.multiple, u.coins, u.points, u.other) for u in bonus[1:]] == [(3, 30, 90, False), (3, 100, 300, True)]
+    # Entrou no meio da batalha: o relógio do aviso antigo não atrasa a contagem.
+    p.handle_battle(fake.battle(4, battle_id=901, began=30))
+    assert abs(bonus[3].reward_at - datetime.now().timestamp() + 30) < 1
+    p.handle_armies(fake.armies(50, 60, battle_id=901, gift_id=5879))                             # sem placar anterior não dá para saber
+    assert len(bonus) == 4
+    # Computador com o relógio 90 s adiantado: as curtidas mostram a diferença, e a conta sai certa.
+    late = lambda: datetime.now().astimezone() + timedelta(seconds=90)  # noqa: E731
+    p = EventProcessor("s", "live_exemplo", lambda m: None, lambda g: None, on_bonus=bonus.append, on_like=lambda b: None, now=late)
+    p.handle_like(fake.like("ana", "Ana", 3))
+    p.handle_battle(fake.battle(4, battle_id=902, began=5))
+    assert abs(bonus[4].reward_at - late().timestamp() + 5) < 1
+
+
+def test_first_gift_on_both_sides(window, server, wait):
+    window.user_input.setText("live_exemplo")
+    window.connect_button.click()
+    assert wait(lambda: window.monitor.state == "connected" and server.connections == 1)
+    server.send(fake.battle(4, began=18))
+    assert wait(lambda: window.rival.state == "connected" and server.connections == 2)
+    assert window.my_bonus.isVisible() and window.rival_bonus.isVisible()
+    assert wait(lambda: all("valendo por 30 s: dobro ou triplo!" in text(p.view) for p in (window.chat_panel, window.rival_chat)))
+    server.send(fake.armies(0, 0), room=None)
+    server.send(fake.armies(0, 30, gift_id=5327, coins=10), room=fake.ROOM)       # a sua live conta o presente do adversário
+    assert wait(lambda: "10 moedas viraram 30 pontos" in text(window.rival_chat.view))
+    assert wait(lambda: "está valendo triplo (3x)" in text(window.chat_panel.view)) and not window.rival_bonus.isVisible()
+    assert window.my_bonus.text.text() == "PRIMEIRO PRESENTE VALE TRIPLO (3x)"
+    server.send(fake.armies(15, 30, gift_id=5655), room=fake.ROOM)
+    assert wait(lambda: "O primeiro presente já foi mandado." in text(window.chat_panel.view)
+                or "Primeiro presente valeu" in text(window.chat_panel.view))
+    assert wait(lambda: not window.my_bonus.isVisible())
 
 
 def test_processor_corrects_clock_and_keeps_what_arrived():

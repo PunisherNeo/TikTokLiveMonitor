@@ -109,18 +109,22 @@ def anchor(user_id, nickname, username, room, photo=None):
     return {"key": str(user_id), "value": {"user": person}}
 
 
-def battle(action, battle_id=900, scores=None, rival=("Rival", "outra_live", ROOM2), photo=None):
-    """action: 4 = começou, 5 = terminou, 3 = cancelada."""
+def battle(action, battle_id=900, scores=None, rival=("Rival", "outra_live", ROOM2), photo=None, began=None):
+    """action: 4 = começou, 5 = terminou, 3 = cancelada. began: há quantos segundos começou, pelo relógio do TikTok."""
     data = {"common": common("WebcastLinkMicBattle"), "battleId": str(battle_id), "action": action,
             "anchorsInfo": [anchor(11, "Eu", "live_exemplo", ROOM, photo), anchor(22, *rival)]}
+    if began is not None:
+        data["battleSettings"] = {"battleId": str(battle_id), "startTimeMs": str(int((time.time() - began) * 1000)), "duration": "301"}
     if scores:
         data["battleResult"] = {"11": {"userId": "11", "score": str(scores[0])},
                                 "22": {"userId": "22", "score": str(scores[1])}}
     return LinkMicBattleEvent.from_dict(data)
 
 
-def armies(mine, theirs, battle_id=900):
+def armies(mine, theirs, battle_id=900, gift_id=0, coins=0):
+    """coins: o TikTok só manda para a live do outro lado; na de quem recebeu vem zero."""
     return LinkMicArmiesEvent.from_dict({"common": common("WebcastLinkMicArmies"), "battleId": str(battle_id),
+                                         "giftId": str(gift_id), "totalDiamondCount": coins,
                                          "armies": {"11": {"hostscore": str(mine)}, "22": {"hostscore": str(theirs)}}})
 
 

@@ -65,6 +65,7 @@ class Monitor(QObject):
         self.rooms: list[str] = []         # salas do TikTok por onde esta live passou
         self.opponent = opponent           # monitora a live do adversário (histórico em pasta própria)
         self.gift_name = lambda gift_id: ""      # nome do presente em português (a janela liga à lista de presentes)
+        self.gift_coins = lambda gift_id: 0      # preço do presente, pela mesma lista
         self._history_root = history_root
         self._worker: LiveWorker | None = None
         self._seen_ids = LimitedMemory(50_000)
@@ -145,7 +146,7 @@ class Monitor(QObject):
                                    on_viewers=None if self.opponent else self._viewers.emit,
                                    on_stickers=None if self.opponent else self.stickers_received.emit,
                                    on_bonus=self._bonus.emit, on_bonus_raw=self._note_bonus,
-                                   gift_name=self.gift_name)
+                                   gift_name=self.gift_name, gift_coins=self.gift_coins)
         worker = LiveWorker(username, processor, self.auto_reconnect, self.sign_api_key, room_id)
         worker.state_changed.connect(self._handle_state)
         worker.retry_scheduled.connect(self.retry_scheduled)

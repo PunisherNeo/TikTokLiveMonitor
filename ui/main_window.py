@@ -211,6 +211,7 @@ class MainWindow(QMainWindow):
         self.gift_images = GiftImages(store.path.parent / "cache" / "presentes", self)
         self.interactions = InteractionStore(store.path.parent / "interacoes")
         self.monitor.gift_name = self.rival.gift_name = self.interactions.official_name
+        self.monitor.gift_coins = self.rival.gift_coins = self.interactions.price
         self.sound_player = SoundPlayer(self)
         self.tts = TtsWorker(store.path.parent / "voz", self)
         if store.config.tts_voice:                       # vozes que saíram do programa
@@ -1428,8 +1429,16 @@ class MainWindow(QMainWindow):
     # ------------------------------------------- bônus da batalha (2x, 3x)
     def _on_bonus(self, side: int, update: BonusUpdate) -> None:
         """side: 0 = a sua live, 1 = a do adversário."""
-        self._bonus_lines(side, self._bonuses[side][0].feed(update, time.time()))
         other = 1 - side
+        if update.kind == "battle":                        # é a mesma batalha: o relógio da sua live vale para os dois
+            for each in (0, 1) if side == 0 else ():
+                self._bonus_lines(each, self._bonuses[each][0].feed(update, time.time()))
+            self._tick_bonus()
+            return
+        if update.kind == "first":
+            side, other = (other, side) if update.other else (side, other)
+            self._bonus_lines(other, self._bonuses[other][0].feed(replace(update, kind="rate"), time.time()))
+        self._bonus_lines(side, self._bonuses[side][0].feed(update, time.time()))
         if update.kind == "both" and self._bonuses[other][0].stage:       # vale para os dois: acerta o relógio do outro
             self._bonus_lines(other, self._bonuses[other][0].feed(update, time.time()))
         self._tick_bonus()
@@ -1495,7 +1504,7 @@ class MainWindow(QMainWindow):
     def _rival_state(self, state: str, username: str, _room_id: str) -> None:
         self._update_battle_hosts()
         self.battle_bar.show_rival_state(state, username)
-        if state == DISCONNECTED:
+        if state == DISCONNECTED and self._bonuses[1][0].stage not in ("before", "first"):     # esse vem da sua live
             self._clear_bonus(1)
         if state == DISCONNECTED and self._pending_rival:
             username, room = self._pending_rival

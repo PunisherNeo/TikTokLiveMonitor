@@ -1,5 +1,10 @@
 # Novidades
 
+## 1.51.0
+
+- **Bônus de primeiro presente na batalha.** O TikTok não avisa esse bônus, mas ele tem hora certa: de 20 a 50 segundos depois do começo. Agora a faixa em cima do chat mostra a contagem para começar e os 30 segundos em que está valendo.
+- Quando cai o primeiro presente de um lado, o chat diz quanto ele valeu (dobro ou triplo) e avisa o outro lado, se ainda der tempo.
+
 ## 1.50.2
 
 - **Dobro e triplo na batalha: a meta agora diz o que conta,** moedas ou pessoas mandando presente. Exemplo: "Meta: 2 pessoas em 60 s".

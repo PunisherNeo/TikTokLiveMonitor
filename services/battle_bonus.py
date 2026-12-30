@@ -9,6 +9,11 @@ A virada de uma etapa para a outra não é avisada: quem acompanha o relógio é
 Exemplo real: aviso, 5 s; apresentação, 15 s; missão, 30 s; 6 s depois, o bônus, por 30 s.
 O resultado pode vir em duas vezes: quem cumpre a missão antes da hora espera o horário previsto, mas, se o outro
 lado também cumprir, vem um segundo resultado ("os dois") que adianta o bônus para dali a poucos segundos.
+
+Bônus de primeiro presente: o TikTok não avisa. Medido em 6 batalhas de 30/12/2026: o primeiro presente de cada lado
+valeu 2x ou 3x (o mesmo para os dois) quando caiu entre 28 e 49 segundos do começo; aos 50,2 já valeu normal, e no
+celular a contagem é de 30 segundos. Antes dos 20 segundos ninguém mandou, então não se sabe se valeria. O
+horário sai do começo da batalha, e o multiplicador, dos pontos que o primeiro presente de qualquer lado somou.
 """
 from __future__ import annotations
 
@@ -31,13 +36,16 @@ NAMES = {2: "dobro (2x)", 3: "triplo (3x)"}
 RESULT_WAIT = 10          # segundos esperando o resultado da missão antes de desistir
 GET_READY = 6             # segundos entre o fim da missão e o bônus, quando o aviso não diz
 SAME_TIME = 2             # diferença de horário que não conta como mudança
+FIRST_AFTER, FIRST_FOR = 20, 30     # bônus de primeiro presente: começa e dura, em segundos
 UNKNOWN_LENGTH = 60       # sem o TikTok dizer a duração, o bônus sai da tela depois disto
 RAW_LIMIT = 8_000_000     # tamanho máximo do arquivo com o que chegou
 
 
 @dataclass(frozen=True, slots=True)
 class BonusUpdate:
-    kind: str                          # "start", "progress", "won", "lost", "both", "over" ou "card"
+    # Missão: "start", "progress", "won", "lost", "both", "over". Carta: "card". Primeiro presente: "battle" (a batalha
+    # começou em reward_at), "first" (um lado mandou o primeiro) e "rate" (o outro lado mostrou quanto está valendo).
+    kind: str
     battle_id: str = ""
     multiple: int = 0                  # 2, 3… (0: o TikTok não disse)
     mission_at: float | None = None    # horários no relógio deste computador (segundos desde 1970)
@@ -49,6 +57,9 @@ class BonusUpdate:
     unit: int = 0                      # 1 = pessoas, 2 = moedas
     who: str = ""                      # quem usou a carta
     place: int = 0                     # booster do 2º ou do 3º lugar
+    coins: int = 0                     # primeiro presente: as moedas e os pontos que somou
+    points: int = 0
+    other: bool = False                # foi para o outro lado, e não para o dono desta live
 
 
 def read_task(event: Any, now: float, lag: float = 0.0) -> BonusUpdate | None:
@@ -100,6 +111,15 @@ def read_card(event: Any, now: float) -> tuple[BonusUpdate, int] | None:
     return update, _number(getattr(info, "to_anchor_id", 0)) or _number(getattr(card, "anchor_id", 0))
 
 
+def times_worth(points: int, coins: int) -> int:
+    """Quantas vezes o presente valeu (0: não dá para saber). Cada curtida que caia junto soma 3 pontos."""
+    if coins <= 0 or points <= 0:
+        return 0
+    times = round(points / coins)
+    exact = points == times * coins or coins >= 10 and points - times * coins in (3, 6)
+    return times if exact and 1 <= times <= (5 if coins >= 10 else 3) else 0
+
+
 def _multiple(config: Any, reward: Any) -> int:
     """O multiplicador mostrado na tela vem no texto da apresentação; o campo próprio fica de reserva.
 
@@ -137,7 +157,7 @@ class BonusClock:
         self.reset()
 
     def reset(self) -> None:
-        self.stage = ""                # "waiting", "mission", "result", "ready", "reward" ou "" (nada)
+        self.stage = ""                # "before", "first", "waiting", "mission", "result", "ready", "reward" ou "" (nada)
         self.multiple = self.goal = self.progress = self.mission_for = self.reward_for = self.unit = 0
         self.mission_at: float | None = None
         self._told: tuple = ()
@@ -158,6 +178,10 @@ class BonusClock:
     def feed(self, update: BonusUpdate, now: float) -> list[tuple[str, str]]:
         if update.kind == "start":
             return self._start(update, now)
+        if update.kind == "battle":
+            return self._battle(update, now)
+        if update.kind in ("first", "rate"):
+            return self._first(update, now)
         if update.kind == "card":                          # só avisa: não mexe na missão que estiver correndo
             return [(f"{update.who or 'Alguém'} usou o booster do {update.place}º lugar"
                      + (f": {update.multiple}x" if update.multiple else "")
@@ -171,12 +195,41 @@ class BonusClock:
             self.reset()
             return [(f"O {name} acabou.", "muted")] if running else []
         if update.kind == "lost":
-            if not self.stage:
+            if self.stage not in ("waiting", "mission", "result"):
                 return []
             name = self.name
             self.reset()
             return [(f"Missão não cumprida: o {name} não foi liberado.", "error")]
         return self._won(update, now)
+
+    def _battle(self, update: BonusUpdate, now: float) -> list[tuple[str, str]]:
+        if self.stage or update.reward_at is None or now >= update.reward_at + FIRST_AFTER + FIRST_FOR:
+            return []
+        self.reset()
+        self.stage, self.mission_at, self.mission_for = "before", update.reward_at + FIRST_AFTER, FIRST_FOR
+        return self.tick(now)
+
+    def _first(self, update: BonusUpdate, now: float) -> list[tuple[str, str]]:
+        if self.stage not in ("before", "first"):
+            return []
+        if update.kind == "rate":
+            if update.multiple < 2 or self.multiple:
+                return []
+            self.multiple = update.multiple
+            left = self.mission_at + self.mission_for - now
+            return [(f"O outro lado já mandou: o primeiro presente está valendo {self.name}. "
+                     f"{'Faltam' if round(left) > 1 else 'Falta'} {_seconds(left)}.",
+                     "success")] if self.stage == "first" else []
+        if self.stage == "before" and update.multiple < 2:
+            return []                                      # antes da hora e sem valer mais: a contagem segue
+        self.reset()
+        self.multiple = update.multiple if update.multiple > 1 else 0
+        name = self.name
+        self.reset()
+        if update.multiple < 2:
+            return [("O primeiro presente já foi mandado.", "muted")]
+        paid = f"{_thousands(update.coins)} {'moeda virou' if update.coins == 1 else 'moedas viraram'}"
+        return [(f"Primeiro presente valeu {name}: {paid} {_thousands(update.points)} pontos.", "success")]
 
     def _start(self, update: BonusUpdate, now: float) -> list[tuple[str, str]]:
         last = max((moment + (length or UNKNOWN_LENGTH) for moment, length in
@@ -234,6 +287,13 @@ class BonusClock:
     # ------------------------------------------------ o que o relógio decide
     def tick(self, now: float) -> list[tuple[str, str]]:
         lines = []
+        if self.stage == "before" and now >= self.mission_at:
+            self.stage = "first"
+            lines.append((f"Bônus de primeiro presente valendo por {_seconds(self.mission_at + self.mission_for - now)}: "
+                          f"{self.name if self.multiple else 'dobro ou triplo'}!", "success"))
+        if self.stage == "first" and now >= self.mission_at + self.mission_for:
+            lines.append(("O bônus de primeiro presente acabou.", "muted"))
+            self.reset()
         if self.stage == "waiting" and now >= self.mission_at:
             self.stage = "mission"
             left = self.mission_at + self.mission_for - now
@@ -259,6 +319,11 @@ class BonusClock:
 
     def state(self, now: float) -> tuple[str, str, str] | None:
         """(texto, contagem, papel da cor) para a faixa em cima do chat; None quando não há nada."""
+        if self.stage == "before":
+            return "Bônus de primeiro presente em", _clock(self.mission_at - now), "warn"
+        if self.stage == "first":
+            worth = self.name.upper().replace("X", "x") if self.multiple else "DOBRO OU TRIPLO"
+            return f"PRIMEIRO PRESENTE VALE {worth}", _clock(self.mission_at + self.mission_for - now), "ok"
         if self.stage == "waiting":
             return f"Vem aí um {self.name}: a missão começa em", _clock(self.mission_at - now), "warn"
         if self.stage == "mission":
