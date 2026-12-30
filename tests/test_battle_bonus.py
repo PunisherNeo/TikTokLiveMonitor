@@ -1,5 +1,11 @@
 """Bônus da batalha: a missão, o dobro/triplo e a contagem no chat."""
+import base64
+import json
 from datetime import datetime, timedelta
+
+from TikTokLive.events import LinkMicBattleEvent
+from TikTokLiveProto.v3.webcast.model.data import MatchInfoMultiplierType
+from TikTokLiveProto.v3.webcast.model.gift.model import MatchInfo
 
 import fake_tiktok as fake
 from services.battle_bonus import BonusClock, BonusUpdate, read_task
@@ -74,6 +80,50 @@ def test_not_released_and_missing_answers():
     assert clock.feed(BonusUpdate("won", "9", reward_at=156.0), 500.0) == [] and clock.state(500.0) is None
 
 
+def test_both_sides_bring_the_bonus_forward():
+    """Batalha de 30/12/2026: missão às 29:05 por 40 s, bônus previsto para 29:51. Um lado cumpriu às 29:18 e o outro às
+    29:22: o triplo começou às 29:28 para os dois, e o lado que cumpriu primeiro seguia contando até 29:51."""
+    base = 1000.0                                                                # = 18:29:00
+    notice = start(multiple=3, mission_at=base + 5, mission_for=40, goal=10, reward_at=base + 51, reward_for=50)
+    for second in (BonusUpdate("both", "9", reward_at=base + 28), BonusUpdate("both", "9")):
+        clock = BonusClock()
+        clock.feed(notice, base - 28)
+        clock.tick(base + 5)
+        assert lines(clock.feed(BonusUpdate("won", "9"), base + 18)) == [
+            "Missão cumprida! O triplo (3x) começa em 33 s, ou antes, se o outro lado também cumprir."]
+        assert clock.feed(notice, base + 19) == [] and clock.stage == "ready"    # aviso repetido não recomeça
+        assert lines(clock.feed(second, base + 22)) == ["Missão cumprida pelos dois lados! O triplo (3x) começa em 6 s."]
+        assert clock.feed(BonusUpdate("both", "9", reward_at=base + 28.4), base + 22.5) == []      # o mesmo, pela outra live
+        assert lines(clock.tick(base + 28)) == ["TRIPLO (3x) VALENDO por 50 s!"]
+        assert clock.state(base + 45)[:2] == ("TRIPLO (3x) VALENDO", "0:33")
+        assert clock.feed(second, base + 45) == [] and clock.state(base + 45)[1] == "0:33"
+        assert lines(clock.tick(base + 78)) == ["O triplo (3x) acabou."]
+    # Só um lado cumpriu: vale o horário previsto.
+    clock = BonusClock()
+    clock.feed(notice, base)
+    clock.feed(BonusUpdate("won", "9"), base + 18)
+    assert clock.tick(base + 50) == [] and lines(clock.tick(base + 51)) == ["TRIPLO (3x) VALENDO por 50 s!"]
+    # O aviso dos dois lados chegou atrasado, com o bônus já contando: só acerta a contagem.
+    clock.feed(BonusUpdate("both", "9", reward_at=base + 40), base + 52)
+    assert clock.stage == "reward" and clock.state(base + 52)[1] == "0:38"
+
+
+def test_other_live_tells_that_both_finished(window, server, wait):
+    window.user_input.setText("live_exemplo")
+    window.connect_button.click()
+    assert wait(lambda: window.monitor.state == "connected" and server.connections == 1)
+    server.send(fake.battle(4))
+    assert wait(lambda: window.rival.state == "connected" and server.connections == 2)
+    server.send(fake.bonus_start(3, goal=10, mission_in=0, mission=40, reward_in=46, reward=50), room=None)
+    assert wait(lambda: all("valendo" in text(p.view) for p in (window.chat_panel, window.rival_chat)))
+    server.send(fake.bonus_result(0), room=fake.ROOM)
+    assert wait(lambda: "ou antes" in text(window.chat_panel.view))
+    server.send(fake.bonus_result(2, reward_in=2), room=fake.ROOM2)              # só a live do adversário recebeu
+    assert wait(lambda: all("TRIPLO (3x) VALENDO" in text(p.view) for p in (window.chat_panel, window.rival_chat)))
+    assert window.my_bonus.clock.text() == window.rival_bonus.clock.text() or abs(
+        window._bonuses[0][0].reward_at - window._bonuses[1][0].reward_at) < 2
+
+
 def test_processor_corrects_clock_and_keeps_what_arrived():
     bonus, raw = [], []
     late = [datetime.now().astimezone() + timedelta(seconds=90)]                 # relógio do computador adiantado 90 s
@@ -117,13 +167,39 @@ def test_bonus_in_the_battle_screen(window, server, wait):
     assert wait(lambda: "O dobro (2x) acabou." in text(window.chat_panel.view))
     assert not window.my_bonus.isVisible() and not window._bonus_timer.isActive()
 
+    server.send(fake.comment("ana", "Ana", "segredo"), fake.like("ana", "Ana", 3), fake.gift("ana", "Ana"))
     server.send(fake.card(11, seconds=30))                                       # e a batalha acaba no meio do bônus
     assert wait(lambda: "TRIPLO (3x) VALENDO" in text(window.chat_panel.view) and window.my_bonus.isVisible())
     server.send(fake.battle(5, scores=(300, 200)))
     assert wait(lambda: not window.my_bonus.isVisible())
     note = next(window.history_root.glob("*/bonus_batalha.txt")).read_text("utf-8")
+    raw = [json.loads(line.split(" mensagem: ")[1]) for line in note.splitlines() if "@live_exemplo mensagem:" in line]
+    assert {r["tipo"] for r in raw} == {"WebcastLinkMicBattle", "WebcastLinkmicBattleTaskMessage", "WebcastLinkMicBattleItemCard"}
+    first = LinkMicBattleEvent().parse(base64.b64decode(raw[0]["base64"]))        # até o aviso que começou a batalha
+    assert first.battle_id == 900 and "segredo" not in note
     assert "@live_exemplo missão:" in note and "@outra_live missão:" in note and "@live_exemplo carta:" in note
     assert '"WebcastLinkmicBattleTaskMessage": 3' in note.splitlines()[-1]
+
+
+def test_keeps_few_raw_messages():
+    raw = []
+    p = EventProcessor("s", "live_exemplo", lambda m: None, lambda g: None, on_bonus_raw=lambda kind, data: raw.append((kind, data)))
+    p.saw("WebcastLinkMicMethod", b"antes")
+    p.saw("WebcastRoomMessage", b"nada")
+    assert raw == []                                                             # fora de batalha só fica na memória
+    p.handle_battle(fake.battle(4))
+    for _ in range(30):
+        p.saw("WebcastLinkMicArmies", b"placar")
+        p.saw("WebcastNovidadeMessage", b"?")
+        p.saw("WebcastChatMessage", b"conversa")
+        p.saw("WebcastMatchEnormeMessage", b"x" * 50_000)
+    kinds = [data["tipo"] for _, data in raw]
+    assert kinds[0] == "WebcastLinkMicMethod" and base64.b64decode(raw[0][1]["base64"]) == b"antes"
+    assert kinds.count("WebcastLinkMicArmies") == 14 and kinds.count("WebcastNovidadeMessage") == 3 and len(kinds) == 18
+    event = fake.gift("ana", "Ana")
+    event.match_info = MatchInfo(multiplier_value=3, multiplier_type=MatchInfoMultiplierType.TOP_3)
+    p.handle_gift(event)
+    assert raw[-1] == ("presente com multiplicador", {"presente": 5655, "tipo": 3, "valor": 3, "critico": None})
 
 
 def test_strange_message_does_not_break(window, server, wait):

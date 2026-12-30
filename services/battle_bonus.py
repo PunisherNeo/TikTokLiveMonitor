@@ -7,10 +7,14 @@ O TikTok avisa quatro coisas (WebcastLinkmicBattleTaskMessage), com os horários
   fim        -> o bônus acabou
 A virada de uma etapa para a outra não é avisada: quem acompanha o relógio é o BonusClock.
 Exemplo real: aviso, 5 s; apresentação, 15 s; missão, 30 s; 6 s depois, o bônus, por 30 s.
+O resultado pode vir em duas vezes: quem cumpre a missão antes da hora espera o horário previsto, mas, se o outro
+lado também cumprir, vem um segundo resultado ("os dois") que adianta o bônus para dali a poucos segundos.
 """
 from __future__ import annotations
 
+import base64
 import json
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -23,6 +27,8 @@ RESULTS = {0: "won", 1: "lost", 2: "both"}        # BattleTaskSettleResult
 CARDS = {10: 2, 11: 3}                            # BattleCardMsgType: USE_TOP_2_CARD e USE_TOP_3_CARD
 NAMES = {2: "dobro (2x)", 3: "triplo (3x)"}
 RESULT_WAIT = 10          # segundos esperando o resultado da missão antes de desistir
+GET_READY = 6             # segundos entre o fim da missão e o bônus, quando o aviso não diz
+SAME_TIME = 2             # diferença de horário que não conta como mudança
 UNKNOWN_LENGTH = 60       # sem o TikTok dizer a duração, o bônus sai da tela depois disto
 RAW_LIMIT = 3_000_000     # tamanho máximo do arquivo com o que chegou
 
@@ -126,7 +132,9 @@ class BonusClock:
         self.stage = ""                # "waiting", "mission", "result", "ready", "reward" ou "" (nada)
         self.multiple = self.goal = self.progress = self.mission_for = self.reward_for = 0
         self.mission_at: float | None = None
+        self._told: tuple = ()
         self.reward_at: float | None = None
+        self._planned: float | None = None       # o horário do bônus previsto no aviso da missão
 
     @property
     def name(self) -> str:
@@ -163,14 +171,14 @@ class BonusClock:
                    default=now + UNKNOWN_LENGTH)
         if last <= now:
             return []                                      # aviso antigo, que veio junto com a reconexão
-        again = self.stage and (self.mission_at, self.reward_at) == (update.mission_at, update.reward_at)
-        if again:
-            return []
+        if self.stage and self._told == (update.mission_at, update.reward_at):
+            return []                                      # o mesmo aviso de novo
         self.reset()
         self.stage = "waiting"
         self.multiple, self.goal = update.multiple, update.goal
         self.mission_at = update.mission_at if update.mission_at is not None else now
         self.mission_for, self.reward_at, self.reward_for = update.mission_for, update.reward_at, update.reward_for
+        self._planned, self._told = update.reward_at, (update.mission_at, update.reward_at)
         lines = []
         if self.mission_at > now:
             lines.append((f"Vem aí um {self.name}: a missão começa em {_seconds(self.mission_at - now)}."
@@ -180,17 +188,35 @@ class BonusClock:
         return lines + self.tick(now)
 
     def _won(self, update: BonusUpdate, now: float) -> list[tuple[str, str]]:
-        begin = update.reward_at if update.reward_at is not None else self.reward_at
+        begin = update.reward_at
+        if begin is None and update.kind == "both" and self.stage in ("waiting", "mission", "ready"):
+            begin = min(now + self._pause(), self.reward_at or now + UNKNOWN_LENGTH)      # os dois cumpriram: adianta
+        if begin is None:
+            begin = self.reward_at
         if begin is None and not self.stage or begin is not None and begin + (self.reward_for or UNKNOWN_LENGTH) <= now:
             return []                                      # resultado antigo, ou de uma missão que não vimos
+        begin = begin if begin is not None else now
         if self.stage in ("ready", "reward"):
-            return []
-        self.reward_at = begin if begin is not None else now
-        self.stage = "ready"
+            if abs(begin - self.reward_at) <= SAME_TIME:
+                return []                                  # o mesmo resultado de novo
+            if self.stage == "reward" and begin <= now:
+                self.reward_at = begin                     # já valendo: só acerta a contagem
+                return self.tick(now)
+        early = update.kind == "won" and self.mission_at is not None and now < self.mission_at + self.mission_for - SAME_TIME
+        self.reward_at, self.stage = begin, "ready"
         who = "Missão cumprida pelos dois lados!" if update.kind == "both" else "Missão cumprida!"
         wait = self.reward_at - now
-        lines = [(f"{who} O {self.name} começa em {_seconds(wait)}." if wait >= 1 else who, "success")]
+        lines = [(f"{who} O {self.name} começa em {_seconds(wait)}"
+                  + (", ou antes, se o outro lado também cumprir." if early and wait > self._pause() else ".")
+                  if wait >= 1 else who, "success")]
         return lines + self.tick(now)
+
+    def _pause(self) -> float:
+        """Quanto o TikTok espera entre o fim da missão e o começo do bônus."""
+        if self._planned is None or self.mission_at is None or not self.mission_for:
+            return GET_READY
+        gap = self._planned - self.mission_at - self.mission_for
+        return gap if 0 <= gap <= 15 else GET_READY
 
     # ------------------------------------------------ o que o relógio decide
     def tick(self, now: float) -> list[tuple[str, str]]:
@@ -251,6 +277,29 @@ def _thousands(value: int) -> str:
 
 
 # ------------------------------------------------------------ o que chegou
+class RawKeeper:
+    """Guarda como vieram as mensagens da batalha, para descobrir avisos que ainda não sabemos ler (ex.: o bônus de primeiro
+    presente). Ficam poucas de cada tipo; conversa, presentes, curtidas e entradas não são guardadas."""
+    PRIVATE = ("Chat", "Gift", "Like", "Member", "Social", "RoomUserSeq", "Barrage", "Privilege", "Question", "Caption")
+    BATTLE = ("LinkMic", "Linkmic", "Match", "Battle", "Bonus", "Boost")
+    MANY, FEW, BIG = 14, 3, 40_000               # quantas de cada tipo (da batalha e do resto) e o tamanho máximo
+
+    def __init__(self):
+        self.start()
+
+    def start(self) -> None:
+        self._kept: Counter[str] = Counter()
+
+    def keep(self, method: str, payload: bytes) -> dict | None:
+        battle = any(word in method for word in self.BATTLE)
+        if not battle and any(word in method for word in self.PRIVATE) or len(payload) > self.BIG:
+            return None
+        self._kept[method] += 1
+        if self._kept[method] > (self.MANY if battle else self.FEW):
+            return None
+        return {"tipo": method, "base64": base64.b64encode(payload).decode("ascii")}
+
+
 class BonusLog:
     """Guarda, sem interpretar, os avisos de bônus que o TikTok mandou: serve para conferir se foi lido certo."""
     FILE = "bonus_batalha.txt"

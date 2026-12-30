@@ -9,14 +9,14 @@ Semântica da TikTokLive 7.x para presentes:
 from __future__ import annotations
 
 import time
-from collections import Counter, OrderedDict
+from collections import Counter, OrderedDict, deque
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from typing import Any
 
 from models.events import Activity, BattleUpdate, ChatMessage, GiftReceived, Identity, LikeBatch, Participant, StickersSent
-from services.battle_bonus import BonusUpdate, read_card, read_task
+from services.battle_bonus import BonusUpdate, RawKeeper, read_card, read_task
 
 # Ações do evento de batalha (LinkMicBattleBattleAction da TikTokLive)
 BATTLE_STARTED = {4, 7}       # OPEN, ACCEPT
@@ -99,6 +99,8 @@ class EventProcessor:
         self._on_bonus_raw = on_bonus_raw or (lambda kind, data: None)     # o aviso como veio, para conferência
         self._lag: float | None = None            # relógio daqui menos o do TikTok, em segundos
         self._methods: Counter[str] = Counter()   # tipos de aviso que chegaram durante a batalha
+        self._raw = RawKeeper()
+        self._before: deque[tuple[str, bytes]] = deque(maxlen=10)     # os últimos avisos de batalha antes de ela começar
 
     # ------------------------------------------------------------- batalhas
     def handle_battle(self, event: Any) -> None:
@@ -128,6 +130,10 @@ class EventProcessor:
                 return                                  # sem saber contra quem, não há o que mostrar
             current = BattleUpdate("start", battle_id, opponents, None, None, self._now(), me)
             self._battle = current
+            self._raw.start()
+            for method, payload in self._before:
+                self._keep_raw(method, payload)
+            self._before.clear()
             self._on_battle(current)
         elif opponents and opponents != current.opponents or me and me != current.me:
             current = replace(current, opponents=opponents or current.opponents, me=me or current.me)
@@ -181,10 +187,18 @@ class EventProcessor:
         self._on_battle(replace(battle, phase="end"))
 
     # ------------------------------------------- bônus da batalha (2x, 3x)
-    def saw(self, method: str) -> None:
-        """Conta os tipos de aviso durante a batalha: se o bônus não chegar por onde se espera, dá para ver o que veio."""
+    def saw(self, method: str, payload: bytes = b"") -> None:
+        """Conta os tipos de aviso durante a batalha: se um bônus não chegar por onde se espera, dá para ver o que veio."""
         if self._battle is not None:
             self._methods[method] += 1
+            self._keep_raw(method, payload)
+        elif any(word in method for word in RawKeeper.BATTLE):
+            self._before.append((method, payload))
+
+    def _keep_raw(self, method: str, payload: bytes) -> None:
+        kept = self._raw.keep(method, payload) if payload else None
+        if kept:
+            self._on_bonus_raw("mensagem", kept)
 
     def handle_bonus(self, event: Any) -> None:
         """Missão que libera o dobro ou o triplo de pontos."""
@@ -208,6 +222,14 @@ class EventProcessor:
         update, helped = found
         if not helped or not self._my_ids or helped in self._my_ids:       # a do adversário aparece no painel dele
             self._on_bonus(update)
+
+    def _note_multiplier(self, event: Any) -> None:
+        """Presente que valeu mais pontos na batalha: anota só o multiplicador, sem dizer quem mandou."""
+        match = getattr(event, "match_info", None)
+        value, kind = _positive(getattr(match, "multiplier_value", 0)), _enum_value(getattr(match, "multiplier_type", 0))
+        if self._battle is not None and (value or kind or _positive(getattr(match, "critical", 0))):
+            self._on_bonus_raw("presente com multiplicador", {"presente": _positive(getattr(event, "gift_id", 0)), "tipo": kind,
+                                                              "valor": value, "critico": _positive(getattr(match, "critical", 0))})
 
     def _learn_clock(self, event: Any) -> None:
         """Diferença entre os relógios: a menor vista, porque a demora da internet só aumenta a conta."""
@@ -293,6 +315,7 @@ class EventProcessor:
         if self._is_duplicate("gift", event_id):
             return
         nickname, username, user_key = _person(event)
+        self._note_multiplier(event)
         info = getattr(event, "gift", None)
         gift_id = _positive(getattr(event, "gift_id", 0)) or _positive(getattr(info, "id", 0))
         gift = GiftReceived(

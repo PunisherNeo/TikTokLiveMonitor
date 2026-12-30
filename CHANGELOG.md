@@ -1,5 +1,10 @@
 # Novidades
 
+## 1.50.1
+
+- **Dobro e triplo na batalha: contagem corrigida quando os dois lados cumprem a missão.** Nesse caso o TikTok adianta o bônus, e o lado que cumpriu primeiro continuava esperando o horário antigo. Agora os dois lados começam a contar juntos.
+- O arquivo **bonus_batalha.txt** passou a guardar também as mensagens da batalha como o TikTok manda, para descobrir como chega o bônus de primeiro presente. Conversa, presentes, curtidas e entradas não vão para esse arquivo.
+
 ## 1.50.0
 
 - **Em teste: aviso de dobro e triplo nas batalhas.** Quando o TikTok lança a missão que libera o bônus, aparecem mensagens no chat da batalha: quando a missão vai começar, se foi cumprida, quando o 2x ou 3x está valendo e quando acabou.

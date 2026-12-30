@@ -223,7 +223,10 @@ class LiveWorker(QThread):
 
         async def parse(response):
             for message in getattr(response, "messages", None) or []:
-                self._processor.saw(str(getattr(message, "method", "")))
+                try:
+                    self._processor.saw(str(message.method), bytes(message.payload or b""))
+                except Exception:              # é só para conferência: nunca atrapalha a live
+                    logger.exception("Falha ao anotar um aviso da batalha")
             async for event in original(response):
                 yield event
         client._parse_webcast_response = parse
