@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from TikTokLive.events import (CommentEvent, ControlEvent, EmoteChatEvent, GiftEvent, JoinEvent, LikeEvent, LinkMicArmiesEvent,
-                               LinkMicBattleEvent, RoomUserSeqEvent, SocialEvent)
+                               LinkMicBattleEvent, LinkmicBattleTaskEvent, LinkMicBattleItemCardEvent, RoomUserSeqEvent, SocialEvent)
 from TikTokLive.proto import ProtoMessageFetchResult, ProtoMessageFetchResultBaseProtoMessage, WebcastPushFrame
 from TikTokLive.proto.custom_proto import ControlAction
 
@@ -124,6 +124,49 @@ def armies(mine, theirs, battle_id=900):
                                          "armies": {"11": {"hostscore": str(mine)}, "22": {"hostscore": str(theirs)}}})
 
 
+def bonus_start(multiple=2, goal=100, mission_in=20, mission=30, reward_in=56, reward=30, battle_id=900, msg_id=None):
+    """Aviso da missão que libera o dobro/triplo, com os campos de uma batalha de verdade (os tempos são em segundos)."""
+    now = time.time()
+    says = lambda key, field, value: {"promptKey": key, "elems": [{"promptField": field, "value": str(value)}]}  # noqa: E731
+    return LinkmicBattleTaskEvent.from_dict({
+        "common": common("WebcastLinkmicBattleTaskMessage", msg_id), "battleId": str(battle_id), "taskMessageType": 0,
+        "start": {"config": {
+            "previewStartTime": "265", "previewStartTimestamp": str(round(now + mission_in - 15)),
+            "previewConfig": [{"duration": "3", "prompt": says("pm_mt_match_speedchallenge", "dur", mission)},
+                              {"duration": "7", "prompt": says("pm_mt_live_match_instructions_1", "multi", multiple)},
+                              {"duration": "5", "prompt": says("pm_mt_live_match_instructions_2", "multi", goal)}],
+            "targetConfig": {"targetStartTime": "250", "duration": str(mission), "progressTarget": str(goal), "promptType": 1,
+                             "targetStartTimestamp": str(round(now + mission_in)), "targetType": 2},
+            "rewardConfig": {"rewardStartTime": "214", "duration": str(reward), "rewardMultiple": multiple,
+                             "rewardStartTimestamp": str(round(now + reward_in))}}}})
+
+
+def bonus_progress(progress, battle_id=900):
+    return LinkmicBattleTaskEvent.from_dict({"common": common("WebcastLinkmicBattleTaskMessage"), "battleId": str(battle_id),
+                                             "taskMessageType": 1, "taskUpdate": {"progress": str(progress), "fromUserId": "5"}})
+
+
+def bonus_result(result, reward_in=None, battle_id=900):
+    """0 = cumpriu, 1 = não cumpriu, 2 = os dois lados."""
+    stamp = str(round(time.time() + reward_in)) if reward_in is not None else "0"
+    return LinkmicBattleTaskEvent.from_dict({"common": common("WebcastLinkmicBattleTaskMessage"), "battleId": str(battle_id),
+                                             "taskMessageType": 2, "taskSettle": {"result": result, "rewardStartTimestamp": stamp}})
+
+
+def bonus_over(battle_id=900):
+    return LinkmicBattleTaskEvent.from_dict({"common": common("WebcastLinkmicBattleTaskMessage"), "battleId": str(battle_id),
+                                             "taskMessageType": 3, "reward": {"status": 0}})
+
+
+def card(kind, to=11, seconds=30, battle_id=900):
+    """kind: 2 = luva, 10 = carta de 2x, 11 = carta de 3x."""
+    data = {"common": common("WebcastLinkMicBattleItemCard"), "battleId": str(battle_id), "msgType": kind}
+    if kind in (10, 11):
+        data[f"useTop{kind - 8}Card"] = {"cardInfo": {"common": {"effectLastDuration": str(seconds), "toAnchorId": str(to)}},
+                                         "anchorId": str(to)}
+    return LinkMicBattleItemCardEvent.from_dict(data)
+
+
 def like(username, nickname, count, total=0, msg_id=None, **person):
     return LikeEvent.from_dict({"common": common("WebcastLikeMessage", msg_id), "user": user(username, nickname) | person,
                                 "count": count, "total": total})
@@ -139,7 +182,8 @@ METHODS = {CommentEvent: "WebcastChatMessage", GiftEvent: "WebcastGiftMessage", 
            LinkMicBattleEvent: "WebcastLinkMicBattle", LinkMicArmiesEvent: "WebcastLinkMicArmies",
            LikeEvent: "WebcastLikeMessage", SocialEvent: "WebcastSocialMessage", EmoteChatEvent: "WebcastEmoteChatMessage",
            JoinEvent: "WebcastMemberMessage",
-           RoomUserSeqEvent: "WebcastRoomUserSeqMessage"}
+           RoomUserSeqEvent: "WebcastRoomUserSeqMessage",
+           LinkmicBattleTaskEvent: "WebcastLinkmicBattleTaskMessage", LinkMicBattleItemCardEvent: "WebcastLinkMicBattleItemCard"}
 
 
 def result(events, first=False, url=""):

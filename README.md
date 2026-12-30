@@ -60,6 +60,8 @@ Quando uma batalha começa, o programa avisa no log, entra no modo batalha e con
 - Os números do adversário não entram nos seus contadores nem nas metas.
 - Arquivos: `batalhas.txt` e `batalhas.jsonl` na pasta do dia; o chat e os presentes do adversário ficam em `adversarios/<usuario>` dentro da pasta do dia.
 
+**Dobro e triplo (em teste):** quando o TikTok lança a missão que libera o bônus, o chat da batalha avisa cada etapa e uma faixa mostra a contagem regressiva. O que o TikTok mandou fica em `bonus_batalha.txt`, na pasta do dia, para conferência.
+
 Cada live monitorada é uma conexão a mais no servidor de assinatura, então o limite de conexões é atingido mais rápido no modo batalha.
 
 ## Metas de moedas

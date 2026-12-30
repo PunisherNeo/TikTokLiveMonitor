@@ -108,6 +108,49 @@ class BattleBar(QFrame):
         self.history.setIcon(qta.icon("mdi6.history", color=palette.accent))
 
 
+class BonusStrip(QFrame):
+    """Faixa em cima do chat, só enquanto há bônus na batalha: o que está acontecendo e quanto falta."""
+
+    def __init__(self, palette: Palette, parent=None):
+        super().__init__(parent)
+        self.setObjectName("bonus")
+        self._p, self._role = palette, "warn"
+        self.icon, self.text, self.clock = QLabel(), QLabel(), QLabel()
+        self.text.setMinimumWidth(40)
+        self.text.setWordWrap(True)
+        self.setAccessibleName("Bônus da batalha")
+        row = QHBoxLayout(self)
+        row.setContentsMargins(12, 6, 12, 6)
+        row.setSpacing(8)
+        row.addWidget(self.icon)
+        row.addWidget(self.text, 1)
+        row.addWidget(self.clock)
+        self.set_palette(palette)
+        self.hide()
+
+    def show_state(self, state: tuple[str, str, str] | None) -> None:
+        if state is None:
+            self.hide()
+            return
+        text, clock, role = state
+        if role != self._role:
+            self._role = role
+            self.set_palette(self._p)
+        if self.text.text() != text:
+            self.text.setText(text)
+        self.clock.setText(clock)
+        self.clock.setVisible(bool(clock))
+        self.show()
+
+    def set_palette(self, palette: Palette) -> None:
+        self._p = palette
+        color = getattr(palette, self._role)
+        self.setStyleSheet(f"QFrame#bonus {{ background: {palette.field}; border: 1px solid {color}; border-radius: 8px; }}"
+                           f"QLabel {{ color: {color}; font-weight: 600; }}")
+        self.clock.setStyleSheet(f"color: {color}; font-size: 15pt; font-weight: 700;")
+        self.icon.setPixmap(qta.icon("mdi6.lightning-bolt", color=color).pixmap(QSize(20, 20)))
+
+
 def load_battles(history_root: Path) -> list[BattleRecord]:
     records = []
     for path in history_root.glob("????-??-??/batalhas.jsonl"):

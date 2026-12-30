@@ -1,5 +1,12 @@
 # Novidades
 
+## 1.50.0
+
+- **Em teste: aviso de dobro e triplo nas batalhas.** Quando o TikTok lança a missão que libera o bônus, aparecem mensagens no chat da batalha: quando a missão vai começar, se foi cumprida, quando o 2x ou 3x está valendo e quando acabou.
+- Enquanto durar, uma faixa em cima do chat mostra a contagem regressiva. Com a live do adversário conectada, o lado dele tem a própria faixa.
+- Para conferência, o que o TikTok mandar sobre bônus e cartas da batalha fica no arquivo **bonus_batalha.txt**, na pasta do dia dentro da pasta dos históricos.
+- Nada muda no overlay, nos sons, nos rankings nem nas metas.
+
 ## 1.49.0
 
 - **Mascote: roupa de pirata.** Três peças novas: **Chapéu de pirata**, **Tapa-olho** e **Casaco de pirata**. Dá para usar todas juntas ou misturar com as outras.
