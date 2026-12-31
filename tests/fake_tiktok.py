@@ -121,10 +121,10 @@ def battle(action, battle_id=900, scores=None, rival=("Rival", "outra_live", ROO
     return LinkMicBattleEvent.from_dict(data)
 
 
-def armies(mine, theirs, battle_id=900, gift_id=0, coins=0):
+def armies(mine, theirs, battle_id=900, gift_id=0, coins=0, giver=0):
     """coins: o TikTok só manda para a live do outro lado; na de quem recebeu vem zero."""
     return LinkMicArmiesEvent.from_dict({"common": common("WebcastLinkMicArmies"), "battleId": str(battle_id),
-                                         "giftId": str(gift_id), "totalDiamondCount": coins,
+                                         "giftId": str(gift_id), "totalDiamondCount": coins, "fromUserId": str(giver),
                                          "armies": {"11": {"hostscore": str(mine)}, "22": {"hostscore": str(theirs)}}})
 
 

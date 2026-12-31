@@ -1430,14 +1430,11 @@ class MainWindow(QMainWindow):
     def _on_bonus(self, side: int, update: BonusUpdate) -> None:
         """side: 0 = a sua live, 1 = a do adversário."""
         other = 1 - side
-        if update.kind == "battle":                        # é a mesma batalha: o relógio da sua live vale para os dois
-            for each in (0, 1) if side == 0 else ():
+        if update.kind in ("battle", "first"):             # valem para os dois lados; o começo, só pelo relógio da sua live
+            for each in (0, 1) if side == 0 or update.kind == "first" else ():
                 self._bonus_lines(each, self._bonuses[each][0].feed(update, time.time()))
             self._tick_bonus()
             return
-        if update.kind == "first":
-            side, other = (other, side) if update.other else (side, other)
-            self._bonus_lines(other, self._bonuses[other][0].feed(replace(update, kind="rate"), time.time()))
         self._bonus_lines(side, self._bonuses[side][0].feed(update, time.time()))
         if update.kind == "both" and self._bonuses[other][0].stage:       # vale para os dois: acerta o relógio do outro
             self._bonus_lines(other, self._bonuses[other][0].feed(update, time.time()))

@@ -28,7 +28,7 @@ BADGE_SUBSCRIBER = (4, 7)     # SUBSCRIBER, NEW_SUBSCRIBER
 BADGE_FANS = 10
 FAN_INACTIVE = 2
 
-FIRST_GIFTS = 6          # presentes do começo da batalha anotados com os pontos (bônus de primeiro presente)
+FIRST_GIFTS, FIRST_SECONDS = 20, 70     # presentes do começo da batalha anotados com os pontos (bônus de primeiro presente)
 STREAK_TIMEOUT = 60.0    # segundos sem atualização até dar a sequência por encerrada
 
 
@@ -107,7 +107,7 @@ class EventProcessor:
         self._raw = RawKeeper()
         self._first_gifts = 0                     # quantos presentes do começo da batalha já foram anotados
         self._scores: dict[int, int] = {}         # o último placar de cada criador nesta batalha
-        self._gifted: set[int] = set()            # quem já recebeu o primeiro presente nela
+        self._givers: dict[int, int] = {}         # quem mandou presente nela -> número de ordem (sem nome, na anotação)
         self._before: deque[tuple[str, bytes]] = deque(maxlen=10)     # os últimos avisos de batalha antes de ela começar
 
     # ------------------------------------------------------------- batalhas
@@ -140,7 +140,7 @@ class EventProcessor:
             self._battle = current
             self._raw.start()
             self._first_gifts = 0
-            self._scores, self._gifted = {}, set()
+            self._scores, self._givers = {}, {}
             begin = _positive(getattr(getattr(event, "battle_settings", None), "start_time_ms", 0))
             for method, payload in self._before:
                 self._keep_raw(method, payload)
@@ -170,7 +170,6 @@ class EventProcessor:
         armies = getattr(event, "armies", None) or {}
         if battle is None or battle_id != battle.battle_id or not armies:
             return
-        self._note_first_gifts(event, armies)
         self._first_gift(event, armies)
         mine, theirs = self._split_scores({key: getattr(value, "hostscore", 0) for key, value in armies.items()},
                                           battle)
@@ -239,35 +238,34 @@ class EventProcessor:
         if not helped or not self._my_ids or helped in self._my_ids:       # a do adversário aparece no painel dele
             self._on_bonus(update)
 
-    def _note_first_gifts(self, event: Any, armies: dict) -> None:
-        """Os primeiros presentes da batalha e o placar depois deles, sem dizer quem mandou: mostra se valeram mais pontos."""
-        gift_id = _positive(getattr(event, "gift_id", 0))
-        if gift_id is None or self._first_gifts >= FIRST_GIFTS:
-            return
-        self._first_gifts += 1
-        self._on_bonus_raw("primeiros presentes", {
-            "presente": gift_id, "moedas": _positive(getattr(event, "total_diamond_count", 0)),
-            "quantidade": _positive(getattr(event, "gift_count", 0)), "segundos": round(
-                (self._now() - self._battle.started_at).total_seconds()) if self._battle and self._battle.started_at else None,
-            "placar": {str(key): int(getattr(value, "hostscore", 0) or 0) for key, value in armies.items()}})
-
     def _first_gift(self, event: Any, armies: dict) -> None:
-        """O primeiro presente de cada lado, e quantas vezes ele valeu.
+        """Presente do começo da batalha: quantas vezes valeu, para mostrar o bônus de primeiro presente de cada pessoa.
 
         O TikTok só manda as moedas para a live do outro lado; para a própria, vale o preço da lista de presentes."""
         scores = {int(key): int(getattr(value, "hostscore", 0) or 0) for key, value in armies.items()}
         before, self._scores = self._scores, {**self._scores, **scores}
         gift_id = _positive(getattr(event, "gift_id", 0))
-        if gift_id is None or len(scores) != 2 or not before or not self._my_ids:
+        started = self._battle.started_at if self._battle else None
+        seconds = (self._now() - started).total_seconds() if started else None
+        if gift_id is None or seconds is None or seconds > FIRST_SECONDS:
             return
-        risen = [key for key, score in scores.items() if score > before.get(key, 0)]
-        if len(risen) != 1 or risen[0] in self._gifted:
-            return
-        who, points = risen[0], scores[risen[0]] - before.get(risen[0], 0)
-        self._gifted.add(who)
+        giver = _positive(getattr(event, "from_user_id", 0)) or 0
+        again = giver in self._givers
+        number = self._givers.setdefault(giver, len(self._givers) + 1)
+        risen = {key: score - before.get(key, 0) for key, score in scores.items() if score > before.get(key, 0)}
         coins = _positive(getattr(event, "total_diamond_count", 0)) or self._gift_coins(gift_id) or 0
-        self._on_bonus(BonusUpdate("first", self._battle.battle_id, times_worth(points, coins), coins=coins, points=points,
-                                   other=who not in self._my_ids))
+        if self._first_gifts < FIRST_GIFTS:              # para conferência, sem dizer quem mandou
+            self._first_gifts += 1
+            self._on_bonus_raw("primeiros presentes", {
+                "segundos": round(seconds, 1), "pessoa": number, "presente": gift_id, "moedas": coins,
+                "quantidade": _positive(getattr(event, "gift_count", 0)), "somou": {str(k): v for k, v in risen.items()},
+                "placar": {str(key): score for key, score in scores.items()}})
+        if again or not before or len(scores) != 2 or len(risen) != 1:
+            return
+        points = next(iter(risen.values()))
+        times = times_worth(points, coins)
+        if times > 1:
+            self._on_bonus(BonusUpdate("first", self._battle.battle_id, times, coins=coins, points=points))
 
     def _note_multiplier(self, event: Any) -> None:
         """Presente que valeu mais pontos na batalha: anota só o multiplicador, sem dizer quem mandou."""

@@ -1,5 +1,10 @@
 # Novidades
 
+## 1.51.1
+
+- **Bônus de primeiro presente: a contagem não fecha mais quando alguém manda presente.** Ele vale para o primeiro presente de cada pessoa, então a faixa segue até o tempo acabar.
+- Uma curtida junto com um presente de 1 moeda podia aparecer como "triplo". Agora o programa só diz quanto está valendo quando os pontos não deixam dúvida.
+
 ## 1.51.0
 
 - **Bônus de primeiro presente na batalha.** O TikTok não avisa esse bônus, mas ele tem hora certa: de 20 a 50 segundos depois do começo. Agora a faixa em cima do chat mostra a contagem para começar e os 30 segundos em que está valendo.
