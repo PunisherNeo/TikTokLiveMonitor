@@ -17,6 +17,7 @@ from typing import Any
 
 from models.events import Activity, BattleUpdate, ChatMessage, GiftReceived, Identity, LikeBatch, Participant, StickersSent
 from services.battle_bonus import BonusUpdate, RawKeeper, read_card, read_task, times_worth
+from services.battle_powers import PowerUse, read_power
 
 # Ações do evento de batalha (LinkMicBattleBattleAction da TikTokLive)
 BATTLE_STARTED = {4, 7}       # OPEN, ACCEPT
@@ -70,6 +71,7 @@ class EventProcessor:
                  on_stickers: Callable[[StickersSent], None] | None = None,
                  on_bonus: Callable[[BonusUpdate], None] | None = None,
                  on_bonus_raw: Callable[[str, Any], None] | None = None,
+                 on_power: Callable[[PowerUse], None] | None = None,
                  gift_name: Callable[[int | None], str] | None = None,
                  gift_coins: Callable[[int | None], int] | None = None,
                  now: Callable[[], datetime] = local_now,
@@ -100,6 +102,7 @@ class EventProcessor:
         self._ended_battles: LimitedMemory = LimitedMemory(200)
         self._on_bonus = on_bonus or (lambda update: None)
         self._on_bonus_raw = on_bonus_raw or (lambda kind, data: None)     # o aviso como veio, para conferência
+        self._on_power = on_power or (lambda power: None)
         self._lag: float | None = None            # relógio daqui menos o do TikTok, em segundos
         # Ao conectar, os avisos de batalha podem ser de um tempo atrás e enganar a conta; curtidas e espectadores, não.
         self._clock_sure = False
@@ -231,12 +234,22 @@ class EventProcessor:
             return
         self._learn_clock(event)
         self._on_bonus_raw("carta", _raw(event))
+        power = read_power(event)
+        if power is not None and self._helps_me(power.helped):              # vale também depois do fim: é quando mais usam o martelo
+            self._on_power(power)
         found = read_card(event, self._now().timestamp())
         if found is None or found[0].battle_id in self._ended_battles:
             return
         update, helped = found
         if not helped or not self._my_ids or helped in self._my_ids:       # a do adversário aparece no painel dele
             self._on_bonus(update)
+
+    def _helps_me(self, anchor: int) -> bool:
+        """Se o poder foi usado a favor desta live. Sem ter certeza, não."""
+        if anchor in self._my_ids:
+            return anchor > 0
+        rivals = self._battle.opponents if self._battle else ()              # 1 contra 1, sem o meu ID: não é dele, é meu
+        return anchor > 0 and not any(self._my_ids) and len(rivals) == 1 and rivals[0].user_id not in (None, 0, anchor)
 
     def _first_gift(self, event: Any, armies: dict) -> None:
         """Presente do começo da batalha: quantas vezes valeu, para mostrar o bônus de primeiro presente de cada pessoa.

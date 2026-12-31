@@ -10,8 +10,8 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QColorDialog, QComboBox,
                                QLabel, QPushButton, QSpinBox, QToolButton, QVBoxLayout, QWidget)
 
 from services.config_store import ConfigStore
-from services.mascot import (EVENTS, FACES, HABITS, READY, SLOTS, clean_look, face_for, face_thumbnail, habits_on,
-                             item_color, random_look, thumbnail)
+from services.mascot import (EVENTS, FACES, HABITS, POWERS, READY, SLOTS, clean_look, face_for, face_thumbnail, habits_on,
+                             item_color, powers_on, random_look, thumbnail)
 from services.paths import resource_path
 from ui.theme import Palette
 
@@ -42,6 +42,7 @@ class MascotPanel(QWidget):
     changed = Signal()
     test_requested = Signal(str, bool)       # mostrar a reação a um acontecimento: na prévia e, se True, na live também
     habit_requested = Signal(str)            # mostrar uma mania agora
+    power_requested = Signal(str)            # mostrar a cena de um poder da batalha agora
 
     def __init__(self, store: ConfigStore, palette: Palette, parent=None):
         super().__init__(parent)
@@ -166,27 +167,17 @@ class MascotPanel(QWidget):
         self.bubble.setChecked(store.config.mascot_bubble)
         layout.addWidget(self.bubble)
 
-        # ---- manias
+        # ---- poderes da batalha e manias
+        layout.addSpacing(4)
+        layout.addWidget(self._title("Poderes da batalha, a favor da sua live"))
+        self.power_checks, self.power_buttons = self._switches(
+            layout, POWERS, powers_on(store.config), "Marcado, ele faz a cena quando alguém usa este poder a favor da sua live",
+            "Mostrar agora, na prévia e na live (na live vai sem o balão)", "Mostrar o poder agora", self.power_requested)
         layout.addSpacing(4)
         layout.addWidget(self._title("Manias, quando está parado"))
-        habits = QGridLayout()
-        habits.setHorizontalSpacing(6)
-        habits.setVerticalSpacing(4)
-        habits.setColumnStretch(0, 1)
-        on = habits_on(store.config)
-        self.habit_checks: dict[str, QCheckBox] = {}
-        self.habit_buttons: dict[str, QPushButton] = {}
-        for line, (habit, (name, _seconds)) in enumerate(HABITS.items()):
-            check = QCheckBox(name)
-            check.setChecked(habit in on)
-            check.setToolTip("Marcada, ele faz sozinho de vez em quando")
-            check.toggled.connect(self._options_changed)
-            play = self._play("Mostrar agora, na prévia e na live", f"Mostrar a mania agora: {name}")
-            play.clicked.connect(lambda _=False, h=habit: self.habit_requested.emit(h))
-            habits.addWidget(check, line, 0)
-            habits.addWidget(play, line, 1)
-            self.habit_checks[habit], self.habit_buttons[habit] = check, play
-        layout.addLayout(habits)
+        self.habit_checks, self.habit_buttons = self._switches(
+            layout, HABITS, habits_on(store.config), "Marcada, ele faz sozinho de vez em quando",
+            "Mostrar agora, na prévia e na live", "Mostrar a mania agora", self.habit_requested)
         self.every = _Spin()
         self.every.setRange(1, 120)
         self.every.setSuffix(" min")
@@ -230,6 +221,27 @@ class MascotPanel(QWidget):
         button.setAccessibleName(name)
         self.play_buttons.append(button)
         return button
+
+    def _switches(self, layout: QVBoxLayout, items: dict[str, tuple], on: list[str], tip: str, play_tip: str, play_name: str,
+                  requested: Signal) -> tuple[dict[str, QCheckBox], dict[str, QPushButton]]:
+        """Uma linha por item, para ligar ou desligar, com o botão de mostrar agora."""
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(6)
+        grid.setVerticalSpacing(4)
+        grid.setColumnStretch(0, 1)
+        checks, buttons = {}, {}
+        for line, (key, (name, *_rest)) in enumerate(items.items()):
+            check = QCheckBox(name)
+            check.setChecked(key in on)
+            check.setToolTip(tip)
+            check.toggled.connect(self._options_changed)
+            play = self._play(play_tip, f"{play_name}: {name}")
+            play.clicked.connect(lambda _=False, k=key: requested.emit(k))
+            grid.addWidget(check, line, 0)
+            grid.addWidget(play, line, 1)
+            checks[key], buttons[key] = check, play
+        layout.addLayout(grid)
+        return checks, buttons
 
     def _grid(self, slot: str, items: dict[str, str]) -> tuple[QWidget, dict[str, QToolButton]]:
         box = QWidget()
@@ -353,6 +365,7 @@ class MascotPanel(QWidget):
         config = self.store.config
         config.mascot_big_gift, config.mascot_sleep = self.big.value(), self.sleep.value()
         config.mascot_bubble = self.bubble.isChecked()
+        config.mascot_powers_off = [kind for kind, check in self.power_checks.items() if not check.isChecked()]
         config.mascot_habits_off = [habit for habit, check in self.habit_checks.items() if not check.isChecked()]
         config.mascot_habit_minutes = self.every.value()
         self.changed.emit()

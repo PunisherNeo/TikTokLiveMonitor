@@ -43,9 +43,10 @@ from ui.blacklist_page import BlacklistPage
 from ui.goals_page import GoalsPage
 from ui.interactions_page import InteractionsPage
 from services.battle_bonus import BonusClock, BonusUpdate
+from services.battle_powers import PowerUse
 from services.battle_series import BattleSeries
 from services.gift_jar import GiftJar
-from services.mascot import BATTLE_EVENTS, reaction
+from services.mascot import BATTLE_EVENTS, power, reaction
 from services.overlay import (OverlayServer, activity_alert, build_state, example_alerts, example_state,
                               gift_alert)
 from ui.overlay_page import OverlayPage
@@ -651,6 +652,7 @@ class MainWindow(QMainWindow):
         self.monitor.gift_received.connect(self._my_gift)
         self.monitor.battle_changed.connect(self._on_battle)
         self.monitor.bonus_changed.connect(lambda update: self._on_bonus(0, update))
+        self.monitor.power_used.connect(self._on_power)
         self.rival.bonus_changed.connect(lambda update: self._on_bonus(1, update))
         self.rival.chat_received.connect(self._rival_message)
         self.rival.gift_received.connect(self._rival_gift)
@@ -1439,6 +1441,13 @@ class MainWindow(QMainWindow):
         if update.kind == "both" and self._bonuses[other][0].stage:       # vale para os dois: acerta o relógio do outro
             self._bonus_lines(other, self._bonuses[other][0].feed(update, time.time()))
         self._tick_bonus()
+
+    def _on_power(self, used: PowerUse) -> None:
+        """Alguém usou um poder a favor da sua live: o mascote faz a cena dele."""
+        if self.overlay.running:
+            data = power(self.config, used.kind, single_line(used.who), used.multiple)
+            if data is not None:
+                self.overlay.react(data)
 
     def _tick_bonus(self) -> None:
         now, running = time.time(), False

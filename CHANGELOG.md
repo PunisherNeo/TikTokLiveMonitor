@@ -1,5 +1,12 @@
 # Novidades
 
+## 1.52.0
+
+- **O mascote agora reage aos poderes da batalha,** só quando eles são a favor da sua live. São cinco cenas novas: ele veste a **luva** e soca a tela, some na **névoa** e fica só com os olhos à espreita, leva o **raio** e sai cheio de energia, dança no **impulso musical** e bate o **martelo** no chão.
+- A cena passa na frente dos agradecimentos e aparece inteira, com o nome de quem mandou no balão.
+- Na aba do overlay, em **Mascote > Poderes da batalha**, dá para desligar cada uma ou ver na hora no botão de tocar.
+- O martelo e o impulso musical ainda não apareceram numa batalha de verdade. Se o gatinho não reagir a um deles, guarde o arquivo `bonus_batalha.txt` do dia: é com ele que dá para acertar.
+
 ## 1.51.1
 
 - **Bônus de primeiro presente: a contagem não fecha mais quando alguém manda presente.** Ele vale para o primeiro presente de cada pessoa, então a faixa segue até o tempo acabar.

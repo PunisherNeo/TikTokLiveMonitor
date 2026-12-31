@@ -31,6 +31,7 @@ class Monitor(QObject):
     gift_received = Signal(object)
     battle_changed = Signal(object)        # BattleUpdate
     bonus_changed = Signal(object)         # BonusUpdate (dobro, triplo), nas duas lives
+    power_used = Signal(object)            # PowerUse: poder da batalha usado a favor desta live
     like_received = Signal(object)         # LikeBatch
     gift_sent = Signal(object)             # GiftReceived, no começo da sequência (para os sons)
     gift_units = Signal(object, int)       # GiftReceived e quantas unidades novas chegaram agora
@@ -45,6 +46,7 @@ class Monitor(QObject):
     _gift = Signal(object)
     _battle = Signal(object)
     _bonus = Signal(object)
+    _power = Signal(object)
     _like = Signal(object)
     _sent = Signal(object)
     _units = Signal(object, int)
@@ -76,6 +78,7 @@ class Monitor(QObject):
         self._gift.connect(self._handle_gift)
         self._battle.connect(self._handle_battle)
         self._bonus.connect(self.bonus_changed)
+        self._power.connect(self.power_used)
         self._bonus_log = BonusLog(history_root)
         self._like.connect(self._handle_like)
         self._sent.connect(self._handle_sent)
@@ -146,6 +149,7 @@ class Monitor(QObject):
                                    on_viewers=None if self.opponent else self._viewers.emit,
                                    on_stickers=None if self.opponent else self.stickers_received.emit,
                                    on_bonus=self._bonus.emit, on_bonus_raw=self._note_bonus,
+                                   on_power=None if self.opponent else self._power.emit,
                                    gift_name=self.gift_name, gift_coins=self.gift_coins)
         worker = LiveWorker(username, processor, self.auto_reconnect, self.sign_api_key, room_id)
         worker.state_changed.connect(self._handle_state)

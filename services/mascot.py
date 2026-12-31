@@ -42,6 +42,13 @@ HABITS = {"celular": ("Curtir a live no celular", 12.6), "pao": ("Amassar pãozi
           "espreguica": ("Espreguiçar e bocejar", 6.6), "vagalume": ("Caçar um vaga-lume", 11.6),
           "rabo": ("Vigiar o próprio rabo", 7.2), "beijinho": ("Piscada lenta", 6.4), "pesca": ("Pescar de sono", 9.4),
           "sacode": ("Sacudir a cabeça", 3.0)}
+# Poderes da batalha usados a favor da live -> (nome na tela, duração em segundos, a mesma de PODER em services/mascot_rig.py,
+# texto do balão, segunda linha do balão)
+POWERS = {"luva": ("Luva", 7.7, "{name} mandou a luva!", "Presente pode valer 5x"),
+          "nevoa": ("Névoa", 8.9, "{name} mandou a névoa!", "O rival não vê nossos pontos"),
+          "raio": ("Raio (boosters)", 6.9, "{name} mandou o raio!", "Pontos turbinados"),
+          "musica": ("Impulso musical", 9.3, "{name} mandou o impulso musical!", "Solta o som!"),
+          "martelo": ("Martelo", 7.9, "{name} mandou o martelo!", "Toma, adversário!")}
 # acontecimento -> (nome na tela, expressão de fábrica, texto do balão, segunda linha do balão)
 EVENTS = {"gift": ("Presente", "feliz", "Valeu, {name}!", ""),
           "big": ("Presente grande", "festa", "UAU! Valeu, {name}!", ""),
@@ -139,7 +146,7 @@ def reaction(config, event: str, name: str = "", detail: str = "", key: str = ""
         return None
     text = EVENTS[event][2].format(name=name) if config.mascot_bubble else ""
     return {"face": face, "text": text, "detail": (detail or EVENTS[event][3]) if text else "", "seconds": SECONDS.get(event, 6),
-            "key": key}
+            "key": key} | ({"result": True} if event in BATTLE_EVENTS.values() else {})
 
 
 def habits_on(config) -> list[str]:
@@ -151,6 +158,21 @@ def habits_on(config) -> list[str]:
 def habit(key: str) -> dict[str, Any]:
     """Uma mania pedida na hora, no botão de tocar."""
     return {"face": key, "text": "", "detail": "", "seconds": HABITS[key][1], "key": "", "habit": True}
+
+
+def powers_on(config) -> list[str]:
+    off = config.mascot_powers_off if isinstance(config.mascot_powers_off, list) else []
+    return [key for key in POWERS if key not in off]
+
+
+def power(config, key: str, name: str = "", multiple: int = 0, test: bool = False) -> dict[str, Any] | None:
+    """A cena de um poder da batalha, ou None se ele não reage a esse. Passa na frente das outras e é mostrada inteira."""
+    if key not in POWERS or not test and key not in powers_on(config):
+        return None
+    _name, seconds, text, detail = POWERS[key]
+    text = text.format(name=name or "Alguém") if config.mascot_bubble else ""
+    return {"face": key, "text": text, "detail": (f"Valendo {multiple}x" if multiple else detail) if text else "",
+            "seconds": seconds, "key": "", "power": True}
 
 
 def mascot_state(config) -> dict[str, Any]:

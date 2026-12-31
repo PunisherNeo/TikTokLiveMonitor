@@ -18,6 +18,7 @@ from TikTokLive.events import (CommentEvent, ControlEvent, EmoteChatEvent, GiftE
                                LinkMicBattleEvent, LinkmicBattleTaskEvent, LinkMicBattleItemCardEvent, RoomUserSeqEvent, SocialEvent)
 from TikTokLive.proto import ProtoMessageFetchResult, ProtoMessageFetchResultBaseProtoMessage, WebcastPushFrame
 from TikTokLive.proto.custom_proto import ControlAction
+from TikTokLiveProto.v3.webcast.model.message import UseTop3Card
 
 ROOM = 7300000000000000001
 ROOM2 = 7300000000000000002
@@ -170,6 +171,26 @@ def card(kind, to=11, seconds=30, battle_id=900):
                                                                        "sendUser": {"user": {"nickName": "Paulo"}}}},
                                          "anchorId": str(to)}
     return LinkMicBattleItemCardEvent.from_dict(data)
+
+
+def power(kind, name="", to=11, who="Paulo", msg_id=None, **extra):
+    """Um poder da batalha como o TikTok manda. kind: 2 luva, 3 névoa, 6 martelo, 8 onda, 12 luva do cofre."""
+    field = {2: "useCriticalStrikeCard", 3: "useSmokeCard", 5: "useExtraTimeCard", 6: "useSpecialEffectCard", 7: "usePotionCard",
+             8: "useWaveCard", 12: "useVaultGloveCard"}[kind]
+    info = {"cardNameKey": name, "effectLastDuration": "30", "toAnchorId": str(to), "sendUser": {"user": {"nickName": who}}}
+    return LinkMicBattleItemCardEvent.from_dict({
+        "common": common("WebcastLinkMicBattleItemCard", msg_id), "battleId": "900", "msgType": kind,
+        field: {"cardInfo": {"common": info} if kind == 12 else info, "anchorId": str(to), **extra}})
+
+
+def new_power(name, to=11, who="Paulo", field=17, kind=13):
+    """Um poder que o TikTok criou depois da biblioteca: chega num campo que ela não conhece."""
+    body = bytes(UseTop3Card.from_dict({"cardInfo": {"common": {"cardNameKey": name, "toAnchorId": str(to),
+                                                                "sendUser": {"user": {"nickName": who}}}}, "anchorId": str(to)}))
+    head = bytes(LinkMicBattleItemCardEvent.from_dict({"common": common("WebcastLinkMicBattleItemCard"), "battleId": "900"}))
+    tag = field << 3 | 2
+    size = bytes([len(body)]) if len(body) < 128 else bytes([len(body) & 127 | 128, len(body) >> 7])
+    return LinkMicBattleItemCardEvent.parse(head + bytes([0x18, kind, tag & 127 | 128, tag >> 7]) + size + body)
 
 
 def like(username, nickname, count, total=0, msg_id=None, **person):
