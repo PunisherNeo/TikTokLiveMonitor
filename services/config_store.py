@@ -104,7 +104,6 @@ class Config:
     mascot_sleep: int = 5              # minutos sem novidade até dormir; 0 = nunca
     mascot_habits_off: list = field(default_factory=list)   # manias desligadas (services/mascot.py: HABITS)
     mascot_habit_minutes: int = 2      # minutos entre uma mania e outra
-    mascot_powers_off: list = field(default_factory=list)   # poderes da batalha a que ele não reage (services/mascot.py: POWERS)
     goals_daily: bool = False          # guardar e zerar o placar das metas todo dia
     goals_daily_time: str = "06:00"
     goals_daily_from: str = ""         # não zera por um horário anterior a este momento

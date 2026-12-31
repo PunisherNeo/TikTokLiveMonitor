@@ -11,7 +11,6 @@ import re
 
 from models.events import Activity, BattleRecord, BattleUpdate, ChatMessage, GiftReceived, SessionStats
 from services.app_log import logger
-from services.battle_bonus import BonusLog, BonusUpdate
 from services.event_processor import EventProcessor, LimitedMemory
 from services.history_storage import HistoryStorage
 from services.live_session import SavedLive
@@ -30,8 +29,6 @@ class Monitor(QObject):
     chat_received = Signal(object)
     gift_received = Signal(object)
     battle_changed = Signal(object)        # BattleUpdate
-    bonus_changed = Signal(object)         # BonusUpdate (dobro, triplo), nas duas lives
-    power_used = Signal(object)            # PowerUse: poder da batalha usado a favor desta live
     like_received = Signal(object)         # LikeBatch
     gift_sent = Signal(object)             # GiftReceived, no começo da sequência (para os sons)
     gift_units = Signal(object, int)       # GiftReceived e quantas unidades novas chegaram agora
@@ -45,8 +42,6 @@ class Monitor(QObject):
     _chat = Signal(object)
     _gift = Signal(object)
     _battle = Signal(object)
-    _bonus = Signal(object)
-    _power = Signal(object)
     _like = Signal(object)
     _sent = Signal(object)
     _units = Signal(object, int)
@@ -67,7 +62,6 @@ class Monitor(QObject):
         self.rooms: list[str] = []         # salas do TikTok por onde esta live passou
         self.opponent = opponent           # monitora a live do adversário (histórico em pasta própria)
         self.gift_name = lambda gift_id: ""      # nome do presente em português (a janela liga à lista de presentes)
-        self.gift_coins = lambda gift_id: 0      # preço do presente, pela mesma lista
         self._history_root = history_root
         self._worker: LiveWorker | None = None
         self._seen_ids = LimitedMemory(50_000)
@@ -77,9 +71,6 @@ class Monitor(QObject):
         self._chat.connect(self._handle_chat)
         self._gift.connect(self._handle_gift)
         self._battle.connect(self._handle_battle)
-        self._bonus.connect(self.bonus_changed)
-        self._power.connect(self.power_used)
-        self._bonus_log = BonusLog(history_root)
         self._like.connect(self._handle_like)
         self._sent.connect(self._handle_sent)
         self._units.connect(self._handle_units)
@@ -148,9 +139,7 @@ class Monitor(QObject):
                                    on_activity=None if self.opponent else self._activity.emit,
                                    on_viewers=None if self.opponent else self._viewers.emit,
                                    on_stickers=None if self.opponent else self.stickers_received.emit,
-                                   on_bonus=self._bonus.emit, on_bonus_raw=self._note_bonus,
-                                   on_power=None if self.opponent else self._power.emit,
-                                   gift_name=self.gift_name, gift_coins=self.gift_coins)
+                                   gift_name=self.gift_name)
         worker = LiveWorker(username, processor, self.auto_reconnect, self.sign_api_key, room_id)
         worker.state_changed.connect(self._handle_state)
         worker.retry_scheduled.connect(self.retry_scheduled)
@@ -191,10 +180,6 @@ class Monitor(QObject):
         if self.save_chat:
             self.storage.save(message)
         self._chat.emit(message)
-
-    def _note_bonus(self, kind: str, data) -> None:
-        if self.save_battles or self.opponent and self.save_chat:
-            self._bonus_log.write(self.username, kind, data)
 
     def _sink_gift(self, gift: GiftReceived) -> None:
         self._gift.emit(gift)

@@ -1,39 +1,8 @@
 # Novidades
 
-## 1.52.0
+## 1.52.1
 
-- **O mascote agora reage aos poderes da batalha,** só quando eles são a favor da sua live. São cinco cenas novas: ele veste a **luva** e soca a tela, some na **névoa** e fica só com os olhos à espreita, leva o **raio** e sai cheio de energia, dança no **impulso musical** e bate o **martelo** no chão.
-- A cena passa na frente dos agradecimentos e aparece inteira, com o nome de quem mandou no balão.
-- Na aba do overlay, em **Mascote > Poderes da batalha**, dá para desligar cada uma ou ver na hora no botão de tocar.
-- O martelo e o impulso musical ainda não apareceram numa batalha de verdade. Se o gatinho não reagir a um deles, guarde o arquivo `bonus_batalha.txt` do dia: é com ele que dá para acertar.
-
-## 1.51.1
-
-- **Bônus de primeiro presente: a contagem não fecha mais quando alguém manda presente.** Ele vale para o primeiro presente de cada pessoa, então a faixa segue até o tempo acabar.
-- Uma curtida junto com um presente de 1 moeda podia aparecer como "triplo". Agora o programa só diz quanto está valendo quando os pontos não deixam dúvida.
-
-## 1.51.0
-
-- **Bônus de primeiro presente na batalha.** O TikTok não avisa esse bônus, mas ele tem hora certa: de 20 a 50 segundos depois do começo. Agora a faixa em cima do chat mostra a contagem para começar e os 30 segundos em que está valendo.
-- Quando cai o primeiro presente de um lado, o chat diz quanto ele valeu (dobro ou triplo) e avisa o outro lado, se ainda der tempo.
-
-## 1.50.2
-
-- **Dobro e triplo na batalha: a meta agora diz o que conta,** moedas ou pessoas mandando presente. Exemplo: "Meta: 2 pessoas em 60 s".
-- O booster do 3º lugar aparecia como se fosse o triplo da batalha. Agora o chat diz quem usou, quanto vale e por quanto tempo, sem interromper a contagem da missão.
-- O arquivo **bonus_batalha.txt** ocupa bem menos espaço e anota os pontos dos primeiros presentes da batalha, para descobrir o bônus de primeiro presente.
-
-## 1.50.1
-
-- **Dobro e triplo na batalha: contagem corrigida quando os dois lados cumprem a missão.** Nesse caso o TikTok adianta o bônus, e o lado que cumpriu primeiro continuava esperando o horário antigo. Agora os dois lados começam a contar juntos.
-- O arquivo **bonus_batalha.txt** passou a guardar também as mensagens da batalha como o TikTok manda, para descobrir como chega o bônus de primeiro presente. Conversa, presentes, curtidas e entradas não vão para esse arquivo.
-
-## 1.50.0
-
-- **Em teste: aviso de dobro e triplo nas batalhas.** Quando o TikTok lança a missão que libera o bônus, aparecem mensagens no chat da batalha: quando a missão vai começar, se foi cumprida, quando o 2x ou 3x está valendo e quando acabou.
-- Enquanto durar, uma faixa em cima do chat mostra a contagem regressiva. Com a live do adversário conectada, o lado dele tem a própria faixa.
-- Para conferência, o que o TikTok mandar sobre bônus e cartas da batalha fica no arquivo **bonus_batalha.txt**, na pasta do dia dentro da pasta dos históricos.
-- Nada muda no overlay, nos sons, nos rankings nem nas metas.
+- **O programa voltou a ser como era na 1.49.0.** Os avisos de bônus nas batalhas, que estavam em teste, foram retirados por enquanto.
 
 ## 1.49.0
 

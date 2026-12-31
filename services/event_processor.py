@@ -9,15 +9,13 @@ Semântica da TikTokLive 7.x para presentes:
 from __future__ import annotations
 
 import time
-from collections import Counter, OrderedDict, deque
+from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from typing import Any
 
 from models.events import Activity, BattleUpdate, ChatMessage, GiftReceived, Identity, LikeBatch, Participant, StickersSent
-from services.battle_bonus import BonusUpdate, RawKeeper, read_card, read_task, times_worth
-from services.battle_powers import PowerUse, read_power
 
 # Ações do evento de batalha (LinkMicBattleBattleAction da TikTokLive)
 BATTLE_STARTED = {4, 7}       # OPEN, ACCEPT
@@ -29,7 +27,6 @@ BADGE_SUBSCRIBER = (4, 7)     # SUBSCRIBER, NEW_SUBSCRIBER
 BADGE_FANS = 10
 FAN_INACTIVE = 2
 
-FIRST_GIFTS, FIRST_SECONDS = 20, 70     # presentes do começo da batalha anotados com os pontos (bônus de primeiro presente)
 STREAK_TIMEOUT = 60.0    # segundos sem atualização até dar a sequência por encerrada
 
 
@@ -69,11 +66,7 @@ class EventProcessor:
                  on_activity: Callable[[Activity], None] | None = None,
                  on_viewers: Callable[[int], None] | None = None,
                  on_stickers: Callable[[StickersSent], None] | None = None,
-                 on_bonus: Callable[[BonusUpdate], None] | None = None,
-                 on_bonus_raw: Callable[[str, Any], None] | None = None,
-                 on_power: Callable[[PowerUse], None] | None = None,
                  gift_name: Callable[[int | None], str] | None = None,
-                 gift_coins: Callable[[int | None], int] | None = None,
                  now: Callable[[], datetime] = local_now,
                  monotonic: Callable[[], float] = time.monotonic):
         self.session_id = session_id
@@ -92,7 +85,6 @@ class EventProcessor:
         self._on_viewers = on_viewers
         self._on_stickers = on_stickers
         self._gift_name = gift_name or (lambda gift_id: "")     # nome em português, quando se conhece
-        self._gift_coins = gift_coins or (lambda gift_id: 0)     # preço, quando se conhece
         # Avisado assim que um presente é enviado (no começo da sequência), para os sons de interação.
         self._on_gift_sent = on_gift_sent or (lambda gift: None)
         # Unidades novas assim que chegam (num combo, a cada toque): para repetir o som pela quantidade.
@@ -100,22 +92,9 @@ class EventProcessor:
         self._battle: BattleUpdate | None = None
         self._my_ids: set[int] = set()
         self._ended_battles: LimitedMemory = LimitedMemory(200)
-        self._on_bonus = on_bonus or (lambda update: None)
-        self._on_bonus_raw = on_bonus_raw or (lambda kind, data: None)     # o aviso como veio, para conferência
-        self._on_power = on_power or (lambda power: None)
-        self._lag: float | None = None            # relógio daqui menos o do TikTok, em segundos
-        # Ao conectar, os avisos de batalha podem ser de um tempo atrás e enganar a conta; curtidas e espectadores, não.
-        self._clock_sure = False
-        self._methods: Counter[str] = Counter()   # tipos de aviso que chegaram durante a batalha
-        self._raw = RawKeeper()
-        self._first_gifts = 0                     # quantos presentes do começo da batalha já foram anotados
-        self._scores: dict[int, int] = {}         # o último placar de cada criador nesta batalha
-        self._givers: dict[int, int] = {}         # quem mandou presente nela -> número de ordem (sem nome, na anotação)
-        self._before: deque[tuple[str, bytes]] = deque(maxlen=10)     # os últimos avisos de batalha antes de ela começar
 
     # ------------------------------------------------------------- batalhas
     def handle_battle(self, event: Any) -> None:
-        self._learn_clock(event)
         battle_id = str(_positive(getattr(event, "battle_id", 0)) or "")
         action = _enum_value(getattr(event, "action", 0))
         if not battle_id or battle_id in self._ended_battles:
@@ -141,17 +120,7 @@ class EventProcessor:
                 return                                  # sem saber contra quem, não há o que mostrar
             current = BattleUpdate("start", battle_id, opponents, None, None, self._now(), me)
             self._battle = current
-            self._raw.start()
-            self._first_gifts = 0
-            self._scores, self._givers = {}, {}
-            begin = _positive(getattr(getattr(event, "battle_settings", None), "start_time_ms", 0))
-            for method, payload in self._before:
-                self._keep_raw(method, payload)
-            self._before.clear()
             self._on_battle(current)
-            if begin and action in BATTLE_STARTED and len(participants) == 2:
-                self._on_bonus(BonusUpdate("battle", battle_id, reward_at=begin / 1000
-                                           + (self._lag if self._lag is not None and self._clock_sure else 0.0)))
         elif opponents and opponents != current.opponents or me and me != current.me:
             current = replace(current, opponents=opponents or current.opponents, me=me or current.me)
             self._battle = current
@@ -167,13 +136,11 @@ class EventProcessor:
 
     def handle_armies(self, event: Any) -> None:
         """Placar ao vivo da batalha."""
-        self._learn_clock(event)
         battle = self._battle
         battle_id = str(_positive(getattr(event, "battle_id", 0)) or "")
         armies = getattr(event, "armies", None) or {}
         if battle is None or battle_id != battle.battle_id or not armies:
             return
-        self._first_gift(event, armies)
         mine, theirs = self._split_scores({key: getattr(value, "hostscore", 0) for key, value in armies.items()},
                                           battle)
         if mine is None or (mine, theirs) == (battle.my_score, battle.opponent_score):
@@ -199,102 +166,7 @@ class EventProcessor:
     def _finish_battle(self, battle: BattleUpdate) -> None:
         self._battle = None
         self._ended_battles.remember(battle.battle_id)
-        if self._methods:
-            self._on_bonus_raw("avisos recebidos na batalha", dict(self._methods.most_common()))
-            self._methods.clear()
         self._on_battle(replace(battle, phase="end"))
-
-    # ------------------------------------------- bônus da batalha (2x, 3x)
-    def saw(self, method: str, payload: bytes = b"") -> None:
-        """Conta os tipos de aviso durante a batalha: se um bônus não chegar por onde se espera, dá para ver o que veio."""
-        if self._battle is not None:
-            self._methods[method] += 1
-            self._keep_raw(method, payload)
-        elif any(word in method for word in RawKeeper.BATTLE):
-            self._before.append((method, payload))
-
-    def _keep_raw(self, method: str, payload: bytes) -> None:
-        kept = self._raw.keep(method, payload) if payload else None
-        if kept:
-            self._on_bonus_raw("mensagem", kept)
-
-    def handle_bonus(self, event: Any) -> None:
-        """Missão que libera o dobro ou o triplo de pontos."""
-        if self._is_duplicate("bonus", _event_id(event)):
-            return
-        self._learn_clock(event)
-        self._on_bonus_raw("missão", _raw(event))
-        update = read_task(event, self._now().timestamp(), self._lag or 0.0)
-        if update is not None and update.battle_id not in self._ended_battles:
-            self._on_bonus(update)
-
-    def handle_card(self, event: Any) -> None:
-        """Cartas da batalha (luva, névoa, tempo extra, boosters): todas são anotadas; os boosters aparecem no chat."""
-        if self._is_duplicate("card", _event_id(event)):
-            return
-        self._learn_clock(event)
-        self._on_bonus_raw("carta", _raw(event))
-        power = read_power(event)
-        if power is not None and self._helps_me(power.helped):              # vale também depois do fim: é quando mais usam o martelo
-            self._on_power(power)
-        found = read_card(event, self._now().timestamp())
-        if found is None or found[0].battle_id in self._ended_battles:
-            return
-        update, helped = found
-        if not helped or not self._my_ids or helped in self._my_ids:       # a do adversário aparece no painel dele
-            self._on_bonus(update)
-
-    def _helps_me(self, anchor: int) -> bool:
-        """Se o poder foi usado a favor desta live. Sem ter certeza, não."""
-        if anchor in self._my_ids:
-            return anchor > 0
-        rivals = self._battle.opponents if self._battle else ()              # 1 contra 1, sem o meu ID: não é dele, é meu
-        return anchor > 0 and not any(self._my_ids) and len(rivals) == 1 and rivals[0].user_id not in (None, 0, anchor)
-
-    def _first_gift(self, event: Any, armies: dict) -> None:
-        """Presente do começo da batalha: quantas vezes valeu, para mostrar o bônus de primeiro presente de cada pessoa.
-
-        O TikTok só manda as moedas para a live do outro lado; para a própria, vale o preço da lista de presentes."""
-        scores = {int(key): int(getattr(value, "hostscore", 0) or 0) for key, value in armies.items()}
-        before, self._scores = self._scores, {**self._scores, **scores}
-        gift_id = _positive(getattr(event, "gift_id", 0))
-        started = self._battle.started_at if self._battle else None
-        seconds = (self._now() - started).total_seconds() if started else None
-        if gift_id is None or seconds is None or seconds > FIRST_SECONDS:
-            return
-        giver = _positive(getattr(event, "from_user_id", 0)) or 0
-        again = giver in self._givers
-        number = self._givers.setdefault(giver, len(self._givers) + 1)
-        risen = {key: score - before.get(key, 0) for key, score in scores.items() if score > before.get(key, 0)}
-        coins = _positive(getattr(event, "total_diamond_count", 0)) or self._gift_coins(gift_id) or 0
-        if self._first_gifts < FIRST_GIFTS:              # para conferência, sem dizer quem mandou
-            self._first_gifts += 1
-            self._on_bonus_raw("primeiros presentes", {
-                "segundos": round(seconds, 1), "pessoa": number, "presente": gift_id, "moedas": coins,
-                "quantidade": _positive(getattr(event, "gift_count", 0)), "somou": {str(k): v for k, v in risen.items()},
-                "placar": {str(key): score for key, score in scores.items()}})
-        if again or not before or len(scores) != 2 or len(risen) != 1:
-            return
-        points = next(iter(risen.values()))
-        times = times_worth(points, coins)
-        if times > 1:
-            self._on_bonus(BonusUpdate("first", self._battle.battle_id, times, coins=coins, points=points))
-
-    def _note_multiplier(self, event: Any) -> None:
-        """Presente que valeu mais pontos na batalha: anota só o multiplicador, sem dizer quem mandou."""
-        match = getattr(event, "match_info", None)
-        value, kind = _positive(getattr(match, "multiplier_value", 0)), _enum_value(getattr(match, "multiplier_type", 0))
-        if self._battle is not None and (value or kind or _positive(getattr(match, "critical", 0))):
-            self._on_bonus_raw("presente com multiplicador", {"presente": _positive(getattr(event, "gift_id", 0)), "tipo": kind,
-                                                              "valor": value, "critico": _positive(getattr(match, "critical", 0))})
-
-    def _learn_clock(self, event: Any, live: bool = False) -> None:
-        """Diferença entre os relógios: a menor vista, porque a demora da internet só aumenta a conta."""
-        sent = _source_time(event)
-        if sent is not None:
-            lag = self._now().timestamp() - sent.timestamp()
-            self._lag = lag if self._lag is None else min(self._lag, lag)
-            self._clock_sure = self._clock_sure or live
 
     def _is_me(self, person: Participant) -> bool:
         if self.room_id and person.room_id == self.room_id:
@@ -305,7 +177,6 @@ class EventProcessor:
     def handle_like(self, event: Any) -> None:
         if self._on_like is None or self._is_duplicate("like", _event_id(event)):
             return
-        self._learn_clock(event, live=True)
         nickname, username, _ = _person(event)
         self._on_like(LikeBatch(self._now(), nickname, username, _positive(getattr(event, "count", 0)) or 1,
                                 _positive(getattr(event, "total", 0)), _avatar_url(getattr(event, "user", None))))
@@ -333,7 +204,6 @@ class EventProcessor:
     def handle_viewers(self, event: Any) -> None:
         if self._on_viewers is None:
             return
-        self._learn_clock(event, live=True)
         self._on_viewers(_positive(getattr(event, "total", 0)) or 0)       # total_user é outra conta: todos que já passaram
 
     # ---------------------------------------------------------------- chat
@@ -375,7 +245,6 @@ class EventProcessor:
         if self._is_duplicate("gift", event_id):
             return
         nickname, username, user_key = _person(event)
-        self._note_multiplier(event)
         info = getattr(event, "gift", None)
         gift_id = _positive(getattr(event, "gift_id", 0)) or _positive(getattr(info, "id", 0))
         gift = GiftReceived(
@@ -523,13 +392,6 @@ def _positive(value: Any) -> int | None:
 
 def _text(value: Any) -> str:
     return value.strip() if isinstance(value, str) else ""
-
-
-def _raw(event: Any) -> Any:
-    try:
-        return event.to_dict()
-    except Exception as ex:                # só serve para conferência: nunca atrapalha o resto
-        return f"não foi possível ler ({type(ex).__name__})"
 
 
 def _event_id(event: Any) -> str | None:

@@ -223,11 +223,6 @@ class InteractionStore:
         known = self.catalog.get(gift_id) if gift_id else None
         return known.name if known is not None and known.official else ""
 
-    def price(self, gift_id: int | None) -> int:
-        """Quantas moedas o presente custa (0: não se sabe)."""
-        known = self.catalog.get(gift_id) if gift_id else None
-        return known.coins or 0 if known is not None else 0
-
     def merge_catalog(self, items: list[dict]) -> tuple[int, int]:
         """Junta a lista do TikTok ao catálogo. Devolve quantos eram novos e quantos mudaram de nome."""
         new = renamed = 0

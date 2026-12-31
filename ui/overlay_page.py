@@ -14,7 +14,7 @@ from services.alert_sounds import KINDS, AlertSounds
 from services.battle_series import BEST_OF
 from services.config_store import Config, ConfigStore
 from services.gift_jar import FULL, notice_color
-from services.mascot import habit, power, reaction
+from services.mascot import habit, reaction
 from services.neon_page import FONTS as NEON_FONTS
 from services.overlay import (BATTLE_LAYOUTS, GOAL_KINDS, NEON_SHOW, THEMES, OverlayServer, overlay_url, piece_size, valid_color,
                               valid_theme)
@@ -460,7 +460,6 @@ class OverlayPage(QFrame):
         self.mascot.changed.connect(self._save)
         self.mascot.test_requested.connect(self.show_reaction)
         self.mascot.habit_requested.connect(self.show_habit)
-        self.mascot.power_requested.connect(self.show_power)
         self.set_palette(palette)
         self.show_piece("tudo")
         self.apply_server()
@@ -551,13 +550,6 @@ class OverlayPage(QFrame):
         self.preview.react(habit(key))
         if self.server.running:
             self.server.react(habit(key))
-
-    def show_power(self, key: str) -> None:
-        """A cena de um poder da batalha agora. Na live vai sem o balão: ninguém mandou o poder de verdade."""
-        data = power(self.store.config, key, "Ana", test=True)
-        self.preview.react(data)
-        if self.server.running:
-            self.server.react(data | {"text": "", "detail": ""})
 
     def _show_size(self) -> None:
         self.size_label.setText(self.size_text())

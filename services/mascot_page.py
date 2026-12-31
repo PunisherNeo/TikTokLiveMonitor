@@ -59,7 +59,7 @@ const EFEITO = {                               // [figurinhas, espera em ms]: el
     solto("coracao", x, y, t, i % 2 ? "#FF7FAF" : "#FF3D74", "sobe", 2.6, i * .43, `--vento:${(i % 3 - 1) * 1.4}rem;--giro:${(i % 2 ? 1 : -1) * 16}deg`)), 420],
   surpreso: [() => [solto("exclama", 70, 12, 4.2, "#FFD34D", "estala", 2.4, 0, "rotate:12deg"), solto("exclama", 78, 17, 3, "#FFD34D", "estala", 2.4, .12, "rotate:24deg")], 60],
   dormindo: [() => [[62, 24, 1.8], [68, 20, 2.4], [75, 15, 3]].map(([x, y, t], i) => solto("zzz", x, y, t, "#CFE3FF", "sobe", 4.2, i * 1.4, "--vento:2.4rem;--giro:12deg")), 5200]};
-const PULO = {festa: 1.3, surpreso: .8, feliz: .3, raio: 1.3, luva: .9, musica: .7, martelo: .5};                  // folga do balão, em rem, para ele não bater a cabeça
+const PULO = {festa: 1.3, surpreso: .8, feliz: .3};                  // folga do balão, em rem, para ele não bater a cabeça
 let boneco = null, sono = 0, relogioReacao = 0, relogioSono = 0, relogioEfeito = 0, reagindo = null;
 const reacoes = [];
 function criaMascote() {
@@ -130,26 +130,15 @@ function reagir(r) {
     espera();
     return;
   }
-  if (r.power) {                                                     // poder da batalha: passa na frente e aparece inteiro
-    const outro = reacoes.find(x => x.power && x.face === r.face), i = reacoes.findIndex(x => !x.power);
-    if (outro) Object.assign(outro, r); else reacoes.splice(i < 0 ? reacoes.length : i, 0, r);
-    if (!reagindo || !reagindo.power && !reagindo.result) proxima(); // não corta outro poder nem a comemoração da vitória
-    return;
-  }
-  if (r.result) {                                                    // a batalha acabou: o resultado vem logo depois da cena atual
-    reacoes.splice(0, reacoes.length, r, ...reacoes.filter(x => !x.power));
-    if (!reagindo || !reagindo.power) proxima();
-    return;
-  }
   const igual = reacoes.find(x => x.key && x.key === r.key);
   if (igual) { Object.assign(igual, r); return; }
-  if (reacoes.length >= 4) reacoes.splice(Math.max(0, reacoes.findIndex(x => !x.power)), 1);      // chuva de presentes: fica com os mais novos
+  if (reacoes.length >= 4) reacoes.shift();                          // chuva de presentes: fica com os mais novos
   reacoes.push(r);
   if (!reagindo || reagindo.habit) proxima();                        // uma mania não segura o agradecimento
 }
 function espera() {
   clearTimeout(relogioReacao);
-  relogioReacao = setTimeout(proxima, 1000 * (reacoes.length > 1 && !reagindo.power ? Math.min(3, reagindo.seconds) : reagindo.seconds));
+  relogioReacao = setTimeout(proxima, 1000 * (reacoes.length > 1 ? Math.min(3, reagindo.seconds) : reagindo.seconds));
 }
 function proxima() {
   reagindo = reacoes.shift() || null;

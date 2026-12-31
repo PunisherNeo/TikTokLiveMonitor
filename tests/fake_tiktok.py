@@ -15,10 +15,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from TikTokLive.events import (CommentEvent, ControlEvent, EmoteChatEvent, GiftEvent, JoinEvent, LikeEvent, LinkMicArmiesEvent,
-                               LinkMicBattleEvent, LinkmicBattleTaskEvent, LinkMicBattleItemCardEvent, RoomUserSeqEvent, SocialEvent)
+                               LinkMicBattleEvent, RoomUserSeqEvent, SocialEvent)
 from TikTokLive.proto import ProtoMessageFetchResult, ProtoMessageFetchResultBaseProtoMessage, WebcastPushFrame
 from TikTokLive.proto.custom_proto import ControlAction
-from TikTokLiveProto.v3.webcast.model.message import UseTop3Card
 
 ROOM = 7300000000000000001
 ROOM2 = 7300000000000000002
@@ -110,87 +109,19 @@ def anchor(user_id, nickname, username, room, photo=None):
     return {"key": str(user_id), "value": {"user": person}}
 
 
-def battle(action, battle_id=900, scores=None, rival=("Rival", "outra_live", ROOM2), photo=None, began=None):
-    """action: 4 = começou, 5 = terminou, 3 = cancelada. began: há quantos segundos começou, pelo relógio do TikTok."""
+def battle(action, battle_id=900, scores=None, rival=("Rival", "outra_live", ROOM2), photo=None):
+    """action: 4 = começou, 5 = terminou, 3 = cancelada."""
     data = {"common": common("WebcastLinkMicBattle"), "battleId": str(battle_id), "action": action,
             "anchorsInfo": [anchor(11, "Eu", "live_exemplo", ROOM, photo), anchor(22, *rival)]}
-    if began is not None:
-        data["battleSettings"] = {"battleId": str(battle_id), "startTimeMs": str(int((time.time() - began) * 1000)), "duration": "301"}
     if scores:
         data["battleResult"] = {"11": {"userId": "11", "score": str(scores[0])},
                                 "22": {"userId": "22", "score": str(scores[1])}}
     return LinkMicBattleEvent.from_dict(data)
 
 
-def armies(mine, theirs, battle_id=900, gift_id=0, coins=0, giver=0):
-    """coins: o TikTok só manda para a live do outro lado; na de quem recebeu vem zero."""
+def armies(mine, theirs, battle_id=900):
     return LinkMicArmiesEvent.from_dict({"common": common("WebcastLinkMicArmies"), "battleId": str(battle_id),
-                                         "giftId": str(gift_id), "totalDiamondCount": coins, "fromUserId": str(giver),
                                          "armies": {"11": {"hostscore": str(mine)}, "22": {"hostscore": str(theirs)}}})
-
-
-def bonus_start(multiple=2, goal=100, mission_in=20, mission=30, reward_in=56, reward=30, battle_id=900, msg_id=None, unit=2):
-    """Aviso da missão que libera o dobro/triplo, com os campos de uma batalha de verdade (os tempos são em segundos)."""
-    now = time.time()
-    says = lambda key, field, value: {"promptKey": key, "elems": [{"promptField": field, "value": str(value)}]}  # noqa: E731
-    return LinkmicBattleTaskEvent.from_dict({
-        "common": common("WebcastLinkmicBattleTaskMessage", msg_id), "battleId": str(battle_id), "taskMessageType": 0,
-        "start": {"config": {
-            "previewStartTime": "265", "previewStartTimestamp": str(round(now + mission_in - 15)),
-            "previewConfig": [{"duration": "3", "prompt": says("pm_mt_match_speedchallenge", "dur", mission)},
-                              {"duration": "7", "prompt": says("pm_mt_live_match_instructions_1", "multi", multiple)},
-                              {"duration": "5", "prompt": says("pm_mt_live_match_instructions_2", "multi", goal)}],
-            "targetConfig": {"targetStartTime": "250", "duration": str(mission), "progressTarget": str(goal), "promptType": 1,
-                             "targetStartTimestamp": str(round(now + mission_in)), "targetType": unit},
-            "rewardConfig": {"rewardStartTime": "214", "duration": str(reward), "rewardMultiple": multiple,
-                             "rewardStartTimestamp": str(round(now + reward_in))}}}})
-
-
-def bonus_progress(progress, battle_id=900):
-    return LinkmicBattleTaskEvent.from_dict({"common": common("WebcastLinkmicBattleTaskMessage"), "battleId": str(battle_id),
-                                             "taskMessageType": 1, "taskUpdate": {"progress": str(progress), "fromUserId": "5"}})
-
-
-def bonus_result(result, reward_in=None, battle_id=900):
-    """0 = cumpriu, 1 = não cumpriu, 2 = os dois lados."""
-    stamp = str(round(time.time() + reward_in)) if reward_in is not None else "0"
-    return LinkmicBattleTaskEvent.from_dict({"common": common("WebcastLinkmicBattleTaskMessage"), "battleId": str(battle_id),
-                                             "taskMessageType": 2, "taskSettle": {"result": result, "rewardStartTimestamp": stamp}})
-
-
-def bonus_over(battle_id=900):
-    return LinkmicBattleTaskEvent.from_dict({"common": common("WebcastLinkmicBattleTaskMessage"), "battleId": str(battle_id),
-                                             "taskMessageType": 3, "reward": {"status": 0}})
-
-
-def card(kind, to=11, seconds=30, battle_id=900):
-    """kind: 2 = luva, 10 = booster do 2º lugar, 11 = booster do 3º lugar."""
-    data = {"common": common("WebcastLinkMicBattleItemCard"), "battleId": str(battle_id), "msgType": kind}
-    if kind in (10, 11):
-        data[f"useTop{kind - 8}Card"] = {"cardInfo": {"common": {"effectLastDuration": str(seconds), "toAnchorId": str(to),
-                                                                       "sendUser": {"user": {"nickName": "Paulo"}}}},
-                                         "anchorId": str(to)}
-    return LinkMicBattleItemCardEvent.from_dict(data)
-
-
-def power(kind, name="", to=11, who="Paulo", msg_id=None, **extra):
-    """Um poder da batalha como o TikTok manda. kind: 2 luva, 3 névoa, 6 martelo, 8 onda, 12 luva do cofre."""
-    field = {2: "useCriticalStrikeCard", 3: "useSmokeCard", 5: "useExtraTimeCard", 6: "useSpecialEffectCard", 7: "usePotionCard",
-             8: "useWaveCard", 12: "useVaultGloveCard"}[kind]
-    info = {"cardNameKey": name, "effectLastDuration": "30", "toAnchorId": str(to), "sendUser": {"user": {"nickName": who}}}
-    return LinkMicBattleItemCardEvent.from_dict({
-        "common": common("WebcastLinkMicBattleItemCard", msg_id), "battleId": "900", "msgType": kind,
-        field: {"cardInfo": {"common": info} if kind == 12 else info, "anchorId": str(to), **extra}})
-
-
-def new_power(name, to=11, who="Paulo", field=17, kind=13):
-    """Um poder que o TikTok criou depois da biblioteca: chega num campo que ela não conhece."""
-    body = bytes(UseTop3Card.from_dict({"cardInfo": {"common": {"cardNameKey": name, "toAnchorId": str(to),
-                                                                "sendUser": {"user": {"nickName": who}}}}, "anchorId": str(to)}))
-    head = bytes(LinkMicBattleItemCardEvent.from_dict({"common": common("WebcastLinkMicBattleItemCard"), "battleId": "900"}))
-    tag = field << 3 | 2
-    size = bytes([len(body)]) if len(body) < 128 else bytes([len(body) & 127 | 128, len(body) >> 7])
-    return LinkMicBattleItemCardEvent.parse(head + bytes([0x18, kind, tag & 127 | 128, tag >> 7]) + size + body)
 
 
 def like(username, nickname, count, total=0, msg_id=None, **person):
@@ -208,8 +139,7 @@ METHODS = {CommentEvent: "WebcastChatMessage", GiftEvent: "WebcastGiftMessage", 
            LinkMicBattleEvent: "WebcastLinkMicBattle", LinkMicArmiesEvent: "WebcastLinkMicArmies",
            LikeEvent: "WebcastLikeMessage", SocialEvent: "WebcastSocialMessage", EmoteChatEvent: "WebcastEmoteChatMessage",
            JoinEvent: "WebcastMemberMessage",
-           RoomUserSeqEvent: "WebcastRoomUserSeqMessage",
-           LinkmicBattleTaskEvent: "WebcastLinkmicBattleTaskMessage", LinkMicBattleItemCardEvent: "WebcastLinkMicBattleItemCard"}
+           RoomUserSeqEvent: "WebcastRoomUserSeqMessage"}
 
 
 def result(events, first=False, url=""):

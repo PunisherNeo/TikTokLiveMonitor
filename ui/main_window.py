@@ -38,15 +38,13 @@ from services.monitor import STOPPING, Monitor
 from services.secret_store import SecretStore
 from services.tiktok_client import CONNECTED, CONNECTING, DISCONNECTED
 from ui import theme
-from ui.battle import BattleBar, BattleHistoryDialog, BonusStrip, load_battles
+from ui.battle import BattleBar, BattleHistoryDialog, load_battles
 from ui.blacklist_page import BlacklistPage
 from ui.goals_page import GoalsPage
 from ui.interactions_page import InteractionsPage
-from services.battle_bonus import BonusClock, BonusUpdate
-from services.battle_powers import PowerUse
 from services.battle_series import BattleSeries
 from services.gift_jar import GiftJar
-from services.mascot import BATTLE_EVENTS, power, reaction
+from services.mascot import BATTLE_EVENTS, reaction
 from services.overlay import (OverlayServer, activity_alert, build_state, example_alerts, example_state,
                               gift_alert)
 from ui.overlay_page import OverlayPage
@@ -212,7 +210,6 @@ class MainWindow(QMainWindow):
         self.gift_images = GiftImages(store.path.parent / "cache" / "presentes", self)
         self.interactions = InteractionStore(store.path.parent / "interacoes")
         self.monitor.gift_name = self.rival.gift_name = self.interactions.official_name
-        self.monitor.gift_coins = self.rival.gift_coins = self.interactions.price
         self.sound_player = SoundPlayer(self)
         self.tts = TtsWorker(store.path.parent / "voz", self)
         if store.config.tts_voice:                       # vozes que saíram do programa
@@ -263,8 +260,6 @@ class MainWindow(QMainWindow):
         self._save_timer.timeout.connect(self._save_config)
         self._refresh_timer = QTimer(self, interval=REFRESH_MS)
         self._refresh_timer.timeout.connect(self.refresh)
-        self._bonus_timer = QTimer(self, interval=200)       # só anda enquanto há bônus na batalha
-        self._bonus_timer.timeout.connect(self._tick_bonus)
         self._countdown_timer = QTimer(self, interval=1000)
         self._countdown_timer.timeout.connect(self._tick_countdown)
         self._countdown = 0
@@ -320,11 +315,6 @@ class MainWindow(QMainWindow):
         self.gift_images.ready.connect(self._gift_image_ready)
         self.rival_chat.view.auto_scroll = self.config.auto_scroll_chat
         self.rival_gifts.view.auto_scroll = self.config.auto_scroll_gifts
-        self.my_bonus, self.rival_bonus = BonusStrip(self._p), BonusStrip(self._p)
-        self.chat_panel.layout().insertWidget(1, self.my_bonus)
-        self.rival_chat.layout().insertWidget(1, self.rival_bonus)
-        self._bonuses = ((BonusClock(), self.my_bonus, self._chat_buffer),
-                         (BonusClock(), self.rival_bonus, self._rival_chat_buffer))
         self.mine_column = GripSplitter(Qt.Vertical, self._p)
         self.rival_column = GripSplitter(Qt.Vertical, self._p)
         self.rival_column.addWidget(self.rival_chat)
@@ -651,9 +641,6 @@ class MainWindow(QMainWindow):
         self.monitor.chat_received.connect(self._my_chat)
         self.monitor.gift_received.connect(self._my_gift)
         self.monitor.battle_changed.connect(self._on_battle)
-        self.monitor.bonus_changed.connect(lambda update: self._on_bonus(0, update))
-        self.monitor.power_used.connect(self._on_power)
-        self.rival.bonus_changed.connect(lambda update: self._on_bonus(1, update))
         self.rival.chat_received.connect(self._rival_message)
         self.rival.gift_received.connect(self._rival_gift)
         self.monitor.foreign_gift.connect(lambda gift: self._route_foreign(gift, self.rival, self.monitor))
@@ -1137,7 +1124,6 @@ class MainWindow(QMainWindow):
         if state == CONNECTED:
             self._was_connected = True
         elif state == DISCONNECTED and previous != DISCONNECTED and self._was_connected and not self._closing:
-            self._clear_bonus(0)
             self._session_end = datetime.now().astimezone()
             QTimer.singleShot(0, self._live_finished)
         color, text, button, style, icon = {
@@ -1409,7 +1395,6 @@ class MainWindow(QMainWindow):
         self._show_battle(update)
         rival = update.opponent
         if update.phase == "end":
-            self._clear_bonus(0, 1)
             if update.result in BATTLE_EVENTS:
                 self._mascot(BATTLE_EVENTS[update.result])
             if self.config.battle_disconnect and self._rival_was_opponent():
@@ -1427,50 +1412,6 @@ class MainWindow(QMainWindow):
                 self._connect_rival(rival.username, rival.room_id)
             elif rival and not self.rival.active:
                 self.battle_bar.rival_input.setText(rival.username)
-
-    # ------------------------------------------- bônus da batalha (2x, 3x)
-    def _on_bonus(self, side: int, update: BonusUpdate) -> None:
-        """side: 0 = a sua live, 1 = a do adversário."""
-        other = 1 - side
-        if update.kind in ("battle", "first"):             # valem para os dois lados; o começo, só pelo relógio da sua live
-            for each in (0, 1) if side == 0 or update.kind == "first" else ():
-                self._bonus_lines(each, self._bonuses[each][0].feed(update, time.time()))
-            self._tick_bonus()
-            return
-        self._bonus_lines(side, self._bonuses[side][0].feed(update, time.time()))
-        if update.kind == "both" and self._bonuses[other][0].stage:       # vale para os dois: acerta o relógio do outro
-            self._bonus_lines(other, self._bonuses[other][0].feed(update, time.time()))
-        self._tick_bonus()
-
-    def _on_power(self, used: PowerUse) -> None:
-        """Alguém usou um poder a favor da sua live: o mascote faz a cena dele."""
-        if self.overlay.running:
-            data = power(self.config, used.kind, single_line(used.who), used.multiple)
-            if data is not None:
-                self.overlay.react(data)
-
-    def _tick_bonus(self) -> None:
-        now, running = time.time(), False
-        for side, (clock, strip, _buffer) in enumerate(self._bonuses):
-            self._bonus_lines(side, clock.tick(now))
-            state = clock.state(now)
-            strip.show_state(state)
-            running = running or state is not None
-        if running and not self._bonus_timer.isActive():
-            self._bonus_timer.start()
-        elif not running:
-            self._bonus_timer.stop()
-
-    def _bonus_lines(self, side: int, lines: list[tuple[str, str]]) -> None:
-        for text, role in lines:
-            self._bonuses[side][2].append(Line(((f"[{format_moment(datetime.now())}] ", "time"), ("BÔNUS  ", "strong"),
-                                                (text, role))))
-            logger.info("Bônus da batalha (%s): %s", "adversário" if side else "sua live", text)
-
-    def _clear_bonus(self, *sides: int) -> None:
-        for side in sides:
-            self._bonuses[side][0].reset()
-        self._tick_bonus()
 
     def _rival_was_opponent(self) -> bool:
         """A live do lado é a do adversário desta batalha (e não outra, aberta à mão)?"""
@@ -1510,8 +1451,6 @@ class MainWindow(QMainWindow):
     def _rival_state(self, state: str, username: str, _room_id: str) -> None:
         self._update_battle_hosts()
         self.battle_bar.show_rival_state(state, username)
-        if state == DISCONNECTED and self._bonuses[1][0].stage not in ("before", "first"):     # esse vem da sua live
-            self._clear_bonus(1)
         if state == DISCONNECTED and self._pending_rival:
             username, room = self._pending_rival
             self._pending_rival = None
@@ -1927,8 +1866,6 @@ class MainWindow(QMainWindow):
         self.tts_page.set_palette(p)
         self.overlay_page.set_palette(p)
         self.battle_bar.set_palette(p)
-        self.my_bonus.set_palette(p)
-        self.rival_bonus.set_palette(p)
         self.update_banner.set_palette(p)
         self.battle_bar.show_battle(self._battle, self.monitor.username)
         self.battle_bar.show_rival_state(self.rival.state, self.rival.username)

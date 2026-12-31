@@ -190,7 +190,6 @@ class LiveWorker(QThread):
         # avisos de batalha entram: assim uma batalha já em andamento é detectada.
         if self._processor.room_id is None:
             self._keep_only_battles_on_join(client)
-        self._count_methods(client)
         options = {"process_connect_events": True}
         if self._room_id:
             options["room_id"] = self._room_id     # sala já conhecida: entra direto
@@ -215,28 +214,11 @@ class LiveWorker(QThread):
                 yield event
         client._parse_webcast_response = parse
 
-    def _count_methods(self, client) -> None:
-        """Anota que tipos de aviso chegam durante a batalha, até os que a biblioteca não conhece."""
-        original = getattr(client, "_parse_webcast_response", None)
-        if original is None:
-            return
-
-        async def parse(response):
-            for message in getattr(response, "messages", None) or []:
-                try:
-                    self._processor.saw(str(message.method), bytes(message.payload or b""))
-                except Exception:              # é só para conferência: nunca atrapalha a live
-                    logger.exception("Falha ao anotar um aviso da batalha")
-            async for event in original(response):
-                yield event
-        client._parse_webcast_response = parse
-
     def _create_client(self):
         from TikTokLive import TikTokLiveClient
         from TikTokLive.client.web.web_settings import WebDefaults
         from TikTokLive.events import (CommentEvent, ConnectEvent, EmoteChatEvent, FollowEvent, GiftEvent, JoinEvent,
-                                       LinkMicArmiesEvent, LinkMicBattleEvent, LinkmicBattleTaskEvent,
-                                       LinkMicBattleItemCardEvent, LikeEvent, LiveEndEvent,
+                                       LinkMicArmiesEvent, LinkMicBattleEvent, LikeEvent, LiveEndEvent,
                                        LivePauseEvent, LiveUnpauseEvent, RoomUserSeqEvent, ShareEvent)
 
         test_server = os.environ.get("TTLM_TEST_SERVER")     # usado só pelos testes
@@ -266,8 +248,6 @@ class LiveWorker(QThread):
         client.add_listener(CommentEvent, safe(self._processor.handle_comment))
         client.add_listener(GiftEvent, safe(self._processor.handle_gift))
         client.add_listener(LinkMicBattleEvent, safe(self._processor.handle_battle))
-        client.add_listener(LinkmicBattleTaskEvent, safe(self._processor.handle_bonus))
-        client.add_listener(LinkMicBattleItemCardEvent, safe(self._processor.handle_card))
         client.add_listener(LikeEvent, safe(self._processor.handle_like))
         client.add_listener(LinkMicArmiesEvent, safe(self._processor.handle_armies))
         client.add_listener(FollowEvent, safe(self._processor.handle_follow))

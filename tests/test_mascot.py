@@ -185,7 +185,7 @@ def test_play_shows_the_animation_on_the_live_too(window, wait):  # noqa: F811
 
 def test_habits_match_the_engine():
     """Cada mania do painel existe no motor, com a mesma duração, e a página recebe a lista."""
-    found = re.search(r"^const MANIA = \{$(.*?)\}\]\};$", mascot_rig.ENGINE, re.M | re.S).group(1)
+    found = re.search(r"^const MANIA = \{$(.*?)^\};$", mascot_rig.ENGINE, re.M | re.S).group(1)
     engine = {key: float(seconds) for key, seconds in re.findall(r"^  (\w+): \[([\d.]+), t => \{", found, re.M)}
     assert engine == {key: seconds for key, (_name, seconds) in mascot.HABITS.items()}
     assert not set(mascot.HABITS) & set(mascot.FACES)
